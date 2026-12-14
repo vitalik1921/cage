@@ -5,7 +5,7 @@ import { spawnSync } from "node:child_process";
 import { test, type TestContext } from "node:test";
 import ts from "typescript";
 import ts5 from "typescript-5";
-import { createPackageTraversal, packageTraversalSharing, selectPackageDependencies, type PackageSelection } from "../src/package-dependencies.ts";
+import { createPackageTraversal, packageTraversalSharing, selectPackageDependencies, type PackageSelection, type PackageTraversal } from "../src/package-dependencies.ts";
 import { createPackageTypesResolver } from "../src/package-types.ts";
 import { createOverlayProgram } from "../src/typescript.ts";
 import { defaultConfig } from "../src/config.ts";
@@ -14,7 +14,9 @@ import { discoverDesigns } from "../src/discovery.ts";
 import { contract, designProject, mdx, scratchDirectory } from "./helpers.ts";
 
 // Selections of one checker share their walk (`createPackageTraversal`). Each test here compares every selection with
-// a walk of its own on the same program: the walk without sharing is the oracle, whole results are compared.
+// a walk of its own: the walk without sharing is the oracle, whole results are compared. The oracle runs on the same
+// program, and also on a fresh program of its own per selection, so that an answer that depends on the order of
+// earlier checker queries cannot hide in both.
 
 const lines = (...parts: string[]) => `${parts.join("\n")}\n`;
 const manifest = (name: string) => JSON.stringify({ name, version: "1.0.0", types: "index.d.ts" });
@@ -120,6 +122,80 @@ const ENTRY = lines(
   'import type { G1, G2, H1, H2 } from "holes";',
 );
 
+/**
+ * Constructs that take other branches of the walk: `export =` reached through `import x = require()`, `typeof
+ * import("pkg")` (a module followed for its value exports), `export type *`, `export * as ns`, a re-export of a name
+ * its target module does not have that is reached again through a local import, an unresolved namespace import, a
+ * type that reaches `lib.dom` (`Window`, `typeof globalThis`) where a project global augmentation adds to it (with a
+ * project file it names, a global dependency), and
+ * project vocabulary with destructured exports whose types come from value initializers.
+ */
+const CONSTRUCTS: Record<string, string> = {
+  ...Object.fromEntries(Object.entries(PACKAGES).filter(([file]) => file.startsWith("node_modules/base/"))),
+  "node_modules/base/index.d.ts": lines('export * from "./a.js";', 'export * from "./b.js";', "export interface Shared { tag: string }", "export declare class K { k: Shared }"),
+  "node_modules/eq/package.json": manifest("eq"),
+  "node_modules/eq/index.d.ts": lines('import type { X } from "base";', "declare namespace Eq { interface I { x: X } }", 'declare const Eq: { make(): Eq.I; k: typeof import("base").K };', "export = Eq;"),
+  "node_modules/mod/package.json": manifest("mod"),
+  "node_modules/mod/index.d.ts": lines(
+    'export type M = typeof import("base");',
+    'export type * from "./t.js";',
+    'export * as Ns from "./t.js";',
+    'export * from "./other.js";',
+    'export { Ghost2 } from "./nowhere.js";',
+    'import Eq = require("eq");',
+    "export type EqT = typeof Eq;",
+    "export type EqI = Eq.I;",
+    'export type W = Window["document"];',
+    "export type G = typeof globalThis;",
+  ),
+  "node_modules/mod/t.d.ts": lines('export declare class TC { y: import("base").Y }', 'export interface TI { z: import("base").Z }'),
+  "node_modules/mod/other.d.ts": lines(
+    'import type { Ghost2 } from "./index.js";',
+    'import type * as B from "base";',
+    'import type * as Lost from "lost-pkg";',
+    "export interface UG { g: Ghost2 }",
+    "export type UB = typeof B;",
+    "export type UZ = B.Z;",
+    "export interface UL { l: Lost.T; z: UZ }",
+  ),
+  "src/destr.ts": lines('import type { X } from "base";', "const obj = { p: null as unknown as X, q: 1 };", "export const { p, q } = obj;", "export type P = typeof p;", "export type Q = typeof q;"),
+  "src/globals.ts": lines('import type { Shared } from "base";', 'declare global { interface Window { kitState: Shared; local: import("./local.js").Local } }', "export {};"),
+  "src/local.ts": "export interface Local { n: number }\n",
+};
+const CONSTRUCT_IMPORTS: [specifier: string, names: string[]][] = [
+  ["eq", ["make"]],
+  ["eq", ["I"]],
+  ["mod", ["M"]],
+  ["mod", ["TC"]],
+  ["mod", ["TI"]],
+  ["mod", ["Ns"]],
+  ["mod", ["Ghost2"]],
+  ["mod", ["UG"]],
+  ["mod", ["EqT"]],
+  ["mod", ["EqI"]],
+  ["mod", ["W"]],
+  ["mod", ["G"]],
+  ["mod", ["UB"]],
+  ["mod", ["UZ"]],
+  ["mod", ["UL"]],
+  ["mod", ["UG", "Ghost2"]],
+  ["mod", ["UL", "Ns", "UG"]],
+  ["base", ["K"]],
+  ["base", ["X", "Z"]],
+  ["./destr.js", ["P"]],
+  ["./destr.js", ["Q", "P"]],
+  ["./destr.js", ["p"]],
+  ["mod", ["M", "UB", "EqT"]],
+];
+const CONSTRUCT_ENTRY = lines('import type {} from "base";', 'import type {} from "eq";', 'import type {} from "mod";', 'import type {} from "./destr.js";', 'import "./globals.js";');
+
+/** The files of a project, the imports selected from it, and the text of the file they are selected from. */
+interface Corpus { files: Record<string, string>; imports: [specifier: string, names: string[]][]; entry: string }
+const CORPORA: [name: string, corpus: Corpus][] = [
+  ["packages", { files: PACKAGES, imports: IMPORTS, entry: ENTRY }],
+  ["constructs", { files: CONSTRUCTS, imports: CONSTRUCT_IMPORTS, entry: CONSTRUCT_ENTRY }],
+];
+
 const COMPILERS = [["typescript", ts], ["typescript-5", ts5 as unknown as typeof ts]] as const;
 
 /** A selection as data: every field, in the order the walk produced it. */
@@ -134,43 +210,151 @@ function described(root: string, selection: PackageSelection) {
   };
 }
 
-function program(t: TestContext, compiler: typeof ts, skipLibCheck: boolean) {
-  const root = designProject(t, {}, PACKAGES);
+type Overlay = ReturnType<typeof createOverlayProgram>;
+
+/** A project with the files of a corpus, and selections from it on any program of that project. */
+function project(t: TestContext, compiler: typeof ts, corpus: Corpus, skipLibCheck = false) {
+  const root = designProject(t, {}, corpus.files);
   const options = { module: compiler.ModuleKind.NodeNext, moduleResolution: compiler.ModuleResolutionKind.NodeNext, types: [], skipLibCheck, strict: true };
   const from = path.join(root, "src/entry.mts");
-  const overlay = createOverlayProgram(compiler, options, new Map([[from, ENTRY]]));
-  return { root, options, from, overlay, mode: compiler.ModuleKind.ESNext as ts.ResolutionMode };
+  const mode = compiler.ModuleKind.ESNext as ts.ResolutionMode;
+  /** A program of its own: its own source files and checker, untouched by any other selection. */
+  const fresh = (): Overlay => createOverlayProgram(compiler, options, new Map([[from, corpus.entry]]));
+  const isProjectFile = (fileName: string) => fileName.startsWith(`${root}${path.sep}`) && !fileName.includes(`${path.sep}node_modules${path.sep}`);
+  const select = (overlay: Overlay, [specifier, names]: readonly [string, readonly string[]], traversal?: PackageTraversal) => {
+    const entry = overlay.program.getSourceFile(overlay.resolveModuleFull(specifier, from, mode)!.resolvedFileName)!;
+    return described(root, selectPackageDependencies(
+      compiler, overlay.program.getTypeChecker(), overlay.program, entry, names,
+      (module, fromFile, usage) => overlay.resolveModuleFull(module, fromFile, usage)?.resolvedFileName,
+      (types, fromFile, usage) => overlay.resolveTypeReference(types, fromFile, usage)?.resolvedFileName,
+      specifier.startsWith("."), isProjectFile, traversal,
+    ));
+  };
+  return { root, options, from, mode, fresh, overlay: fresh(), select };
 }
+
+type Step = PackageTraversal["follows"][0] extends Map<ts.Symbol, (infer S)[]> ? S : never;
+const kindOf = (step: Step) => step.kind !== "follow" ? step.kind : `follow ${step.anchor === "inherit" ? "inherited anchor" : step.anchor ? "explicit anchor" : "no anchor"}`;
+/** Every kind of step a recorded expansion holds; a follow by where its anchor comes from. */
+const STEP_KINDS = ["dependency", "follow explicit anchor", "follow inherited anchor", "follow no anchor", "missing", "route", "select"];
+
+/**
+ * A shared traversal that notes the kinds of steps later selections replay. The walk replays every list it gets back
+ * from the traversal's maps and nothing else, so the steps of those lists are the replayed ones.
+ */
+function watched(checker: ts.TypeChecker) {
+  const replayed = new Set<string>();
+  class Watched<K> extends Map<K, Step[]> {
+    override get(key: K) {
+      const steps = super.get(key);
+      for (const step of steps ?? []) replayed.add(kindOf(step));
+      return steps;
+    }
+  }
+  const traversal: PackageTraversal = {
+    ...createPackageTraversal(checker),
+    follows: [new Watched(), new Watched()],
+    visits: [new Watched(), new Watched(), new Watched(), new Watched()],
+  };
+  return { traversal, replayed };
+}
+
+/** What each corpus's selections must reach between them, so that the comparisons cover those branches. */
+const REACHED: Record<string, string[]> = {
+  // A global contribution, a value initializer, an unresolved name, the chain past the bound.
+  packages: ["src/globals.ts", "src/seed.ts", "src/schema.ts", "MissingName", "h1000.d.ts", "node_modules/augment/index.d.ts", "node_modules/kit-globals/index.d.ts", "nowhere-pkg", "gone-pkg", "resolves to nothing", "Ghost names nothing"],
+  // The project augmentation of Window, destructured vocabulary, `export =` behind `import = require()`, `export type *`
+  // and `export * as`, the unresolved namespace import and the re-export of a name its target does not have.
+  constructs: ["src/globals.ts", "src/local.ts", "src/destr.ts", "node_modules/eq/index.d.ts", "ImportEqualsDeclaration", "node_modules/mod/t.d.ts", "node_modules/mod/other.d.ts", "lost-pkg", "nowhere.js", "Ghost2"],
+};
 
 /** @tests Cli
  * @covers package-types */
 test("every selection that shares the walk with others gets the declarations, files, order, routes and unresolved names of a walk of its own", (t) => {
-  for (const [name, compiler] of COMPILERS) {
-    const { root, from, overlay, mode } = program(t, compiler, false);
+  for (const [name, compiler] of COMPILERS) for (const [corpusName, corpus] of CORPORA) {
+    const label = `${name} ${corpusName}`;
+    const { overlay, fresh, select } = project(t, compiler, corpus);
     const checker = overlay.program.getTypeChecker();
-    const isProjectFile = (fileName: string) => fileName.startsWith(`${root}${path.sep}`) && !fileName.includes(`${path.sep}node_modules${path.sep}`);
-    const select = (specifier: string, names: readonly string[], traversal?: ReturnType<typeof createPackageTraversal>) => {
-      const entry = overlay.program.getSourceFile(overlay.resolveModuleFull(specifier, from, mode)!.resolvedFileName)!;
-      return described(root, selectPackageDependencies(
-        compiler, checker, overlay.program, entry, names,
-        (module, fromFile, usage) => overlay.resolveModuleFull(module, fromFile, usage)?.resolvedFileName,
-        (types, fromFile, usage) => overlay.resolveTypeReference(types, fromFile, usage)?.resolvedFileName,
-        specifier.startsWith("."), isProjectFile, traversal,
-      ));
-    };
-    const oracle = IMPORTS.map(([specifier, names]) => select(specifier, names));
-    // The cases are reached: a global contribution, a value initializer, an unresolved name, the chain past the bound.
+    const oracle = corpus.imports.map((selection) => select(overlay, selection));
     const all = JSON.stringify(oracle);
-    for (const reached of ["src/globals.ts", "src/seed.ts", "src/schema.ts", "MissingName", "h1000.d.ts", "node_modules/augment/index.d.ts", "node_modules/kit-globals/index.d.ts", "nowhere-pkg", "gone-pkg", "resolves to nothing", "Ghost names nothing"]) assert.ok(all.includes(reached), `${name}: ${reached}`);
-    for (const order of [IMPORTS.keys(), [...IMPORTS.keys()].reverse(), [...IMPORTS.keys(), ...IMPORTS.keys()]]) {
-      const traversal = createPackageTraversal(checker);
-      for (const at of order) assert.deepEqual(select(IMPORTS[at][0], IMPORTS[at][1], traversal), oracle[at], `${name}: ${IMPORTS[at].join(" ")}`);
-      assert.ok(traversal.follows[0].size > 0 && traversal.visits.some((visits) => visits.size > 0), name);
+    for (const reached of REACHED[corpusName]) assert.ok(all.includes(reached), `${label}: ${reached}`);
+    const replayed = new Set<string>();
+    for (const order of [corpus.imports.keys(), [...corpus.imports.keys()].reverse(), [...corpus.imports.keys(), ...corpus.imports.keys()]]) {
+      const { traversal, replayed: kinds } = watched(checker);
+      for (const at of order) assert.deepEqual(select(overlay, corpus.imports[at], traversal), oracle[at], `${label}: ${corpus.imports[at].join(" ")}`);
+      assert.ok(traversal.follows[0].size > 0 && traversal.visits.some((visits) => visits.size > 0), label);
+      for (const kind of kinds) replayed.add(kind);
     }
+    // Later selections replayed steps of every kind, so each kind was compared.
+    assert.deepEqual([...replayed].sort(), STEP_KINDS, label);
     // A traversal of another checker is not used.
-    const other = createPackageTraversal(createOverlayProgram(compiler, overlay.program.getCompilerOptions(), new Map([[from, ENTRY]])).program.getTypeChecker());
-    assert.deepEqual(select("kit", ["A"], other), oracle[0]);
-    assert.equal(other.follows[0].size, 0);
+    const other = createPackageTraversal(fresh().program.getTypeChecker());
+    assert.deepEqual(select(overlay, corpus.imports[0], other), oracle[0], label);
+    assert.equal(other.follows[0].size, 0, label);
+  }
+});
+
+/** @tests Cli
+ * @covers package-types */
+test("each selection, after any other one on a shared walk, gets what a walk of its own on a fresh program gets", (t) => {
+  for (const [name, compiler] of COMPILERS) for (const [corpusName, corpus] of CORPORA) {
+    const label = `${name} ${corpusName}`;
+    const { overlay, fresh, select } = project(t, compiler, corpus);
+    // The oracle never shares a program or checker with the shared walks, nor with another selection.
+    const oracle = corpus.imports.map((selection) => select(fresh(), selection));
+    // Every ordered pair: the first selection fills a new traversal, the second replays from it. A list is stored
+    // once its expansion is complete and never changes after, so a copy of the maps is the traversal the first
+    // selection left, and each second selection gets one of its own.
+    const checker = overlay.program.getTypeChecker();
+    for (const first of corpus.imports.keys()) {
+      const after = createPackageTraversal(checker);
+      select(overlay, corpus.imports[first], after);
+      for (const second of corpus.imports.keys()) {
+        const traversal: PackageTraversal = {
+          checker,
+          follows: [new Map(after.follows[0]), new Map(after.follows[1])],
+          visits: [new Map(after.visits[0]), new Map(after.visits[1]), new Map(after.visits[2]), new Map(after.visits[3])],
+          targets: new Map(after.targets),
+          libraries: new Map(after.libraries),
+        };
+        assert.deepEqual(select(overlay, corpus.imports[second], traversal), oracle[second], `${label}: ${corpus.imports[first].join(" ")} then ${corpus.imports[second].join(" ")}`);
+      }
+    }
+    // The whole sequence on a program of its own, whose checker answers each query of the shared walk first.
+    const own = fresh();
+    const traversal = createPackageTraversal(own.program.getTypeChecker());
+    for (const [at, selection] of corpus.imports.entries()) assert.deepEqual(select(own, selection, traversal), oracle[at], `${label}: ${selection.join(" ")}`);
+  }
+});
+
+/** @tests Cli
+ * @covers package-types */
+test("a straight chain of 150 declarations across two files is selected the same with and without a shared walk", (t) => {
+  const LINKS = 150;
+  const link = (i: number) => i + 1 < LINKS ? `export interface L${i} { next: L${i + 1} }` : `export interface L${i} { end: true }`;
+  const file = (parity: number) => lines(
+    `import type { ${Array.from({ length: LINKS }, (_, i) => i).filter((i) => i % 2 !== parity).map((i) => `L${i}`).join(", ")} } from "./${parity ? "even" : "odd"}.js";`,
+    ...Array.from({ length: LINKS }, (_, i) => i).filter((i) => i % 2 === parity).map(link),
+  );
+  const corpus: Corpus = {
+    files: {
+      "node_modules/chain/package.json": manifest("chain"),
+      "node_modules/chain/index.d.ts": lines('export * from "./even.js";', 'export * from "./odd.js";'),
+      "node_modules/chain/even.d.ts": file(0),
+      "node_modules/chain/odd.d.ts": file(1),
+    },
+    imports: [["chain", ["L0"]], ["chain", [`L${LINKS / 2}`]], ["chain", [`L${LINKS - 1}`, "L1"]]],
+    entry: 'import type {} from "chain";\n',
+  };
+  for (const [name, compiler] of COMPILERS) {
+    const { overlay, fresh, select } = project(t, compiler, corpus);
+    const oracle = corpus.imports.map((selection) => select(fresh(), selection));
+    const interfaces = oracle[0].declarations.flatMap(([, nodes]) => nodes as [number, number, number][]).filter(([kind]) => kind === compiler.SyntaxKind.InterfaceDeclaration);
+    assert.equal(interfaces.length, LINKS, name);
+    for (const order of [[...corpus.imports.keys()], [...corpus.imports.keys()].reverse()]) {
+      const traversal = createPackageTraversal(overlay.program.getTypeChecker());
+      for (const at of order) assert.deepEqual(select(overlay, corpus.imports[at], traversal), oracle[at], `${name}: ${corpus.imports[at].join(" ")}`);
+    }
   }
 });
 
@@ -178,16 +362,17 @@ test("every selection that shares the walk with others gets the declarations, fi
  * @covers package-types */
 test("a resolver that shares the walk resolves every import to the same files, digests, routes and rejections as one that does not", (t) => {
   for (const [name, compiler] of COMPILERS) for (const skipLibCheck of [false, true]) {
-    const { root, options, from, overlay, mode } = program(t, compiler, skipLibCheck);
-    const resolver = (shared: boolean) => {
+    const { root, options, from, overlay, fresh, mode } = project(t, compiler, CORPORA[0][1], skipLibCheck);
+    const resolver = (on: Overlay, shared: boolean) => {
       packageTraversalSharing.enabled = shared;
       try {
-        return createPackageTypesResolver(compiler, root, overlay, overlay.program, options, VOCABULARY);
+        return createPackageTypesResolver(compiler, root, on, on.program, options, VOCABULARY);
       } finally {
         packageTraversalSharing.enabled = true;
       }
     };
-    const oracle = resolver(false);
+    // The oracle resolves on a program the shared resolvers never touch.
+    const oracle = resolver(fresh(), false);
     const expected = IMPORTS.map(([specifier, names]) => JSON.stringify(oracle.select(specifier, from, mode, names)));
     const outcomes = expected.map((result) => (JSON.parse(result) as { problem?: string }).problem ?? "ok").join("\n");
     assert.match(outcomes, /more than 1000 declaration files/, name);
@@ -195,7 +380,7 @@ test("a resolver that shares the walk resolves every import to the same files, d
     if (!skipLibCheck) assert.match(outcomes, /MissingName/, name);
     assert.ok(expected.filter((result) => result.includes('"files"')).length >= 10, `${name}: ${outcomes}`);
     for (const order of [IMPORTS.keys(), [...IMPORTS.keys()].reverse()]) {
-      const shared = resolver(true);
+      const shared = resolver(overlay, true);
       for (const at of order) assert.equal(JSON.stringify(shared.select(IMPORTS[at][0], from, mode, IMPORTS[at][1])), expected[at], `${name} skipLibCheck=${skipLibCheck}: ${IMPORTS[at].join(" ")}`);
     }
   }
