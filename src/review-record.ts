@@ -163,7 +163,7 @@ export interface ReviewCheck {
  * outside the module imports an implementation of a contract whose
  * declaration changed: they depend on the old promise.
  */
-export function checkReviews(root: string, result: ImplementationPhaseResult, level: "warn" | "require", sourceFiles: readonly string[] = []): ReviewCheck {
+export function checkReviews(root: string, result: ImplementationPhaseResult, level: "warn" | "require", sourceFiles: readonly string[] = [], fingerprints?: Map<string, string>): ReviewCheck {
   const diagnostics: Diagnostic[] = [];
   const status = new Map<string, ReviewStatus>();
   const { index } = result;
@@ -173,12 +173,21 @@ export function checkReviews(root: string, result: ImplementationPhaseResult, le
   const severity = level === "require" ? "error" : "warning";
   const code = (name: string) => `${level === "require" ? "E" : "W"}_REVIEW_${name}`;
   const { read } = createFileReader(root, diagnostics, result.linking?.sources);
+  // What reading the material of a contract without a review finds is not a finding of `check`: its reader keeps it apart.
+  let quiet: ReturnType<typeof createFileReader>["read"] | undefined;
 
   for (const contract of index.contracts.filter((contract) => !contract.family)) {
     const subject = `contract "${contract.name}"`;
     const entry = reviews.entries.find((candidate) => candidate.module === contract.module && candidate.contract === contract.name);
     status.set(contract.name, { findings: null, accepted: false });
     if (!entry) {
+      // The gate's identity of a missing review is the material it would review: computed only when asked, and only where it blocks.
+      if (fingerprints && level === "require") {
+        quiet ??= createFileReader(root, [], result.linking?.sources).read;
+        const reader = quiet;
+        const material = span("review.collect-material", () => collectMaterial(result, contract.name, reader), contract.name);
+        fingerprints.set(contract.name, span("review.fingerprint", () => fingerprintOf(material.parts), contract.name).fingerprint);
+      }
       diagnostics.push({
         code: code("MISSING"),
         severity,
@@ -191,6 +200,7 @@ export function checkReviews(root: string, result: ImplementationPhaseResult, le
     const material = span("review.collect-material", () => collectMaterial(result, contract.name, read), contract.name);
     diagnostics.push(...materialErrors(material));
     const { fingerprint, digests } = span("review.fingerprint", () => fingerprintOf(material.parts, entry.fingerprint), contract.name);
+    fingerprints?.set(contract.name, fingerprint);
     if (fingerprint !== entry.fingerprint) {
       const changed = Object.keys(digests).filter((key) => entry.material[key] !== digests[key]);
       const removed = Object.keys(entry.material).filter((key) => !Object.hasOwn(digests, key));
@@ -320,6 +330,8 @@ export function recordVerdicts(options: ImplementationPhaseOptions, verdictsFile
   if (existing.diagnostics.length > 0) return report([]);
 
   const { read } = createFileReader(root, diagnostics, result.linking?.sources);
+  // What reading the material of a contract without a review finds is not a finding of `check`: its reader keeps it apart.
+  let quiet: ReturnType<typeof createFileReader>["read"] | undefined;
   const entries = new Map(existing.entries.map((entry) => [keyOf(entry), entry]));
   const recorded: RecordReport["recorded"] = [];
   for (const [order, verdict] of given.entries()) {
@@ -454,6 +466,8 @@ export function acceptContracts(options: ImplementationPhaseOptions, names: read
   selected.sort((a, b) => compareText(a.module, b.module) || compareText(a.name, b.name));
 
   const { read } = createFileReader(root, diagnostics, result.linking?.sources);
+  // What reading the material of a contract without a review finds is not a finding of `check`: its reader keeps it apart.
+  let quiet: ReturnType<typeof createFileReader>["read"] | undefined;
   const entries = new Map(existing.entries.map((entry) => [keyOf(entry), entry]));
   const accepted: AcceptReport["accepted"] = [];
   for (const contract of selected) {

@@ -11,12 +11,12 @@ const CLI = path.resolve("src/cli.ts");
 const readJson = (file: string) => JSON.parse(fs.readFileSync(file, "utf8"));
 
 /** Runs a hook script of the plugin the way Claude Code does: in the repository, with the hook's input on stdin. */
-function hook(script: string, repository: string, input = "") {
+function hook(script: string, repository: string, input = "", env: Record<string, string> = {}) {
   const result = spawnSync("sh", [path.join(PLUGIN, "scripts", script)], {
     cwd: repository,
     input,
     encoding: "utf8",
-    env: { ...process.env, CLAUDE_PROJECT_DIR: repository, CLAUDE_PLUGIN_ROOT: PLUGIN, CAGE_BIN: `${process.execPath} ${CLI}` },
+    env: { ...process.env, CLAUDE_PROJECT_DIR: repository, CLAUDE_PLUGIN_ROOT: PLUGIN, CAGE_BIN: `${process.execPath} ${CLI}`, ...env },
   });
   return { code: result.status, stdout: result.stdout, stderr: result.stderr };
 }
@@ -67,6 +67,21 @@ test("the context hook gives the rules and the command that runs cage for each p
   assert.ok(stdout.startsWith(fs.readFileSync(path.join(PLUGIN, "rules.md"), "utf8")));
   assert.ok(stdout.includes(`- ${repository}: \`${process.execPath} ${CLI}\``));
   assert.match(stdout, /never a bare `npx cage`/);
+});
+
+test("the context hook hands a session start to cage gate for each project and adds nothing to the context", (t) => {
+  const repository = copyFixture(t, "vertical");
+  writeFile(repository, ".cage/config.json", JSON.stringify({ version: 1 }));
+  assert.equal(spawnSync("git", ["init", "--quiet"], { cwd: repository }).status, 0);
+  const tmp = scratchDirectory(t, "plugin-tmp");
+  const env = { TMPDIR: tmp, CAGE_GATE_SYNC_WORKER: "1" };
+  const plain = hook("context.sh", repository, "", env);
+  assert.deepEqual(fs.readdirSync(tmp), []);
+  const started = hook("context.sh", repository, JSON.stringify({ session_id: "plugin-session", hook_event_name: "SessionStart", source: "startup" }), env);
+  assert.deepEqual(started, plain);
+  assert.equal(started.code, 0);
+  // The gate recorded where the session started, and its baseline.
+  assert.equal(fs.readdirSync(tmp).filter((name) => name.startsWith("cage-session-")).length, 2);
 });
 
 test("the skills installed in this repository by init are the plugin's, byte for byte", () => {

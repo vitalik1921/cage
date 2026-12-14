@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
@@ -10,7 +11,9 @@ import { activateDraft, checkDraft, createDraft, formatDraftReport, type DraftAc
 import { DRAFT_SUFFIX, projectPathArgument } from "./draft-file.ts";
 import { formatGraph, runGraph } from "./graph-command.ts";
 import { formatMigration, migrateGherkin } from "./migrate.ts";
-import { parseHookInput, runGate } from "./gate.ts";
+import { errorIdentities, parseHookInput, runGate } from "./gate.ts";
+import { computeBaseline, DEFAULT_WAIT_MS, noteWorker, startSession, type SessionContext } from "./gate-session.ts";
+import type { ImplementationPhaseOptions } from "./implementation-phase.ts";
 import { formatInitReport, runInit, type Agent } from "./init.ts";
 import { runLock } from "./lock-command.ts";
 import { openLockBase } from "./locks.ts";
@@ -33,6 +36,12 @@ export interface CliIo {
    * nobody can answer, such as in a pipe or in CI.
    */
   ask?: (question: string) => string | null;
+  /**
+   * Starts this CLI again in the background, detached, with these arguments and these variables added to the
+   * environment, its stdio ignored; returns its process id. For the gate's session-start worker; undefined where
+   * no process can be started, such as in a test that runs the CLI in-process.
+   */
+  startWorker?: (args: readonly string[], env: Readonly<Record<string, string>>) => number | undefined;
 }
 
 const USAGE = `Usage: cage <command> [options]
@@ -69,7 +78,9 @@ Commands:
                         is still the one the draft was created from. Records no lock and no review
                         Paths are relative to the project root; drafts are never designs for check, gate, lock or review
   gate                  Stop hook for an agent's environment: the full check; only errors block (exit 2,
-                        only blocking diagnostics and guidance on stderr); after 3 blocks in one session the agent may stop. Reads the hook's JSON on stdin
+                        only blocking diagnostics and guidance on stderr); after 3 blocks in one session the agent may stop. Reads the hook's JSON on stdin.
+                        With "hook_event_name": "SessionStart" it records where the session started (prints nothing, exits 0);
+                        at the stop of that session only the errors the session brought in block
   codes                 What every diagnostic code means and what to do about it; a diagnostic line itself names only the thing and the place
 
 Options:
@@ -98,6 +109,15 @@ class UsageError extends Error {}
  * @implements Cli
  */
 export function runCli(argv: readonly string[], io: CliIo): number {
+  // A session-start hook's stdout goes into the agent's context and it cannot block: it prints nothing there and ends with 0, whatever happens.
+  if (argv.includes("gate") && parseHookInput(io.stdin).hook_event_name === "SessionStart") {
+    runReporting(argv, { ...io, stdout: () => {} });
+    return 0;
+  }
+  return runReporting(argv, io);
+}
+
+function runReporting(argv: readonly string[], io: CliIo): number {
   try {
     return run(argv, io);
   } catch (cause) {
@@ -268,17 +288,50 @@ function run(argv: readonly string[], io: CliIo): number {
     const project = [...(values.root === undefined ? [] : ["--root", values.root]), ...(values.config === undefined ? [] : ["--config", values.config])];
     return print(report, formatDraftReport(report, project));
   }
-  const scope = {
-    root,
-    tsconfig: config.tsconfig,
-    designImportableTypes: config.designImportableTypes,
-    // With an unusable configuration there is no scope: only its errors are reported.
-    designs: diagnostics.length > 0 ? [] : span("discover-designs", () => discoverDesigns(root, config)),
-    designPatterns: config.designs,
-    problems: diagnostics,
-  };
-  // Review fingerprints skip what the project excludes from its scope, and what it excludes from them on top.
-  const reviewScope = { ...config.reviewDependencies, exclude: [...config.exclude, ...config.reviewDependencies.exclude] };
+  if (command === "gate") {
+    const input = parseHookInput(io.stdin);
+    const context: SessionContext = {
+      root,
+      version: readVersion(),
+      config: crypto.createHash("sha256").update(JSON.stringify([values.config ?? null, config, diagnostics.map(({ code, message }) => [code, message])])).digest("hex"),
+      base: lockBase === undefined ? null : "sha" in lockBase.revision ? lockBase.revision.sha : `!${lockBase.ref}`,
+      exclude: config.exclude,
+    };
+    let options: ImplementationPhaseOptions | undefined;
+    const gateOptions = () => (options ??= (() => {
+      const scope = scopeOf(root, config, diagnostics);
+      const sources = diagnostics.length > 0 ? { implementations: [], tests: [] } : span("discover-sources", () => discoverSources(root, config));
+      return { ...scope, sources, testAdapter: config.testAdapter, coverage: config.coverage, examples: config.examples, lint: config.lint, reviewScope: reviewScopeOf(config) };
+    })());
+    // The identities of the errors of the state as it is: what a session-start baseline holds.
+    const identify = () => {
+      const fingerprints = new Map<string, string>();
+      const report = runCheck(gateOptions(), "implementation", { lockBase, review: config.review, fingerprints });
+      return { errors: errorIdentities(report.diagnostics, fingerprints), implementation: report.counts.implementations !== null };
+    };
+    // Internal: the background worker a SessionStart started, and the knobs of the tests (documented as internal).
+    const env = process.env;
+    const worker = env.CAGE_GATE_WORKER;
+    if (worker !== undefined && worker !== "") {
+      span("gate-worker", () => computeBaseline(context, worker, identify, wholeNumber(env.CAGE_GATE_WORKER_DELAY_MS) ?? 0));
+      return 0;
+    }
+    if (input.hook_event_name === "SessionStart") {
+      const session = input.session_id;
+      span("gate-session-start", () => startSession(context, session, () => {
+        if (session === undefined) return;
+        if (env.CAGE_GATE_SYNC_WORKER === "1") return computeBaseline(context, session, identify);
+        const pid = io.startWorker?.(argv, { CAGE_GATE_WORKER: session });
+        if (pid !== undefined) noteWorker(session, root, pid);
+      }));
+      return 0;
+    }
+    const { exitCode, feedback } = span("gate", () => runGate(gateOptions, { lockBase, review: config.review }, input, maxDiagnostics ?? config.maxDiagnostics, { context, waitMs: wholeNumber(env.CAGE_GATE_WAIT_MS) ?? DEFAULT_WAIT_MS }));
+    if (feedback !== "") io.stderr(feedback);
+    return exitCode;
+  }
+  const scope = scopeOf(root, config, diagnostics);
+  const reviewScope = reviewScopeOf(config);
 
   if (command === "graph") {
     const report = runGraph(scope, { name: extra[0], usedBy: values["used-by"], depth });
@@ -287,12 +340,6 @@ function run(argv: readonly string[], io: CliIo): number {
   if (command === "lock") {
     const report = runLock(scope);
     return print(report, formatLockReport(report));
-  }
-  if (command === "gate") {
-    const sources = diagnostics.length > 0 ? { implementations: [], tests: [] } : span("discover-sources", () => discoverSources(root, config));
-    const { exitCode, feedback } = span("gate", () => runGate({ ...scope, sources, testAdapter: config.testAdapter, coverage: config.coverage, examples: config.examples, lint: config.lint, reviewScope }, { lockBase, review: config.review }, parseHookInput(io.stdin), maxDiagnostics ?? config.maxDiagnostics));
-    if (feedback !== "") io.stderr(feedback);
-    return exitCode;
   }
   if (command === "review") {
     const sources = diagnostics.length > 0 ? { implementations: [], tests: [] } : discoverSources(root, config);
@@ -341,6 +388,24 @@ function runCheckCommand(io: CliIo, root: string, values: { config?: string; bas
   io.stdout(span("format-report", () => format === "json" ? `${JSON.stringify(limitCheckReport(report, max), null, 2)}\n` : formatCheckReport(report, max)));
   return exitCode(report.diagnostics);
 }
+
+/** The designs of the scope: none with an unusable configuration, since only its errors are reported. */
+function scopeOf(root: string, config: Config, problems: Diagnostic[]) {
+  return {
+    root,
+    tsconfig: config.tsconfig,
+    designImportableTypes: config.designImportableTypes,
+    designs: problems.length > 0 ? [] : span("discover-designs", () => discoverDesigns(root, config)),
+    designPatterns: config.designs,
+    problems,
+  };
+}
+
+/** Review fingerprints skip what the project excludes from its scope, and what it excludes from them on top. */
+const reviewScopeOf = (config: Config) => ({ ...config.reviewDependencies, exclude: [...config.exclude, ...config.reviewDependencies.exclude] });
+
+/** A whole number from the environment, or undefined. */
+const wholeNumber = (text: string | undefined) => (text !== undefined && /^\d+$/.test(text) ? Number(text) : undefined);
 
 /** `draft <action> <path>`: the action and the path as a project-relative POSIX path; the path's form is checked before anything is read. */
 function parseMigrationArguments(extra: readonly string[]): string[] {

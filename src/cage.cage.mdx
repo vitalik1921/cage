@@ -432,7 +432,7 @@ Feature: Keeping TypeScript specs, code and tests in sync
       Then the records contain acceptance without findings and check counts acceptance separately from reviewed invariants
 
   @Cli
-  Rule: gate — `gate` exits 2 on an error and 0 otherwise; missing, outdated or weak reviews block only under `review: "require"`. Its feedback contains only blocking diagnostics, including after three blocks in one session when it lets the agent stop with the report.
+  Rule: gate — `gate` exits 2 when an error blocks and 0 otherwise: every error blocks without a session id in the hook's input or without a usable session-start record, and with one only the errors the session brought in; missing, outdated or weak reviews block only under `review: "require"`. Its feedback contains only blocking diagnostics, including after three blocks in one session when it lets the agent stop with the report.
     Example: gate feedback contains only blockers, even with bounded scope, coverage and weak-review warnings
       Given blocking errors together with coverage, bounded-scope and weak-review warnings
       When the gate emits feedback including its release after three blocks
@@ -464,6 +464,54 @@ Feature: Keeping TypeScript specs, code and tests in sync
       Given a project whose gate blocks
       When the two versions stop in turn within one session, and a passing stop follows blocks counted by the other version
       Then the blocks count one, two, three in one file, the fourth stop is let go with the same feedback, and the passing stop removes the file
+
+  @Cli
+  Rule: gate-session-record — `gate` with a `SessionStart` hook input writes, once per session and project and only in the system temporary directory, a record of the project's state and of the errors `check` reports for that state, taken from a cache of known states or computed in the background; it prints nothing to stdout and exits 0 whatever happens. A Stop never writes or replaces a record. A record that is missing, unreadable, not cage's, of another cage version, configuration or base, whose errors were not ready in time or were computed while the project changed, makes the gate strict, and the gate says why when it blocks.
+    Example: a session-start record is written once, prints nothing, and is never made or replaced by a Stop
+      Given a project in a Git repository and a session id
+      When the session starts, starts again after an edit, and stops
+      Then the first record stays, the edit blocks, a Stop without a record is strict and makes none, and the start prints nothing even for a broken project
+    Example: a record the gate cannot trust, or of another version, configuration or base, makes the gate strict and says why
+      Given records that are corrupt, of another shape, open to others, or of another version, configuration or base, and a project outside Git
+      When the agent stops
+      Then every error blocks and the last line names the reason
+    Example: a baseline computed while the project changed, or not ready in time, makes the gate strict
+      Given a background worker computing the errors of the start
+      When the project changes while it runs, or the Stop's wait ends first, or a design error hid the start's check and the project changed
+      Then the gate is strict, and a finished worker's baseline is used
+    Example: a session starting at a known state takes its baseline from the cache without a check
+      Given a state whose errors a start or a Stop already computed
+      When another session starts in that state, and one in a state never seen
+      Then the first runs no check and the second does
+
+  @Cli
+  Rule: gate-new-errors — With a usable record and a project that changed since it, the errors that block are those of the current check whose identities are not among the recorded ones, counted as a multiset; the others are one line of counts that does not block, and errors fixed since the start another. The block counter and the release after three blocks count only the errors that block.
+    Example: only errors the session brought in block; those there at its start are counted, and fixed ones too
+      Given an error at the session start
+      When lines move it, a new error is added, and both are fixed
+      Then only the new error blocks, the old one is counted, and its fix is counted
+    Example: a stale review blocks once the session touches its contract's material
+      Given two outdated reviews at the session start under review require
+      When the session changes the material of one contract
+      Then that contract's outdated review blocks and the other's does not
+    Example: a violation a merge brings in blocks, and the counter releases after three blocks of new errors
+      Given missing reviews at the session start
+      When a merge brings in a test that lost its link
+      Then the new error and the review of the touched contract block, three times, and the release reports only them
+
+  @Cli
+  Rule: gate-unchanged — With a usable record and the project in the recorded state, `gate` runs no check and exits 0; when the record holds errors it prints one line of their counts by code, saying they were there when the session started and that `cage check` lists them, and never asks for a review.
+    Example: a session that changed nothing stops without a check, with the errors of its start counted
+      Given a session start with and without errors under review require
+      When the agent stops without having changed anything, and after a commit
+      Then no check runs, the errors are one line of counts, and after the commit the check runs and the same errors do not block
+
+  @Cli
+  Rule: diagnostic-identity — A diagnostic's identity is its code, file, contract, invariant, TypeScript code and its message with every location reduced to its path and whitespace collapsed, never a line or column; for a missing, outdated or weak review of a contract the message is replaced by the contract's material fingerprint as it is now, with the assessment of a weak finding.
+    Example: a diagnostic keeps its identity when lines move; equal diagnostics count apart; a review's identity is its material
+      Given diagnostics whose lines moved, two equal diagnostics, and review diagnostics with equal and different material
+      When their identities are compared
+      Then moved lines keep the identity, equal diagnostics are two, and only the material decides a review's identity
 
   @Cli
   Rule: profile-neutral — With `CAGE_PROFILE` naming a file, a command prints the same report with its diagnostics in the same order, writes the same files and ends with the same exit code as without it; the measurements go only to the named file, and a file that cannot be written changes nothing.
@@ -780,7 +828,7 @@ Feature: Keeping TypeScript specs, code and tests in sync
 ```ts design
 /**
  * @data
- * @description What the command line gets from its environment: the working directory, what was piped in, where to write, and whether a person can answer a question.
+ * @description What the command line gets from its environment: the working directory, what was piped in, where to write, whether a person can answer a question, and whether it can start itself again in the background (the gate's session-start worker).
  */
 export interface CliIo {
   cwd: string;
@@ -788,6 +836,7 @@ export interface CliIo {
   stdout: (text: string) => void;
   stderr: (text: string) => void;
   ask?: (question: string) => string | null;
+  startWorker?: (args: readonly string[], env: Readonly<Record<string, string>>) => number | undefined;
 }
 
 /**

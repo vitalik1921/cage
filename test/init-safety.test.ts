@@ -146,9 +146,13 @@ test("a gate written by an earlier init or by hand, however it quotes, is recogn
     "${CLAUDE_PROJECT_DIR}/node_modules/.bin/cage gate --root=${CLAUDE_PROJECT_DIR}",
   ]) {
     const root = repository(t, { ".claude/settings.json": JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: "command", command }] }] } }) });
+    // Recognised: no second gate at the stop; the session start gets the same command, and a second run keeps the file.
     const report = init(root, "claude");
-    assert.equal(statusOf(report, ".claude/settings.json"), "kept", command);
+    assert.equal(statusOf(report, ".claude/settings.json"), "updated", command);
     assert.deepEqual(report.diagnostics, [], command);
+    assert.deepEqual(stopCommands(root), [command]);
+    assert.deepEqual(JSON.parse(readFile(root, ".claude/settings.json")).hooks.SessionStart, [{ hooks: [{ type: "command", command, timeout: 30 }] }], command);
+    assert.equal(statusOf(init(root, "claude"), ".claude/settings.json"), "kept", command);
   }
   const legacyCodex = repository(t, { ".codex/config.toml": "[[hooks.Stop]]\n[[hooks.Stop.hooks]]\ntype = \"command\"\ncommand = '\"node_modules/.bin/cage\" gate --root \".\"'\n" });
   assert.equal(statusOf(init(legacyCodex, "codex"), ".codex/config.toml"), "kept");

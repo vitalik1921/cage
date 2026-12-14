@@ -26,7 +26,7 @@ Cage keeps the three in sync — **the spec** (what a TypeScript module promises
 - **The code** binds one contract per API surface (`@implements Quota`); **the tests** say which rules they check (`@covers consume`).
 - **Cage checks deterministically** — no model involved, the same answer on every run — that public methods, fields and signatures match the declared contracts exactly (using TypeScript types), that every rule has a linked test with a body or an explicit skip/todo, and that the review of those tests is up to date. **It does not run your tests**: whether they pass is your test runner's job, so CI runs both (see [In CI](#in-ci)).
 - **The review** is your agent's written verdict that the tests really check the rules: the judgement is the agent's, whether it is still up to date is Cage's. Cage stores it with a hash of the contract, the spec's prose, the code and tests, and their fingerprinted local dependencies. New reviews ignore ordinary code comments and spacing; changes to code, requirements or significant annotations ask for a new review, naming what changed.
-- **When the agent says it is done** (the Stop hook of Claude Code or Codex), Cage sends blocking errors back to it. Warnings stay in `cage check`. After three tries in one session it lets the agent stop, with the report.
+- **When the agent says it is done** (the Stop hook of Claude Code or Codex), Cage sends blocking errors back to it. Warnings stay in `cage check`. In Claude Code the same command at the start of a session records where the session began, so that only errors the session brought in block: an agent that answered a question, or changed one module, is not sent after errors it found there. After three tries in one session it lets the agent stop, with the report.
 
 Cage runs locally and makes no model calls: your agent does the judging, your test runner runs the tests. Start with one module — the bundled skills can write its spec from existing code. Node ≥ 24.11, TypeScript 5 or 6.
 
@@ -163,11 +163,11 @@ Published on npm as [`cage-ts`](https://www.npmjs.com/package/cage-ts); the comm
 
 ```sh
 npm i -D cage-ts
-npx cage init            # .cage/config.json + the Stop hook; asks: claude, codex, both or none
+npx cage init            # .cage/config.json + the Stop and session-start hooks; asks: claude, codex, both or none
 npx cage init --agent claude   # the same without the question (CI, scripts): --agent codex, --agent none
 ```
 
-In Claude Code you may use the plugin instead of the hook and skills that `init` writes into the repository: it brings the rules, the two skills and the Stop hook, and gates every project that has a `.cage/config.json`.
+In Claude Code you may use the plugin instead of the hooks and skills that `init` writes into the repository: it brings the rules, the two skills, the Stop hook and the session-start record, and gates every project that has a `.cage/config.json`. A project set up by an earlier `init` keeps working as before — every error blocks, and the gate's report ends with a line saying why — until `init --agent claude` is run again and adds the session-start entry.
 
 ```text
 npx cage-ts init --agent none        # the configuration only
@@ -263,7 +263,7 @@ Run `npx cage check`. It reports, with file and line, every contract with no imp
 | `cage draft create <spec>` | Writes `<name>.cage.draft.mdx` next to `<name>.cage.mdx`: a copy of the spec, or a new spec when there is none. A short header records the spec's path and the SHA-256 it was copied from. Never overwrites a file. |
 | `cage draft check <draft>` | Checks the draft in memory in place of its spec, with every other spec, its consumers and locks; lint output covers the draft and cross-document findings involving it. Lint warnings do not block; promoted severities apply. Implementations, tests and reviews are not checked; nothing is written. |
 | `cage draft activate <draft>` | Checks again, then replaces the spec with the draft (header removed) and deletes the draft — only while the spec is still the text the draft was copied from. Records no lock and no review. |
-| `cage gate` | `check` for the agent's Stop hook: only errors go back to the agent; reviews block only under `review: "require"`. `init` wires it up. |
+| `cage gate` | `check` for the agent's Stop hook: only errors go back to the agent, and with a session-start record only those the session brought in; reviews block only under `review: "require"`. `init` wires it up, at the stop and at the session start. |
 | `cage codes` | What every diagnostic code means and what to do about it. A diagnostic line itself names only the thing and the place. |
 
 `--root <dir>` for a project inside a monorepo; `--format json` for machines (`check`, `lock`, `init`, `draft`, `review --record` and `review --accept` print `text` by default, the `review` packet `markdown`). In CI, `cage check --base origin/main` also refuses a lock that was lifted on the branch. It also lists, as facts beside the diagnostics, the guarantees, Examples and test links the branch removed and the statements and linked tests it changed; lock a contract to forbid that. `check` and `gate` group structural errors with a proven shared cause, show the 50 groups that matter most and count omitted violations by code, so that a long report does not drown an agent: `--max-diagnostics <n|all>`, or `maxDiagnostics` in the configuration.
@@ -273,7 +273,7 @@ A draft is how a spec change is proposed without touching the spec in force: `ch
 ## The loop with an agent
 
 1. The agent changes the spec, the code or a test. When it says it is done, the Stop hook runs `cage gate`.
-2. Only errors come back to the agent: a rule with no test, code that does not fit, or a missing, outdated or weak review under `review: "require"`. Warnings remain in `cage check`. After three returns in a session the gate lets the agent stop and leaves the report of blockers, so that a check it cannot fix does not hold the session forever.
+2. Only errors come back to the agent: a rule with no test, code that does not fit, or a missing, outdated or weak review under `review: "require"`; with the session-start record (Claude Code), only those the session brought in — the ones that were there when it started are one line of counts, and a session that changed nothing stops without a check. Warnings remain in `cage check`. After three returns in a session the gate lets the agent stop and leaves the report of blockers, so that a check it cannot fix does not hold the session forever.
 3. For a review: the agent runs `cage review`, then the suggested `cage review NameA NameB` commands. Connected shared changes form one packet so a consumer appears only once; missing or unknown reviews stay separate. It reads common material once, judges the touched rules of each contract afresh, confirms or revises previous findings on the others, and records the group's verdicts together with `cage review --record`. Additional changes remain visible for each contract. Cage checks that each verdict is complete and is for its contract's current material; the judgement itself is the reviewer's, which may be the same agent. The verdict is tied to a fingerprint of the contract, the prose of its module's spec, its implementations and the tests linked to it — each with the code of its own file it calls and its suite's setup — and their fingerprinted local dependencies, followed a few levels deep (`reviewDependencies`). Where the bounds stop, Cage says so instead of staying silent.
 4. `cage check` is clean; the agent stops.
 

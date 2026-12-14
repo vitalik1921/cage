@@ -64,7 +64,8 @@ test("init writes the configuration with the detected runner and the Claude Code
     coverage: "warn",
     maxDiagnostics: 50,
   });
-  assert.deepEqual(settings(root), { hooks: { Stop: [{ hooks: [{ type: "command", command: GATE, timeout: 180 }] }] } });
+  // The same command at the session start records where the session began.
+  assert.deepEqual(settings(root), { hooks: { SessionStart: [{ hooks: [{ type: "command", command: GATE, timeout: 30 }] }], Stop: [{ hooks: [{ type: "command", command: GATE, timeout: 180 }] }] } });
   assert.ok(readFile(root, "CLAUDE.md").startsWith("<!-- cage:rules -->\n# Contract harness\n"));
   assert.ok(readFile(root, "CLAUDE.md").includes("cage review --record"));
 
@@ -108,7 +109,7 @@ test("existing settings and instructions are extended, not replaced, and a gate 
   });
   assert.deepEqual(settings(root), {
     permissions: { allow: ["Bash(ls)"] },
-    hooks: { Stop: [{ hooks: [{ type: "command", command: "./other.sh" }] }, { hooks: [{ type: "command", command: GATE, timeout: 180 }] }], PostToolUse: [] },
+    hooks: { Stop: [{ hooks: [{ type: "command", command: "./other.sh" }] }, { hooks: [{ type: "command", command: GATE, timeout: 180 }] }], PostToolUse: [], SessionStart: [{ hooks: [{ type: "command", command: GATE, timeout: 30 }] }] },
   });
   assert.equal(JSON.parse(readFile(root, ".cage/config.json")).testAdapter, "node:test");
   // The section follows the file's own line endings.
@@ -129,9 +130,19 @@ test("existing settings and instructions are extended, not replaced, and a gate 
   assert.ok(again.report.files.every((file) => file.status === "kept"));
   assert.deepEqual([".claude/settings.json", "CLAUDE.md", ".codex/config.toml", "AGENTS.md"].map((file) => readFile(root, file)), before);
 
-  // A gate that was written by hand, with its own quoting, counts as the gate of this project.
-  writeFile(root, ".claude/settings.json", JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: "command", command: '"$CLAUDE_PROJECT_DIR"/node_modules/.bin/cage gate --root "$CLAUDE_PROJECT_DIR"' }] }] } }));
+  // A gate that was written by hand, with its own quoting, counts as the gate of this project: only the session-start entry is added, with the same command.
+  const handWritten = '"$CLAUDE_PROJECT_DIR"/node_modules/.bin/cage gate --root "$CLAUDE_PROJECT_DIR"';
+  writeFile(root, ".claude/settings.json", JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: "command", command: handWritten }] }], SessionStart: [{ matcher: "startup", hooks: [{ type: "command", command: "./banner.sh" }] }] } }));
+  assert.equal(init(root, "--agent", "claude").report.files.find((file) => file.path === ".claude/settings.json")?.status, "updated");
+  assert.deepEqual(settings(root), {
+    hooks: {
+      Stop: [{ hooks: [{ type: "command", command: handWritten }] }],
+      SessionStart: [{ matcher: "startup", hooks: [{ type: "command", command: "./banner.sh" }] }, { hooks: [{ type: "command", command: handWritten, timeout: 30 }] }],
+    },
+  });
+  const both = readFile(root, ".claude/settings.json");
   assert.equal(init(root, "--agent", "claude").report.files.find((file) => file.path === ".claude/settings.json")?.status, "kept");
+  assert.equal(readFile(root, ".claude/settings.json"), both);
 
   // An existing TOML with `[[hooks.Stop]]` entries gets the block appended; one with a `[hooks]` table cannot be changed here.
   writeFile(root, ".codex/config.toml", 'model = "o4-mini"\n[[hooks.Stop]]\n[[hooks.Stop.hooks]]\ncommand = "./lint.sh"\n');

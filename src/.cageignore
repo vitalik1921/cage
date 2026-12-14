@@ -67,6 +67,9 @@ guarantee-index.ts
 base-comparison.ts
 gate.ts
 gate-report.ts
+# The gate's session-start record, its baseline and state cache, and the snapshot of a project's state; behind Cli.
+gate-session.ts
+gate-snapshot.ts
 init.ts
 # Drafts: the header and path rules, and create/check/activate behind `cage draft`.
 draft.ts

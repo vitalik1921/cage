@@ -35,6 +35,8 @@ const SKILLS_DIRECTORY = new URL("../plugin/skills/", import.meta.url);
 const SKILLS = ["cage-design", "cage-review"] as const;
 /** Seconds: long enough for the compiler on a large project, short enough not to hold a session. */
 const GATE_TIMEOUT = 180;
+/** Seconds for the session-start record: a snapshot and a background start, never the check itself. */
+const SESSION_START_TIMEOUT = 30;
 
 /**
  * `cage init`: the first configuration, and the Stop gate of the agent's
@@ -153,24 +155,42 @@ export function runInit(options: InitOptions): InitReport {
 
   if (options.agents.includes("claude")) {
     const entry = { hooks: [{ type: "command", command: claudeCommand, timeout: GATE_TIMEOUT }] };
+    // The same command at the session start records where the session began: then only errors the session brings in block.
+    const startEntry = { hooks: [{ type: "command", command: claudeCommand, timeout: SESSION_START_TIMEOUT }] };
     const settingsFile = path.join(repository, ".claude", "settings.json");
-    put(settingsFile, `${JSON.stringify({ hooks: { Stop: [entry] } }, null, 2)}\n`, (current) => {
+    put(settingsFile, `${JSON.stringify({ hooks: { SessionStart: [startEntry], Stop: [entry] } }, null, 2)}\n`, (current) => {
       try {
         const settings = asObject(JSON.parse(stripBom(current)), "the file");
         const hooks = settings.hooks === undefined ? (settings.hooks = {}) : settings.hooks;
         if (!isObject(hooks)) throw new Error('"hooks" is not an object');
-        const stop = hooks.Stop === undefined ? (hooks.Stop = []) : hooks.Stop;
-        if (!Array.isArray(stop)) throw new Error('"hooks.Stop" is not an array');
-        const commands = stop.flatMap((group: unknown) => {
-          if (!isObject(group)) throw new Error('an entry of "hooks.Stop" is not an object');
-          const handlers = group.hooks ?? [];
-          if (!Array.isArray(handlers)) throw new Error('"hooks" of a "hooks.Stop" entry is not an array');
-          return handlers.map((handler: unknown) => (isObject(handler) ? handler.command : undefined));
-        });
+        /** The commands of one event's entries, the event's list made when there is none. */
+        const commandsOf = (event: "Stop" | "SessionStart") => {
+          const groups = hooks[event] === undefined ? (hooks[event] = []) : hooks[event];
+          if (!Array.isArray(groups)) throw new Error(`"hooks.${event}" is not an array`);
+          return {
+            groups,
+            commands: groups.flatMap((group: unknown) => {
+              if (!isObject(group)) throw new Error(`an entry of "hooks.${event}" is not an object`);
+              const handlers = group.hooks ?? [];
+              if (!Array.isArray(handlers)) throw new Error(`"hooks" of a "hooks.${event}" entry is not an array`);
+              return handlers.map((handler: unknown) => (isObject(handler) ? handler.command : undefined));
+            }),
+          };
+        };
+        const stop = commandsOf("Stop");
+        const start = commandsOf("SessionStart");
         // The same project is gated once; another project of the repository gets its own entry. Other hooks stay.
-        if (commands.some((command) => typeof command === "string" && gatesProject(command, "$CLAUDE_PROJECT_DIR"))) return undefined;
-        for (const command of commands) if (typeof command === "string") nearMiss(settingsFile, command, "$CLAUDE_PROJECT_DIR");
-        stop.push(entry);
+        const gated = (commands: unknown[]) => commands.some((command) => typeof command === "string" && gatesProject(command, "$CLAUDE_PROJECT_DIR"));
+        const needStop = !gated(stop.commands);
+        const needStart = !gated(start.commands);
+        if (!needStop && !needStart) return undefined;
+        if (needStop) {
+          for (const command of stop.commands) if (typeof command === "string") nearMiss(settingsFile, command, "$CLAUDE_PROJECT_DIR");
+          stop.groups.push(entry);
+        }
+        // Beside a gate that is there already, the same command, options and all: the start and the stop must agree on them.
+        const existing = stop.commands.find((command): command is string => typeof command === "string" && gatesProject(command, "$CLAUDE_PROJECT_DIR"));
+        if (needStart) start.groups.push(existing === undefined ? startEntry : { hooks: [{ type: "command", command: existing, timeout: SESSION_START_TIMEOUT }] });
         return `${JSON.stringify(settings, null, 2)}\n`;
       } catch (cause) {
         return cause as Error;

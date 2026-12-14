@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { spawn } from "node:child_process";
 import fs from "node:fs";
 import tty from "node:tty";
 import { runCli } from "./main.ts";
@@ -58,6 +59,23 @@ function terminalQuestions(): ((question: string) => string | null) | undefined 
   };
 }
 
+/**
+ * This CLI again, detached, with its stdio ignored: a hook waits for a child that keeps its stdout or stderr open.
+ * The profile variable is not passed on, so that a worker does not write over the profile of the run that started it.
+ */
+function startWorker(args: readonly string[], env: Readonly<Record<string, string>>): number | undefined {
+  const environment: NodeJS.ProcessEnv = { ...process.env, ...env };
+  delete environment.CAGE_PROFILE;
+  try {
+    const child = spawn(process.execPath, [...process.execArgv, process.argv[1], ...args], { cwd: process.cwd(), detached: true, stdio: "ignore", env: environment, windowsHide: true });
+    child.on("error", () => {});
+    child.unref();
+    return child.pid;
+  } catch {
+    return undefined;
+  }
+}
+
 // An internal measurement, off unless asked for in the environment; it changes nothing of what the command does.
 startProfile(process.env.CAGE_PROFILE);
 process.exitCode = span("cli", () => runCli(process.argv.slice(2), {
@@ -66,5 +84,6 @@ process.exitCode = span("cli", () => runCli(process.argv.slice(2), {
   stdout: (text) => process.stdout.write(text),
   stderr: (text) => process.stderr.write(text),
   ask: process.argv[2] === "init" ? terminalQuestions() : undefined,
+  startWorker,
 }));
 writeProfile(process.argv.slice(2));

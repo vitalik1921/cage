@@ -110,9 +110,14 @@ export interface CheckOptions {
   config?: Config;
   /** Whether the files were read from the Git index (`check --staged`): the report says so, and nothing else changes. */
   staged?: boolean;
+  /**
+   * Filled, when given, with the material fingerprint as it is now of each contract with a recorded review, and under
+   * `review: "require"` of each contract without one: the identity of a review diagnostic for the gate. Not part of the report.
+   */
+  fingerprints?: Map<string, string>;
 }
 
-export function runCheck(options: ImplementationPhaseOptions, phase: Phase, { lockBase, review = "off", compareGuarantees = false, config, staged = false }: CheckOptions = {}): CheckReport {
+export function runCheck(options: ImplementationPhaseOptions, phase: Phase, { lockBase, review = "off", compareGuarantees = false, config, staged = false, fingerprints }: CheckOptions = {}): CheckReport {
   const root = path.resolve(options.root);
   const design = phase === "lint" ? span("lint", () => checkLint(options, options.lint)) : phase === "design" ? span("design-phase", () => checkDesignPhase(options)) : undefined;
   const result: ImplementationPhaseResult = design ? { ...design, root, reviewScope: options.reviewScope ?? DEFAULT_REVIEW_SCOPE, designSound: !hasErrors(design.diagnostics), linking: null } : span("implementation-phase", () => checkImplementationPhase(options));
@@ -140,7 +145,7 @@ export function runCheck(options: ImplementationPhaseOptions, phase: Phase, { lo
   // Reviews are about material that only the full check establishes: implementations and tests.
   let reviewStatus: Map<string, ReviewStatus> | null = null;
   if (configured && review !== "off" && phase === "implementation" && result.linking) {
-    const reviews = span("reviews", () => checkReviews(root, result, review, options.sources.implementations));
+    const reviews = span("reviews", () => checkReviews(root, result, review, options.sources.implementations, fingerprints));
     diagnostics.push(...reviews.diagnostics);
     diagnostics.sort(compareDiagnostics);
     reviewStatus = reviews.status;
