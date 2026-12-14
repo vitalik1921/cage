@@ -12,6 +12,8 @@ Work in steps: a concrete task → implementation → `npm run verify` → code 
 - `npm run verify` — all of the above and a run of the built CLI; run before handing a step over
 - `npm run smoke` — `npm pack`, install the tarball into an empty project and run `cage` there; CI and `prepublishOnly` do the same
 - `npm run e2e` — build, pack and drive the installed `cage` through hook quoting, links out of the project, review holes, verdict rules and type-only imports in scratch projects outside the repository; evidence in `test/.tmp/e2e-evidence/`
+- `node scripts/generate-project.mjs --contracts 100` — write a deterministic synthetic project to `test/.tmp/generated-100` for benchmarks
+- `node scripts/benchmark-scenarios.mjs --root <project> [--mutable]` — wall/CPU median and p95 of one CLI over cold, unchanged and edit scenarios; JSON on stdout
 - Release: `npm version <minor|patch>` → `git push --follow-tags` → the `Publish` workflow puts the package on npm (needs the `NPM_TOKEN` secret)
 - `node src/cli.ts check --root <project>` — run the CLI without a build
 - `npm run cage` — cage checks itself: `src/cage.cage.mdx` is this repository's own spec, checked by the pinned published package (`cage-stable`, an npm alias of `cage-ts`: npm refuses a dependency on the package's own name). CI runs it; the Stop hook in `.claude/settings.json` runs `cage gate` with the same install. Bump `cage-stable` after a release so the gate checks with the current rules.

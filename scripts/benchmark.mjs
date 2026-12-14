@@ -3,9 +3,11 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { parseArgs } from "node:util";
+import { median } from "./bench-stats.mjs";
 
 // Separate processes, alternating order, and exact output equality. This runs
 // read-only checks; it neither executes project tests nor changes review records.
+// One CLI over scenarios (cold, unchanged, edits) is scripts/benchmark-scenarios.mjs.
 const { values } = parseArgs({ options: {
   baseline: { type: "string" }, candidate: { type: "string", default: "dist/cli.js" },
   root: { type: "string", default: "." }, samples: { type: "string", default: "3" },
@@ -35,11 +37,6 @@ for (let sample = 0; sample < samples; sample++) {
     process.stderr.write(`${name} ${sample + 1}/${samples}: ${seconds.toFixed(3)} s\n`);
   }
 }
-const median = values => {
-  const sorted = values.toSorted((a, b) => a - b);
-  const middle = Math.floor(sorted.length / 2);
-  return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
-};
 const baseline = median(measurements.baseline), candidate = median(measurements.candidate);
 console.log(JSON.stringify({
   node: process.version, root, samples, seconds: measurements,
