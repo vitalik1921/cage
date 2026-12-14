@@ -7,8 +7,10 @@ import { DEFAULT_REVIEW_SCOPE, checkImplementationPhase, testsLinkedTo, type Imp
 import { toProjectPath } from "./location.ts";
 import { compareLocks, compareWithBase, readBaseLocks, readLockFile, type LockBase } from "./locks.ts";
 import { checkReviews, type ReviewStatus } from "./review-record.ts";
-import { readStrictOptions, type StrictOptions, type TypeScriptInfo } from "./typescript.ts";
+import { loadTypeScript, readStrictOptions, type StrictOptions, type TypeScriptInfo } from "./typescript.ts";
 import { span } from "./profile.ts";
+import { compareGuaranteesWithBase, emptyBaseReport, type BaseReport } from "./base-comparison.ts";
+import type { Config } from "./config.ts";
 
 export type Phase = "design" | "implementation" | "lint";
 
@@ -90,6 +92,8 @@ export interface CheckReport {
    */
   omitted: { limit: number | null; count: number; errors: number; warnings: number; byCode: Record<string, number> };
   diagnostics: Diagnostic[];
+  /** Present with `--base`: what the branch lost or changed against that revision. Facts, not diagnostics: they do not change `ok`. */
+  base?: BaseReport;
 }
 
 export interface CheckOptions {
@@ -97,9 +101,13 @@ export interface CheckOptions {
   lockBase?: LockBase;
   /** Whether a contract without a fresh recorded review is reported, and how; the full check only. */
   review?: "off" | "warn" | "require";
+  /** With `lockBase`: also compare the guarantees with the base's and report what the branch lost (`base`). `check` does; the gate does not. */
+  compareGuarantees?: boolean;
+  /** The configuration the check runs with, for discovering the working tree's guarantees as the check does. */
+  config?: Config;
 }
 
-export function runCheck(options: ImplementationPhaseOptions, phase: Phase, { lockBase, review = "off" }: CheckOptions = {}): CheckReport {
+export function runCheck(options: ImplementationPhaseOptions, phase: Phase, { lockBase, review = "off", compareGuarantees = false, config }: CheckOptions = {}): CheckReport {
   const root = path.resolve(options.root);
   const design = phase === "lint" ? span("lint", () => checkLint(options, options.lint)) : phase === "design" ? span("design-phase", () => checkDesignPhase(options)) : undefined;
   const result: ImplementationPhaseResult = design ? { ...design, root, reviewScope: options.reviewScope ?? DEFAULT_REVIEW_SCOPE, designSound: !hasErrors(design.diagnostics), linking: null } : span("implementation-phase", () => checkImplementationPhase(options));
@@ -120,6 +128,10 @@ export function runCheck(options: ImplementationPhaseOptions, phase: Phase, { lo
     }
     diagnostics.sort(compareDiagnostics);
   });
+  // What the branch lost against the base: facts beside the diagnostics, never among them, and no part of `ok`.
+  const baseReport = lockBase !== undefined && compareGuarantees
+    ? span("base-compare", () => (configured ? compareGuaranteesWithBase(() => result.compiler?.ts ?? loadTypeScript(root).ts, root, lockBase, config) : emptyBaseReport(lockBase.ref, "sha" in lockBase.revision ? lockBase.revision.sha : null, [{ side: "branch", file: options.problems?.[0]?.file ?? ".cage/config.json", reason: "the configuration is not usable; nothing was compared" }])))
+    : undefined;
   // Reviews are about material that only the full check establishes: implementations and tests.
   let reviewStatus: Map<string, ReviewStatus> | null = null;
   if (configured && review !== "off" && phase === "implementation" && result.linking) {
@@ -198,5 +210,6 @@ export function runCheck(options: ImplementationPhaseOptions, phase: Phase, { lo
       : null,
     omitted: { limit: null, count: 0, errors: 0, warnings: 0, byCode: {} },
     diagnostics,
+    ...(baseReport ? { base: baseReport } : {}),
   };
 }

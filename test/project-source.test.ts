@@ -304,3 +304,17 @@ test("listing and batch reading a revision write nothing", (t) => {
   source.readMany(["plain.txt", "src/plain.txt", "untracked.txt"]);
   assert.deepEqual(state(), before);
 });
+
+test("git is run with its messages in English and without turning off what a partial clone fetches", (t) => {
+  // The git here may have no translations, so a git that reports its own environment stands in for it.
+  const bin = scratchDirectory(t, "fake-git");
+  fs.writeFileSync(path.join(bin, "git"), '#!/bin/sh\necho "LC_ALL=$LC_ALL GIT_NO_LAZY_FETCH=${GIT_NO_LAZY_FETCH-unset}" >&2\nexit 1\n', { mode: 0o755 });
+  const saved = { PATH: process.env.PATH, LC_ALL: process.env.LC_ALL, GIT_NO_LAZY_FETCH: process.env.GIT_NO_LAZY_FETCH };
+  t.after(() => {
+    for (const [name, value] of Object.entries(saved)) if (value === undefined) delete process.env[name]; else process.env[name] = value;
+  });
+  process.env.PATH = `${bin}${path.delimiter}${process.env.PATH}`;
+  process.env.LC_ALL = "uk_UA.UTF-8";
+  delete process.env.GIT_NO_LAZY_FETCH;
+  assert.deepEqual(openGitRevision(bin, "main"), { problem: "LC_ALL=C GIT_NO_LAZY_FETCH=unset" });
+});

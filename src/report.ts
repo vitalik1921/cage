@@ -1,5 +1,6 @@
 import { LINT_CODES } from "./lint-config.ts";
 import type { CheckReport } from "./check.ts";
+import { baseSection } from "./base-comparison.ts";
 import { compareText, isError, type Diagnostic, type RelatedLocation } from "./diagnostic.ts";
 import type { LockReport } from "./lock-command.ts";
 
@@ -153,7 +154,9 @@ export function formatCheckReport(report: CheckReport, max: number | "all" = "al
   const warnings = countBySeverity(shown).warnings + omitted.warnings;
   const { version, source, fallbackReason } = scope.typescript;
   const compiler = `TypeScript ${version} (${fallbackReason === undefined ? source : `${source}; ${fallbackReason}`})`;
-  const lines = [...groups.map((group) => formatGroup(group)), ...formatOmitted({ omitted })];
+  const section = report.base ? baseSection(report.base, max) : { lines: [], summary: "" };
+  const lines = [...groups.map((group) => formatGroup(group)), ...formatOmitted({ omitted }), ...section.lines];
+  const against = section.summary;
 
   const facts = [plural(scope.designFiles.length, "design")];
   // Without an index there is nothing to count: an earlier error stopped the check.
@@ -177,14 +180,14 @@ export function formatCheckReport(report: CheckReport, max: number | "all" = "al
           counts.reviewedInvariants === null || counts.weakInvariants === null
             ? "reviews: not checked"
             : `reviews: ${counts.reviewedInvariants} attested adequate, ${counts.weakInvariants} found weak, ${counts.invariants - counts.reviewedInvariants - counts.weakInvariants - (counts.acceptedInvariants ?? 0)} unreviewed${counts.weakContracts ? `, ${plural(counts.weakContracts, "contract")} found weak as a whole` : ""}${accepted}`;
-        lines.push(`check: ${facts.join(", ")}; ${tests}; ${reviews}; ${plural(errors, "error")}, ${plural(warnings, "warning")}. ${compiler}.${scope.lockBase === null ? "" : ` Locks compared with ${scope.lockBase}.`}`);
+        lines.push(`check: ${facts.join(", ")}; ${tests}; ${reviews}; ${plural(errors, "error")}, ${plural(warnings, "warning")}. ${compiler}.${scope.lockBase === null ? "" : ` Locks compared with ${scope.lockBase}.`}${against}`);
         return `${lines.join("\n")}\n`;
       }
     }
   }
   const command = report.phase === "implementation" ? "check" : `check --phase ${report.phase}`;
   const locks = scope.lockBase === null ? "" : ` Locks compared with ${scope.lockBase}.`;
-  lines.push(`${command}: ${facts.join(", ")}; ${plural(errors, "error")}, ${plural(warnings, "warning")}. ${compiler}.${locks}`);
+  lines.push(`${command}: ${facts.join(", ")}; ${plural(errors, "error")}, ${plural(warnings, "warning")}. ${compiler}.${locks}${against}`);
   return `${lines.join("\n")}\n`;
 }
 

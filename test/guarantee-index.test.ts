@@ -127,7 +127,7 @@ test("a revision's index does not move with the working tree, which the working 
   const now = indexOf(workingTreeSource(root));
   assert.deepEqual(guaranteeKeys(now), new Set([...guaranteesBefore].filter((key) => key !== "EntryPicker.title-tie-refused").concat("Extra.first")));
   assert.deepEqual(linkKeys(now), new Set([...linksBefore].filter((key) => !key.startsWith("EntryPicker.title-tie-refused ")).concat("Extra.first spec/extra.ts extra > runs once")));
-  assert.deepEqual(now.config, { file: ".cage/config.json", designs: ["src/**/*.cage.mdx"], tests: ["src/**/*.test.ts", "spec/**/*.ts"], exclude: before.config.exclude, testAdapter: "node:test" });
+  assert.deepEqual(now.config, { file: ".cage/config.json", designs: ["src/**/*.cage.mdx"], tests: ["src/**/*.test.ts", "spec/**/*.ts"], exclude: DEFAULTS.exclude, testAdapter: "node:test" });
   assert.deepEqual(now.documents.map((document) => document.file), ["src/extra/extra.cage.mdx", design]);
   assert.deepEqual(now.testFiles.map((file) => file.file), ["spec/extra.ts", tests]);
   const edited = (index: GuaranteeIndex) => index.testFiles.find((file) => file.file === tests)!.tests.find((declaration) => declaration.title.at(-1) === "the list cannot be read")!.source;
@@ -180,7 +180,7 @@ test("a project in a subdirectory, a base without it, a broken document, CRLF an
   writeFile(project, "src/broken/broken.cage.mdx", "# Broken\n\n<div>\n\n```ts design\nexport interface X {}\n```\n");
   // The base lacks the project directory altogether: an empty index, not a problem.
   const empty = indexOf(revision(project));
-  assert.deepEqual(empty, { version: 1, config: { file: null, ...pick(empty.config) }, documents: [], testFiles: [], unusable: [] });
+  assert.deepEqual(empty, { version: 1, config: { file: null, ...DEFAULTS }, documents: [], testFiles: [], unusable: [], submodules: [] });
 
   commit(repo, "the project");
   const base = indexOf(revision(project));
@@ -188,7 +188,7 @@ test("a project in a subdirectory, a base without it, a broken document, CRLF an
   const [broken, quota] = base.documents;
   assert.equal(broken.contracts.length, 0);
   assert.equal(broken.problems.length, 1);
-  assert.match(broken.problems[0], /^E_MDX_SYNTAX: /);
+  assert.match(broken.problems[0], /^the MDX does not parse: /);
   assert.deepEqual(quota.contracts.map((declared) => declared.invariants.map((invariant) => invariant.id)), [["empty", "other"]]);
   assert.equal(quota.module, "src/мій модуль");
   assert.deepEqual([...linkKeys(base)], [`Quota.empty ${suite} квота > відмовляє`]);
@@ -202,7 +202,8 @@ test("a project in a subdirectory, a base without it, a broken document, CRLF an
   assert.deepEqual(withoutKeys(crlf), withoutKeys(base));
 });
 
-const pick = (config: GuaranteeIndex["config"]) => ({ designs: config.designs, tests: config.tests, exclude: config.exclude, testAdapter: config.testAdapter });
+/** The documented defaults (docs/reference.md, configuration), written out rather than taken from the code under test. */
+const DEFAULTS = { designs: ["src/**/*.cage.mdx"], tests: ["src/**/*.test.ts", "tests/**/*.test.ts"], exclude: ["**/node_modules/**", "**/dist/**", "**/build/**", "**/coverage/**"], testAdapter: "node:test" as const };
 
 test("an index built with the other side's entries parses only what differs, and is the index built without them", (t) => {
   const root = copyFixture(t, "vertical");
@@ -263,4 +264,147 @@ test("the index agrees with check on inheritance across modules, aliases, famili
   assert.deepEqual(linkKeys(index), found.links);
   assert.deepEqual(found.guarantees, new Set(["Alpha.own", "Alpha.shared", "Beta.mine", "Beta.own", "Beta.shared"]));
   assert.equal(resolveGuarantees(index).links.find((link) => link.title.at(-1) === "inherited")?.status, "skipped");
+});
+
+const designDoc = (title: string, ...lines: string[]) => [`# ${title}`, "", "Prose.", "", "```ts design", ...lines, "```", ""].join("\n");
+const family = (name: string, invariant: string) => ["/**", " * @family", ` * @description ${name}.`, ` * @invariant ${invariant}`, " */", `export interface ${name} {}`].join("\n");
+
+test("a family named by @tests links nothing, and a test that names one with a contract is not read, as in check", (t) => {
+  const root = designProject(t, {
+    a: mdx(family("Base", "shared Shared."), contract("Alpha", "run(): void;", "@invariant own Its own.").replace("export interface Alpha {", "export interface Alpha extends Base {")),
+  }, {
+    "src/a/a.test.ts": [
+      'import { describe, it } from "node:test";',
+      "/** @tests Base */",
+      'describe("family", () => {', "  /** @covers shared */", '  it("family alone", () => { void 0; });', "});",
+      "/** @tests Alpha Base */",
+      'describe("with the family", () => {', "  /** @covers own */", '  it("both", () => { void 0; });', "});",
+      "/** @tests Alpha */",
+      'describe("alpha", () => {', "  /** @covers own shared */", '  it("alpha alone", () => { void 0; });', "});",
+      "",
+    ].join("\n"),
+  });
+  const index = indexOf(workingTreeSource(root));
+  const found = checkFinds(root);
+  assert.deepEqual(linkKeys(index), found.links);
+  assert.deepEqual(found.links, new Set(["Alpha.own src/a/a.test.ts alpha > alpha alone", "Alpha.shared src/a/a.test.ts alpha > alpha alone"]));
+});
+
+test("inheritance goes through @data interfaces and the imports of every document of a module, never through a package", (t) => {
+  const helper = contract("Helper", "help(): void;", "@invariant helps It helps.");
+  const root = designProject(t, {
+    // Through data: Gamma extends Shape, a @data interface that extends the contract Base.
+    a: mdx(contract("Base", "run(): void;", "@invariant b Base."), ["/**", " * @data", " * @description A shape.", " */", "export interface Shape extends Base {}"].join("\n"), contract("Gamma", "go(): void;", "@invariant g Gamma.").replace("export interface Gamma {", "export interface Gamma extends Shape {")),
+    // The alias is imported in one document of the module, used in the other.
+    b: designDoc("B", 'import type { Base as First } from "../a/a.cage.mdx";', "/**", " * @data", " * @description Unused.", " */", "export type Unused = string;"),
+    // A package's type with the name of a design contract: not that contract.
+    c: designDoc("C", 'import type { Helper as H } from "lib";', contract("Delta", "act(): void;", "@invariant d Delta.").replace("export interface Delta {", "export interface Delta extends H {")),
+    h: mdx(helper),
+  }, {
+    "src/b/b2.cage.mdx": designDoc("B2", contract("Beta", "jump(): void;", "@invariant beta Beta.").replace("export interface Beta {", "export interface Beta extends First {")),
+    "node_modules/lib/package.json": JSON.stringify({ name: "lib", version: "1.0.0", types: "index.d.ts" }),
+    "node_modules/lib/index.d.ts": "export interface Helper { assist(): void; }\n",
+  });
+  const index = indexOf(workingTreeSource(root));
+  const found = checkFinds(root);
+  assert.deepEqual(guaranteeKeys(index), found.guarantees);
+  for (const expected of ["Gamma.b", "Beta.b"]) assert.ok(found.guarantees.has(expected), expected);
+  assert.ok(!found.guarantees.has("Delta.helps"));
+});
+
+test("a rule bound to a contract of another module, or to two carriers, is no guarantee, and a test naming an unknown contract links nothing", (t) => {
+  const root = designProject(t, {
+    a: mdx(contract("Alpha", "run(): void;", "@invariant own Its own.")),
+    b: ["# B", "", "Prose.", "", "```gherkin design", "Feature: B", "", "  @Alpha", "  Rule: elsewhere — bound across modules", "", "```", "", "```ts design", contract("Beta", "run(): void;", "@invariant mine Mine."), "```", ""].join("\n"),
+  }, {
+    "src/a/a.test.ts": ['import { describe, it } from "node:test";', "/** @tests Alpha Missing */", 'describe("x", () => {', "  /** @covers own */", '  it("unknown named", () => { void 0; });', "});", ""].join("\n"),
+  });
+  const index = indexOf(workingTreeSource(root));
+  assert.deepEqual(guaranteeKeys(index), new Set(["Alpha.own", "Beta.mine"]));
+  assert.deepEqual(linkKeys(index), new Set());
+
+  editFile(root, "src/b/b.cage.mdx", (text) => text.replace("  @Alpha\n", "  @Alpha @Beta\n"));
+  const twice = indexOf(workingTreeSource(root)).documents.find((document) => document.file === "src/b/b.cage.mdx")!;
+  assert.match(twice.problems.join("\n"), /^a Gherkin rule is not bound to exactly one carrier: /m);
+});
+
+test("what a test file links does not depend on which other files are read with it", (t) => {
+  const root = designProject(t, { a: mdx(contract("Alpha", "run(): void;", "@invariant own Its own.")) }, {
+    ...VITEST,
+    ".cage/config.json": JSON.stringify({ version: 1, testAdapter: "vitest" }),
+    "src/a/g.test.ts": ["/** @tests Alpha */", 'describe("g", () => {', "  /** @covers own */", '  it("global it", () => { expect(1).toBe(1); });', "});", ""].join("\n"),
+    // A script that declares its own `it`: it must not bind in g's file.
+    "src/a/h.test.ts": ["/** @tests Alpha */", "function it(title: string, run: () => void) { void title; void run; }", 'it("h", () => {});', ""].join("\n"),
+  });
+  initRepository(root);
+  editFile(root, "src/a/g.test.ts", (text) => text.replace("global it", "global it, edited"));
+  const full = indexOf(workingTreeSource(root));
+  const reused = indexOf(workingTreeSource(root), { reuse: indexOf(revision(root)) });
+  assert.deepEqual(reused, full);
+  assert.ok([...linkKeys(full)].includes("Alpha.own src/a/g.test.ts g > global it, edited"));
+});
+
+test("an entry is reused only for the same test adapter, and never one whose bytes could not be read", (t) => {
+  const root = designProject(t, { a: mdx(contract("Alpha", "run(): void;", "@invariant own Its own.")) }, {
+    ...VITEST,
+    ".cage/config.json": JSON.stringify({ version: 1, testAdapter: "vitest" }),
+    "src/a/a.test.ts": ["/** @tests Alpha */", 'describe("a", () => {', "  /** @covers own */", '  it("linked", () => { expect(1).toBe(1); });', "});", ""].join("\n"),
+  });
+  initRepository(root);
+  // The working tree reads the same test with node:test: the vitest entry is not its entry.
+  writeFile(root, ".cage/config.json", JSON.stringify({ version: 1, testAdapter: "node:test" }));
+  const vitest = indexOf(revision(root));
+  assert.equal(linkKeys(vitest).size, 1);
+  assert.deepEqual(indexOf(workingTreeSource(root), { reuse: vitest }), indexOf(workingTreeSource(root)));
+  assert.equal(linkKeys(indexOf(workingTreeSource(root))).size, 0);
+
+  // The test's blob is gone from the object store: the revision's entry has the key and a problem, and the working
+  // tree, with the same bytes, still reads and parses its own.
+  writeFile(root, ".cage/config.json", JSON.stringify({ version: 1, testAdapter: "vitest" }));
+  const object = git(root, "rev-parse", "HEAD:src/a/a.test.ts").trim();
+  fs.rmSync(path.join(root, ".git", "objects", object.slice(0, 2), object.slice(2)));
+  const broken = indexOf(revision(root));
+  const entry = broken.testFiles.find((file) => file.file === "src/a/a.test.ts")!;
+  assert.equal(entry.key, object);
+  assert.match(entry.problems[0], /^cannot read the source file: /);
+  const stats: IndexStats = { read: 0, parsed: 0, reused: 0 };
+  assert.deepEqual(indexOf(workingTreeSource(root), { reuse: broken, stats }), indexOf(workingTreeSource(root)));
+  assert.equal(linkKeys(indexOf(workingTreeSource(root), { reuse: broken })).size, 1);
+});
+
+test("a directory whose name no path can spell is one unusable entry on both sides", (t) => {
+  const root = designProject(t, { a: mdx(contract("Alpha", "run(): void;", "@invariant own Its own.")) }, {
+    "src/back\\slash/x/x.cage.mdx": mdx(contract("Hidden", "run(): void;", "@invariant h Hidden.")),
+    "src/back\\slash/x/y.test.ts": "/** @tests Hidden */\n",
+  });
+  initRepository(root);
+  const working = indexOf(workingTreeSource(root));
+  assert.deepEqual(working.unusable, ["src/back\\slash"]);
+  assert.deepEqual(indexOf(revision(root)), working);
+});
+
+test("a configuration that is a link is followed in a revision inside the commit, and a link out of it is a problem", (t) => {
+  const repo = scratchDirectory(t, "guarantees");
+  const project = path.join(repo, "apps", "p");
+  writeFile(repo, "shared/cage.json", JSON.stringify({ version: 1, tests: ["src/**/*.spec.ts"] }));
+  writeFile(project, "src/a/a.cage.mdx", mdx(contract("Alpha", "run(): void;", "@invariant own Its own.")));
+  writeFile(project, "src/a/a.spec.ts", ['import { describe, it } from "node:test";', "/** @tests Alpha */", 'describe("a", () => {', "  /** @covers own */", '  it("linked", () => { void 0; });', "});", ""].join("\n"));
+  fs.mkdirSync(path.join(project, ".cage"));
+  fs.symlinkSync("../../../shared/cage.json", path.join(project, ".cage/config.json"));
+  initRepository(repo);
+  const base = indexOf(revision(project));
+  assert.deepEqual(base.config.tests, ["src/**/*.spec.ts"]);
+  assert.deepEqual(base, indexOf(workingTreeSource(project)));
+  assert.equal(linkKeys(base).size, 1);
+
+  // Out of the repository, and in a circle: a problem that names the link and its target.
+  fs.rmSync(path.join(project, ".cage/config.json"));
+  fs.symlinkSync("../../../../outside.json", path.join(project, ".cage/config.json"));
+  commit(repo, "a link out");
+  assert.deepEqual(buildGuaranteeIndex(ts, revision(project)), { problem: "cannot read the configuration: .cage/config.json is a link to ../../../../outside.json, which leaves the repository", file: ".cage/config.json" });
+  fs.rmSync(path.join(project, ".cage/config.json"));
+  fs.symlinkSync("config.json", path.join(project, ".cage/config.json"));
+  commit(repo, "a link to itself");
+  const circle = buildGuaranteeIndex(ts, revision(project));
+  assert.ok("problem" in circle && circle.problem.includes(".cage/config.json: more than 8 links in a row"), JSON.stringify(circle));
 });

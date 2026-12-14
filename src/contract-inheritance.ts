@@ -416,20 +416,11 @@ export function resolveInheritance(ts: TypeScript, checker: ts.TypeChecker, desi
   const contractOf = (declaration: DesignDeclaration) => index.contracts.find((contract) => contract.module === declaration.module && contract.name === declaration.name);
 
   /** The design declarations above one, breadth first, each once: a diamond has its top once. */
-  const ancestorsOf = (start: DesignDeclaration): DesignDeclaration[] => {
-    const seen = new Set([keyOf(start)]);
-    const found: DesignDeclaration[] = [];
-    for (let queue = [start], next = queue.shift(); next; next = queue.shift()) {
-      for (const type of heritageOf(next.node)) {
-        const base = baseOf(type);
-        if (!base || !("node" in base) || seen.has(keyOf(base))) continue;
-        seen.add(keyOf(base));
-        found.push(base);
-        queue.push(base);
-      }
-    }
-    return found;
-  };
+  const ancestorsOf = (start: DesignDeclaration): DesignDeclaration[] =>
+    designAncestors(start, (next) => heritageOf(next.node).map((type) => {
+      const base = baseOf(type);
+      return base && "node" in base ? base : undefined;
+    }), keyOf);
 
   for (const contract of index.contracts) {
     const design = designs.find((candidate) => candidate.moduleId === contract.module);
@@ -622,4 +613,24 @@ export function resolveInheritance(ts: TypeScript, checker: ts.TypeChecker, desi
     }
   }
   return diagnostics;
+}
+
+/**
+ * The design declarations above one, breadth first in the order the `extends` clauses write them, each once: a
+ * diamond has its top once, a cycle ends. `basesOf` gives the design declarations a declaration's clause names
+ * (undefined for a base that is not a design's, such as a package's); `keyOf` identifies a declaration. `check`
+ * walks the compiler's declarations with it, the guarantee index the names of its entries: one walk for both.
+ */
+export function designAncestors<T>(start: T, basesOf: (declaration: T) => readonly (T | undefined)[], keyOf: (declaration: T) => string): T[] {
+  const seen = new Set([keyOf(start)]);
+  const found: T[] = [];
+  for (let queue = [start], next = queue.shift(); next !== undefined; next = queue.shift()) {
+    for (const base of basesOf(next)) {
+      if (base === undefined || seen.has(keyOf(base))) continue;
+      seen.add(keyOf(base));
+      found.push(base);
+      queue.push(base);
+    }
+  }
+  return found;
 }

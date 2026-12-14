@@ -469,6 +469,129 @@ Feature: Keeping TypeScript specs, code and tests in sync
       Then the index file, the status, the stash and HEAD are as they were
 
   @Cli
+  Rule: base-losses — With `--base`, `check` also compares the guarantees at the base revision with the working tree's and states, beside the diagnostics and without changing the exit code, every guarantee (a contract's own or inherited promise, as `check` counts them) and test link the branch lost, each once and grouped by why (its declaration removed, an extension dropped, a contract gone or become a family), never one that a contract still carries, every Example the branch removed, every statement, Example and linked test that changed, and the renames it could pair without guessing; each state is read with its own configuration; a loss is stated only when every file that determines it was read on both sides (a document whose bytes do not name a contract cannot determine it), and a file that cannot be read on either side is listed as not compared with the losses that depend on it, each withheld loss counted once in the total; a test is named by its title path, a computed title by its source; a comparison that fails, also while it is printed, is stated and changes neither the check's report nor its exit code; and with nothing to state the output is what it was without the comparison.
+    Example: a guarantee removed with its test and a fresh review passes check and is named by check --base
+      Given a base with a rule, its Example, its linked test and an adequate review
+      When the branch deletes the rule and the test and records a fresh review
+      Then check passes, and check --base passes and names the removed guarantee with its test link
+    Example: a linked test whose body changed is one changed entry with the differing lines, and no judgement
+      Given a linked test whose body changed while its @covers did not
+      When check compares with the base
+      Then one changed entry carries the test before and after, the text shows only the differing lines, and nothing classifies the change
+    Example: an Example removed from a kept rule, a reworded statement, an unlinked test and a skipped test are each reported
+      Given a kept rule without one of its Examples, a reworded statement, a test that no longer names its guarantee and a test turned skip
+      When check compares with the base
+      Then each is one fact of its own kind, and --max-diagnostics bounds how many are shown
+    Example: renames of a design file, a test file, a test title and a contract are moves, and an ambiguous pairing is a removal
+      Given a renamed design file, test file, test title and contract, and a test copied into two files
+      When check compares with the base
+      Then the renames are moves or nothing, never losses, and the copied test is a removed link with its copies counted as added
+    Example: the base is read with its own configuration, and a base configuration that cannot be used is not compared
+      Given bases with other test patterns, without a configuration and with one that does not parse
+      When check compares with each
+      Then the tests moved, nothing is said, and the unparsable configuration is not compared with its reason
+    Example: a project in a subdirectory is compared with the same directory at the base, and an equal base says nothing
+      Given a project inside a larger repository
+      When check compares with a base without the project, with one where it lost a rule, and with an equal one
+      Then nothing is removed, the rule is named by project path, and the text is the 1.0.1 release's
+    Example: a staged or uncommitted change never stands in for the base, and the comparison writes nothing
+      Given staged and unstaged changes to linked tests
+      When check compares with HEAD
+      Then both are changes against the commit, and the index file, the status, the stash and HEAD are as they were
+    Example: lock errors and design errors come with the comparison, the JSON shape is stable, and the gate says what it said
+      Given a lifted lock, a removed rule and a design error
+      When check and gate compare with the base
+      Then the errors and the comparison are reported together, the base object has its shape when empty, and the gate's output is the 1.0.1 release's
+    Example: two runs print the same bytes, in an order that does not follow the file system
+      Given the same changes in projects whose files were written in different orders
+      When check compares with the base twice in each
+      Then every run prints the same bytes
+    Example: what one side cannot see is not compared and never a loss: an unreadable base file, a submodule, a sparse path
+      Given a base test file whose object is missing, a repository checked out inside the project, and a path git keeps out of the working tree
+      When check compares with the base
+      Then each is listed as not compared and none of them is a loss
+    Example: two tests with one title in one file are two tests: each edit, deletion and rename is stated for the one it happened to
+      Given two tests with one title in one file
+      When both are edited, one is deleted, their suite is renamed, and the two change places
+      Then each edit is a fact with its own lines, the deleted one is a removed link pointing at no other test, each is retitled once, and a swap is nothing
+    Example: a loss is stated only when every file that determines it was read on both sides, and the section counts what it withholds
+      Given a child contract, its parent and another contract in documents of their own, and a test naming two of them
+      When the child's document, the other's document, the TypeScript of a contract whose rule is elsewhere, or the parent's document on both sides cannot be read
+      Then no loss depending on them is stated, each is listed as not compared with what it withholds and a reason without a code, and the same removal with every document read is stated
+    Example: a retitled test is found by the place of its title, whatever the title holds, and a computed title prints as its expression
+      Given tests titled with a letter of the call and with escaped quotes, and a test with a computed title
+      When they are retitled, and the computed one is unlinked
+      Then each is one retitle, and the unlinked one names the source of its title
+    Example: a design or test file still there but out of the configured patterns is a loss that says why
+      Given patterns that no longer match a design document and a test file still in the working tree
+      When check compares with the base
+      Then the losses say that the file is still there and no longer matches the patterns, and a deleted file says nothing of it
+    Example: an Example whose steps changed is a changed Example, with its steps before and after
+      Given an Example whose last step changed while its title did not
+      When check compares with the base
+      Then one changed Example carries its steps before and after, and the text shows only the differing step
+    Example: a test turned skip whose body also changed is two facts
+      Given a linked test turned skip whose body also lost a line
+      When check compares with the base
+      Then its status change and its body change are each stated
+    Example: a guarantee removed from a parent is stated once where it is declared, and a child that stops extending it is one fact
+      Given a parent whose guarantees two children inherit
+      When a guarantee is removed from the parent, and when one child stops extending it
+      Then the removal is one fact at the parent naming both children, and the child's loss is one fact at its declaration naming the parent it dropped, its guarantees and each linked test once
+    Example: a contract that became a family is one fact naming where its guarantees remain, and what no child carries is a loss
+      Given a contract extended by one child, and a second child with a test of what it inherits
+      When it becomes a family, when the second child also stops extending it, and when it becomes a family no contract extends
+      Then one fact names the contracts through which its guarantees remain, the second child's loss is a fact of its own with its test, and with no child its guarantees are stated as lost
+    Example: a guarantee moved up or down between a parent and its child is lost only where no contract carries it any more
+      Given a parent with an invariant its only child inherits, and a child with an invariant of its own and a test linked to the inherited one
+      When the child's invariant moves up into the parent, and when the parent's moves down into the child
+      Then moving up loses nothing, and moving down loses only the parent's own guarantee, without the child's test
+    Example: an unreadable document withholds only the losses it could decide, and a contract it does not name is stated as removed
+      Given a parent with three children, and a contract of its own elsewhere
+      When the parent loses a guarantee while one child's document cannot be read, and when the other contract is deleted while a document that does not name it cannot be read
+      Then the removal is stated for the parent and the readable children and withheld for the unreadable one, and the deleted contract's removal is stated
+    Example: a test retitled and changed at once is one fact, and tests with computed titles stay apart
+      Given a linked test, linked tests in a suite whose titles are computed, and a test in a suite with a computed title
+      When the test is retitled to a computed title and its body changed, and of the computed tests one is deleted, one edited, one skipped, one retitled and one moved to another file, and the computed suite title changes
+      Then the first is one retitled and changed fact with both titles, the others a removed link, a change, a status, a retitle and a move, and every title computed, before or after, is named by its expression in text and in JSON
+    Example: an unreadable document of a contract above, or a test file that may hold a test, withholds what it could decide
+      Given a parent with two invariants, a child in another module, and two test files of the child
+      When the parent loses one while another document of its module that names it cannot be read, and when a test is deleted from one test file while the other cannot be read
+      Then the parent's and the child's losses are withheld, and the deleted test's link is withheld, each counted once; with the unread file naming another contract both are stated
+    Example: a loss below a middle contract that dropped its extension is one fact of the middle, with what inherited it
+      Given a chain of three contracts and a test of the lowest one linked to what it inherits from the top
+      When the middle one stops extending the top one
+      Then one fact says the middle one no longer extends the top one, inherited by the lowest one, with its test
+    Example: a contract reached through a @data declaration is lost through that declaration, and the fact says what changed there
+      Given a contract extending a @data declaration that extends another contract
+      When the declaration stops extending it, when the declaration is deleted, and when the contract stops extending the declaration
+      Then each is one fact naming the contract it no longer reaches, the declaration, and what changed there
+    Example: a contract without invariants of its own renamed alone in its module is a rename, and two such are not paired
+      Given two contracts without invariants of their own extending one parent, and a test of one of them
+      When one is renamed and its test follows, when both are renamed, and when one is renamed to extend another contract
+      Then the first is a rename and nothing is lost, and the others are removals
+    Example: each unreadable file says what depends on it, and the section counts each withheld loss once
+      Given three contracts in three modules
+      When one is deleted while the documents of the other two, both naming it, cannot be read
+      Then each document says what depends on it, and the total counts the deleted contract's guarantee once
+    Example: on random projects and edits, the stated losses and what is withheld are exactly the guarantees and test links lost
+      Given a thousand generated projects with inheritance chains, families, Gherkin rules, tests and several documents per module
+      When each is edited at random and sometimes one of its files cannot be read
+      Then the stated losses are exactly those no unread file determines and the withheld ones exactly the rest, each grouped as the model groups it, and with every file read nothing is withheld
+    Example: with removals the block ends with the count of what was added, which it does not list
+      Given a contract renamed with a reworded statement
+      When check compares with the base
+      Then the block ends with the count of added guarantees and test links
+    Example: a comparison that fails keeps the check's report and exit code and says that it failed
+      Given a comparison made to fail before it compares, and one made to fail while it is printed
+      When check compares with the base
+      Then the check's report and exit code are those without the comparison, and the section and summary say that it failed
+    Example: a path marked skip-worktree and assume-unchanged is kept out of the working tree as well
+      Given a test file marked skip-worktree and assume-unchanged and gone from the working tree
+      When check compares with the base
+      Then it is not compared and nothing is removed
+
+  @Cli
   Rule: codes — `codes` prints one line per diagnostic code the harness can emit, with what it means and what to do about it.
     Example: cage codes prints one line per code, what it means and what to do, and takes no options
       Given the complete diagnostic legend

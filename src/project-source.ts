@@ -45,6 +45,12 @@ export interface ProjectSource {
    */
   files(enter: (directory: string) => boolean): Listing | { problem: string };
   read(file: string): SourceRead;
+  /**
+   * `read` that follows symbolic links, as the working tree does when a file is opened. In a revision a link is
+   * resolved inside the same commit, from the top of the repository: it may leave the project's directory, not the
+   * repository; at most `MAX_LINK_HOPS` links; anything else is a problem naming the link and its target.
+   */
+  readFollowing(file: string): SourceRead;
   /** `read` for many paths at once, in one pass where the source allows it. */
   readMany(files: readonly string[]): Map<string, SourceRead>;
 }
@@ -60,6 +66,9 @@ function refused(file: string, root = false): string | undefined {
 
 /** Whether a name can be part of a project path, that is, `refused` would not reject a path holding it. */
 const usableName = (name: string) => !/[\\\0\n\r]/.test(name);
+
+/** How many links `readFollowing` follows in a revision before it gives up. */
+export const MAX_LINK_HOPS = 8;
 
 const sha256 = (bytes: Uint8Array) => `sha256:${crypto.createHash("sha256").update(bytes).digest("hex")}`;
 
@@ -87,7 +96,10 @@ export function workingTreeSource(root: string): ProjectSource {
       const kind = kindOf(child);
       if (!kind) continue;
       const file = directory === "" ? child.name : `${directory}/${child.name}`;
-      if (usableName(child.name)) listing.entries.push({ path: file, kind });
+      // A directory with its own `.git` is another repository checked out here: a revision has a submodule there,
+      // never its files, so the working tree lists it as one too.
+      const nested = kind === "directory" && fs.existsSync(path.join(root, file, ".git"));
+      if (usableName(child.name)) listing.entries.push({ path: file, kind: nested ? "submodule" : kind });
       else listing.unusable.push(file);
     }
     return listing;
@@ -119,6 +131,7 @@ export function workingTreeSource(root: string): ProjectSource {
       return kind ? { path: file, kind } : { problem: `${file} is neither a file, a directory nor a link` };
     },
     list,
+    readFollowing: read,
     files(enter) {
       // The walk of discovery: a link is an entry, never followed; a directory is entered only when `enter` takes it.
       const found: Listing = { entries: [], unusable: [] };
@@ -144,8 +157,11 @@ export function workingTreeSource(root: string): ProjectSource {
 
 /** Large enough for any file a project keeps in Git; the default of 1 MiB is not. */
 const MAX_OUTPUT = 1024 * 1024 * 1024;
-/** No optional lock or index refresh, paths taken literally, no fetch of missing objects, git's messages in English. */
-const GIT_ENV = { GIT_OPTIONAL_LOCKS: "0", GIT_LITERAL_PATHSPECS: "1", GIT_NO_LAZY_FETCH: "1", LC_ALL: "C" };
+/**
+ * No optional lock or index refresh, paths taken literally, git's messages in English. A partial clone keeps git's
+ * own behaviour: an object it lacks is fetched, as `git show` did before.
+ */
+const GIT_ENV = { GIT_OPTIONAL_LOCKS: "0", GIT_LITERAL_PATHSPECS: "1", LC_ALL: "C" };
 /** Pathspec settings that contradict literal pathspecs: git refuses to run with both. */
 const CONFLICTING = ["GIT_GLOB_PATHSPECS", "GIT_NOGLOB_PATHSPECS", "GIT_ICASE_PATHSPECS"];
 
@@ -204,9 +220,13 @@ export function openGitRevision(root: string, ref: string): { source: ProjectSou
       const full = record.slice(tab + 1);
       if (!full.startsWith(prefix)) continue;
       const file = full.slice(prefix.length);
-      if (file.split("/").every(usableName)) listing.entries.push({ path: file, kind: KINDS[mode] ?? "file", id: `git:${object}` });
-      else listing.unusable.push(file);
+      const names = file.split("/");
+      const bad = names.findIndex((name) => !usableName(name));
+      if (bad === -1) listing.entries.push({ path: file, kind: KINDS[mode] ?? "file", id: `git:${object}` });
+      // As the working tree's walk sees it: the first name no path can spell, never what lies below it.
+      else listing.unusable.push(names.slice(0, bad + 1).join("/"));
     }
+    listing.unusable = [...new Set(listing.unusable)];
     return listing;
   };
   // A revision does not change: what ls-tree said about a path holds for the rest of the run.
@@ -250,6 +270,27 @@ export function openGitRevision(root: string, ref: string): { source: ProjectSou
       return lsTree([], target === "" ? "" : `${target.replace(/\/$/, "")}/`);
     },
     files,
+    readFollowing(file) {
+      const problem = refused(file);
+      if (problem) return { problem };
+      let at = `${prefix}${file}`;
+      for (let hop = 0; ; hop++) {
+        const listed = runGit(root, ["ls-tree", "-z", "--full-tree", sha, "--", at], "git ls-tree");
+        if (!listed.ok) return { problem: listed.problem };
+        const record = listed.stdout.toString("utf8").split("\0").find((line) => line.slice(line.indexOf("\t") + 1) === at);
+        if (!record) return hop === 0 ? "missing" : { problem: `${file} is a link to ${at}, which is not in ${source.label}` };
+        const [mode, , object] = record.slice(0, record.indexOf("\t")).split(" ");
+        if (KINDS[mode] === "directory" || KINDS[mode] === "submodule") return { problem: `${hop === 0 ? file : at} is a ${KINDS[mode]} in ${source.label}` };
+        const blob = runGit(root, ["cat-file", "blob", object], "git cat-file");
+        if (!blob.ok) return { problem: blob.problem };
+        if (KINDS[mode] !== "symlink") return { bytes: blob.stdout, id: `git:${object}` };
+        const target = blob.stdout.toString("utf8");
+        if (hop + 1 > MAX_LINK_HOPS) return { problem: `${file}: more than ${MAX_LINK_HOPS} links in a row in ${source.label}` };
+        const next = path.posix.normalize(path.posix.join(path.posix.dirname(at), target));
+        if (target.startsWith("/") || next === ".." || next.startsWith("../")) return { problem: `${file} is a link to ${target}, which leaves the repository` };
+        at = next;
+      }
+    },
     read(file) {
       const found = entry(file);
       if (found === "missing" || "problem" in found) return found;
@@ -303,4 +344,16 @@ export function openGitRevision(root: string, ref: string): { source: ProjectSou
     },
   };
   return { source, sha };
+}
+
+/**
+ * The project's paths that Git keeps out of the working tree (skip-worktree: a sparse checkout, or set by hand):
+ * the working tree has no say about them. Empty outside a repository.
+ */
+export function skipWorktreePaths(root: string): Set<string> | { problem: string } {
+  // Only the project's paths (pathspec "." from `root`), relative to it.
+  const listed = runGit(root, ["ls-files", "-v", "-z", "--", "."], "git ls-files");
+  if (!listed.ok) return { problem: listed.problem };
+  // "<tag> <path>": "S" marks skip-worktree, "s" skip-worktree on a path also marked assume-unchanged.
+  return new Set(listed.stdout.toString("utf8").split("\0").filter((record) => /^[Ss] /.test(record)).map((record) => record.slice(2)));
 }

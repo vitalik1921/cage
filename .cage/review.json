@@ -4,13 +4,43 @@
     {
       "module": "src",
       "contract": "Cli",
-      "fingerprint": "sha256:code-v2:d4fc4922acc9d796d9472023efd336cfe30a7462e4bf5e4222e3a72324f4b340",
+      "fingerprint": "sha256:code-v2:dc6f9dffeda1f74fcbe7eb0dfc5b7cf9faefbb5f750c607be801b3723763f323",
       "material": {
         "contract": "sha256:f218cf15d8ca04bab475710d44b936d99dbdac799564bff475a365a080d3ed6a",
-        "design src/cage.cage.mdx": "sha256:21abd4c69acd173c0d85bb9cee602a4e477de91a5b9b7e8b255b73fb0ffca5e3",
-        "implementation src/main.ts#runCli": "sha256:f7419bd4cc9d415442d765f2839fddf68f4c50848a53a6c7d90b9920bf439578",
+        "design src/cage.cage.mdx": "sha256:17ed928ecaf391a62a8a9c3f738f0bb39837dc726ce6e3941913988205e4b6b9",
+        "implementation src/main.ts#runCli": "sha256:f6a89e9df2bd84ee416cac038db53076ca9176908569c1730365f282c69d258f",
         "test test/accept.test.ts:review --accept records every contract in need of a review as accepted without a verdict, and check asks for none": "sha256:d5efcc289a48a38a8431f800255b2839e43e44cad1041dc8410490c9975add47",
         "test test/accept.test.ts:a change makes an acceptance outdated like a review; --accept without names renews only those, and keeps a verdict": "sha256:16309df019d309b72cecd5c2b5d576a7d4370a6c3da2630ca5fcd08524eec94c",
+        "test test/base-comparison-property.test.ts:on random projects and edits, the stated losses and what is withheld are exactly the guarantees and test links lost": "sha256:f4c9d83b02d22c171f7361331c035d18cd6f6e20fe1f575bb77f23e85ae0baae",
+        "test test/base-comparison.test.ts:a guarantee removed with its test and a fresh review passes check and is named by check --base": "sha256:4100a80b6f201ab1f7c2c4eb0dfeff1301f892e5c70317d62935780a86ab81a2",
+        "test test/base-comparison.test.ts:a linked test whose body changed is one changed entry with the differing lines, and no judgement": "sha256:d3c096ece0af38d5f267d674120f11f608d5c4d880b4ff3b003eb39efff2f3c6",
+        "test test/base-comparison.test.ts:an Example removed from a kept rule, a reworded statement, an unlinked test and a skipped test are each reported": "sha256:5ca9598aac4e69b0234c1b69d65acd678bb36c0449e780f267a671f60109c4c0",
+        "test test/base-comparison.test.ts:renames of a design file, a test file, a test title and a contract are moves, and an ambiguous pairing is a removal": "sha256:e84b8f464f33b997642850a8ae93b94629265c0c42a6c4250cef76ac111c03d3",
+        "test test/base-comparison.test.ts:the base is read with its own configuration, and a base configuration that cannot be used is not compared": "sha256:468f02ce3157f0a58303fbe4b8404f758c65bc01397b43e69cba696e7d54e6cb",
+        "test test/base-comparison.test.ts:a project in a subdirectory is compared with the same directory at the base, and an equal base says nothing": "sha256:de4567f726d08b3050e27d652f0b9fce3bee7913112c459327e2eb4b42af5e00",
+        "test test/base-comparison.test.ts:a staged or uncommitted change never stands in for the base, and the comparison writes nothing": "sha256:66e046b7694b3844c9addd8c730d14526f5bcf7d91cfc2e31ea3f139c7aad102",
+        "test test/base-comparison.test.ts:lock errors and design errors come with the comparison, the JSON shape is stable, and the gate says what it said": "sha256:21da568c00f3b654091ccbe6310ece3c939a64ea070937363bdd99e56abd5afc",
+        "test test/base-comparison.test.ts:two runs print the same bytes, in an order that does not follow the file system": "sha256:fb8956308a88d051497f0c99f1bff66efff75814467448a92179301acd4d66bc",
+        "test test/base-comparison.test.ts:what one side cannot see is not compared and never a loss: an unreadable base file, a submodule, a sparse path": "sha256:1ae0b7ef9f001528f6770bfc2ca3e02ce57c5c5ae9ed0fed96ca5e3b4d2d66ee",
+        "test test/base-comparison.test.ts:two tests with one title in one file are two tests: each edit, deletion and rename is stated for the one it happened to": "sha256:7e17da326571700f65eae868a0302ce5406c3b226a514cad78606aef6a0eafa3",
+        "test test/base-comparison.test.ts:a loss is stated only when every file that determines it was read on both sides, and the section counts what it withholds": "sha256:68ed4395ac2722455279e529eec06b72c51cec27e1e7bf6fa734312c9a2a98ab",
+        "test test/base-comparison.test.ts:a retitled test is found by the place of its title, whatever the title holds, and a computed title prints as its expression": "sha256:42b19ba736e39de364a6632e6c0dfb7471af9e08b06dd30170b80862a8b902a4",
+        "test test/base-comparison.test.ts:a design or test file still there but out of the configured patterns is a loss that says why": "sha256:09e5cae276dd1f145a4558879c9fabc270f408389674f5b1c75be0ba727c6b13",
+        "test test/base-comparison.test.ts:an Example whose steps changed is a changed Example, with its steps before and after": "sha256:539a669ee48dcf9c12cbf11ab30024fce3d9d676465be4cfecf9620d12b32de3",
+        "test test/base-comparison.test.ts:a test turned skip whose body also changed is two facts": "sha256:b2228152406980b185b46d71a443815d5be17b5bf3da465be8768fc5527e1e2f",
+        "test test/base-comparison.test.ts:a guarantee removed from a parent is stated once where it is declared, and a child that stops extending it is one fact": "sha256:7324e01bca3b0be8dcf7e2fb84bb9e50a91f312a9d5b70067ed54e56c3ed2459",
+        "test test/base-comparison.test.ts:a contract that became a family is one fact naming where its guarantees remain, and what no child carries is a loss": "sha256:25968fb3f8376f36e2d36b4c7d7f9ff113901137e402217734c272773bb15d3d",
+        "test test/base-comparison.test.ts:a guarantee moved up or down between a parent and its child is lost only where no contract carries it any more": "sha256:c8ad51f0193d302f9cda60624398730a856575e6269f34d7b9bb86d28fe8ab6c",
+        "test test/base-comparison.test.ts:an unreadable document withholds only the losses it could decide, and a contract it does not name is stated as removed": "sha256:2b4072c957b26fa289d99c8817f04d819e601a7d4745a7aa376de477956ac02f",
+        "test test/base-comparison.test.ts:an unreadable document of a contract above, or a test file that may hold a test, withholds what it could decide": "sha256:fc56ed1636e730d6fe8282a1f9e43b9251092dd6b047de97cf96ecfe14f3d96e",
+        "test test/base-comparison.test.ts:a loss below a middle contract that dropped its extension is one fact of the middle, with what inherited it": "sha256:d48fc8054b1e6ea9f6133720a927df5bc3586ce1db43e4a7f25de63b6347d6bc",
+        "test test/base-comparison.test.ts:a contract reached through a @data declaration is lost through that declaration, and the fact says what changed there": "sha256:aa8fe20bfb0c9aeeadf1914a07f9481cfc1690410c853d19407b531cdb45fb05",
+        "test test/base-comparison.test.ts:a contract without invariants of its own renamed alone in its module is a rename, and two such are not paired": "sha256:c46249ed4f2d2230bf76cf50c47e4687ca731f588ae16f0f89ced7aa1cb1aa65",
+        "test test/base-comparison.test.ts:each unreadable file says what depends on it, and the section counts each withheld loss once": "sha256:9537c96e21c7998c2e622294d9b58d7f70f9892ec1693ad38e5f83faf6a276a9",
+        "test test/base-comparison.test.ts:a test retitled and changed at once is one fact, and tests with computed titles stay apart": "sha256:c8f90755c3331e855ffe241dd0ce93bad1b3e690364d713b8677b76dec6561e9",
+        "test test/base-comparison.test.ts:with removals the block ends with the count of what was added, which it does not list": "sha256:22d29aa0bf85bf721247e37204d962e30f13f322cd1b29b48852b671786d0ad4",
+        "test test/base-comparison.test.ts:a comparison that fails keeps the check's report and exit code and says that it failed": "sha256:9775945d92ae0633bc52aad7e41af88c714a113651c3c9d003f3a7f6e30cb325",
+        "test test/base-comparison.test.ts:a path marked skip-worktree and assume-unchanged is kept out of the working tree as well": "sha256:c5a65533f13b906012e85a66244a46ced03139a53d93ad5f120de48b9edddd30",
         "test test/check.test.ts:errors are exit 1 and warnings exit 0; a diagnostic names its contract and invariant": "sha256:03c763c431d6e621cdc8736550534995e1f61d5393b58603d8a8da244e0bf3c0",
         "test test/check.test.ts:configuration and environment problems are exit 2, an empty scope exit 1": "sha256:0afdfc1af1fa98a1ac26f4bfdefa8915174a667642db5ffb016b1229d8cbf358",
         "test test/check.test.ts:check reports the whole plan fixture: 3 implementations, 8 linked invariants": "sha256:319309a0ca2e98ec21ec1866b0acd8e2aa1635c67d410e49a8bd97a02bf78571",
@@ -225,20 +255,20 @@
         "test test/lint.test.ts:full check adds warnings even after structural failure; default gate ignores them and maxDiagnostics favors existing warnings": "sha256:f555ba74f427a5b10f1721fa68423a69e561b6d2559f3938aa61943f4c271794",
         "test test/lint.test.ts:lint false preserves 0.11 text, JSON, diagnostics and review records byte for byte": "sha256:4b91764bda8d249b4805ab228e8d59e4469d9b20a3c6abc67f0b2440d8cafbca",
         "test test/lint.test.ts:source positions survive CRLF and non-BMP text, and TS5/TS6 output is deterministic": "sha256:1e0e03b804954c5787629086b6f1037d1af142dc58462b064ddeb81943074400",
-        "test test/lock-base.test.ts:a lock lifted by editing the lock file passes locally and fails against the base": "sha256:c3ec444a9775ec7a12b9b4229287fc53946c706ceb40e2ea8ea5e1a79cb11c0a",
-        "test test/lock-base.test.ts:a lock file at the base that cannot be parsed is a configuration error": "sha256:3c1b9d5c0ac8d6e61de1017197ea5659f54901c93f9903eca67dfe87c720e3a4",
-        "test test/lock-base.test.ts:a root outside any Git repository cannot be compared with a revision": "sha256:761699014034520ce13ce7af0c24319cbd0bb370df46f848b1f2a41eff491154",
-        "test test/lock-base.test.ts:a revision that names a tree, not a commit, is an environment error": "sha256:f2472f18fc8e7ab7eea37c2f26b83ea715b16f1d1c857ca56d1037b8e71a8d1f",
-        "test test/lock-base.test.ts:a project in a subdirectory whose base has the directory but no lock file requires nothing": "sha256:dc624638ce09108db8a53bbac3c98ee9384e6684ac5765bf82fe6ed6402fb05e",
-        "test test/lock-base.test.ts:a project in a directory with a space and non-ASCII letters in its name is compared by its own path": "sha256:20ef0ec1949d0d803b4043aa78cd44185b18457aaf3409bce96aa0300ebd038e",
-        "test test/lock-base.test.ts:a lock file deleted from the working tree loses every lock the base has": "sha256:57d9c4d4ae9ad7390a3d3b954401dbe1dcc2063aa61d50bac0a5ad91c4dbc891",
-        "test test/lock-base.test.ts:the base is read from the commit, never from the working tree or the index": "sha256:d187aa52f1ab601357824c71f9ab6fc5f3621a5fb09a1e08b71b3826d55bdfae",
-        "test test/lock-base.test.ts:the base is compared even when a design has errors": "sha256:6b28f8f54acd797eb6b2184f9499533966b1785ee0c38e5aa4530a558565d5c5",
-        "test test/lock-base.test.ts:gate --base blocks on a lock the base has": "sha256:911db30c9e9c40abbcf2b9eb8460e6ce994d1618f9fd1fd21b0af9b22fe85e54",
-        "test test/lock-base.test.ts:a lock file that is a symbolic link or a directory at the base is not usable": "sha256:2c76560054f092694798122de8ce88a6a66ead72bfd29e826dce851aa8ecc889",
-        "test test/lock-base.test.ts:a revision without the lock file requires nothing, and one that cannot be read is an environment error": "sha256:90e4652606f6ae687d3f8d9be39f0f3ddedd8a9724912e7d206e745c5f97791e",
-        "test test/lock-base.test.ts:check --base writes nothing to the repository": "sha256:28811a5c09f758cf478410e09206739e6f92fefc0a0a2068949187213c8299cd",
-        "test test/lock-base.test.ts:a lock file over 1 MiB at the base is read whole": "sha256:5b966fe20c23f543da50cb7d4077f8165f726d8cbb36ee9beb7a08d998b5d541",
+        "test test/lock-base.test.ts:a lock lifted by editing the lock file passes locally and fails against the base": "sha256:295a1a13c40d46eca4729ab244c11f0c38c0197a71b556834f4b126c50eedc02",
+        "test test/lock-base.test.ts:a lock file at the base that cannot be parsed is a configuration error": "sha256:4e1302a859be98b02660ba80d88ca82fd87d0c3da4b851579d322f27456f1cf6",
+        "test test/lock-base.test.ts:a root outside any Git repository cannot be compared with a revision": "sha256:ef091dd887039801f50e0b88b8edea4a9a465eb4ce3e956e55357ff97036d079",
+        "test test/lock-base.test.ts:a revision that names a tree, not a commit, is an environment error": "sha256:942e125cd56dc789a520992b35b5539b99e0af6046f60a807ffb6fa6a3450f41",
+        "test test/lock-base.test.ts:a project in a subdirectory whose base has the directory but no lock file requires nothing": "sha256:21225b01f813a979b44933bc58b92b03fe8b314ffacd04f911362bdd90ad995c",
+        "test test/lock-base.test.ts:a project in a directory with a space and non-ASCII letters in its name is compared by its own path": "sha256:c03d37c3b2d54bc25f8ed8c8979d3d2b573766aa7331081f90f4b9b0aea9808e",
+        "test test/lock-base.test.ts:a lock file deleted from the working tree loses every lock the base has": "sha256:6d9b900f6db7559416b639e5eda0e22032780b2263e2230a70decb433aa38fc7",
+        "test test/lock-base.test.ts:the base is read from the commit, never from the working tree or the index": "sha256:db690436270d0fe0f4b9e3bd411b4f407297b03e98ad1fe09842dd84eb1543d1",
+        "test test/lock-base.test.ts:the base is compared even when a design has errors": "sha256:98fe7903d6e066954627df8afbbb94359acbc4fa3fba178526cc3780f7ad27b7",
+        "test test/lock-base.test.ts:gate --base blocks on a lock the base has": "sha256:3b3a24d77f9e52484b0b61c487348551d356c50fef2b0eb9c454f91b70c981f5",
+        "test test/lock-base.test.ts:a lock file that is a symbolic link or a directory at the base is not usable": "sha256:ab4e6421307f97556318abd3acfabb6d871c19130109a878da51efdc06d6f92c",
+        "test test/lock-base.test.ts:a revision without the lock file requires nothing, and one that cannot be read is an environment error": "sha256:d12e7446c9693f4551c370e70b8e7cb23a851504f9daf39e7c3f0f17e733fc5c",
+        "test test/lock-base.test.ts:check --base writes nothing to the repository": "sha256:a5c30934a49fe68769d1ed37fdf74007ff1bc5debfe168ea21231750f030e78f",
+        "test test/lock-base.test.ts:a lock file over 1 MiB at the base is read whole": "sha256:195fbc156e17a3b1ce42810363116419cf557d45bdf0206e4be551fdb3221c61",
         "test test/locks.test.ts:a marked declaration must be recorded; `cage lock` records it and changes nothing afterwards": "sha256:87b1aef079940c557c087936642a6b384e5c5d2561ec3a1a802e45bdd8bedfb5",
         "test test/locks.test.ts:a @final declaration must not change: not a signature, not a member more or less": "sha256:96160fb0df6428414b848844f028d8b1f8c642e82f43bfa4e8900ae0717feada",
         "test test/locks.test.ts:an @extendable declaration may grow, and what it has must stay": "sha256:5d74779a2850f2cc406151a8fd730c2465de2adadd35b388372c408b16a612a7",
@@ -384,28 +414,32 @@
         "test test/review.test.ts:a verdict is refused when it is not about the designs as they are, and then nothing is recorded": "sha256:9be27c438ad05ad0a4774c5bcd035b351709b8f3d9ee5bf28eb460547db2f5b0",
         "test test/test-imports.test.ts:a test file whose project import names something the file does not export runs none of its tests: they are broken-import": "sha256:f7fd022f027246620cedead5eb7e91dfe2db68dfba2d86d2f27c14eee2a0138f",
         "test test/vitest.test.ts:Vitest declarations are recognised by their import from vitest": "sha256:815b643253eea6e8d010f0228a87ad43c6cc4f390b0eae99f635cee414de1eb3",
-        "dependency src/check.ts": "sha256:380ddc98f936b8fa4d020e57cbecf64bf4b252c1ef66892ab61ce0e3100f6955",
+        "dependency src/check.ts": "sha256:4da1076ac9e133d35fad797db2adbd6845a595cbaf3996a4372f7017b9e22ab9",
         "dependency src/codes.ts": "sha256:919bd281a9f12ad0e650dda8efe41da309bbc0e87c3cb602894c2a36c4803a52",
-        "dependency src/config.ts": "sha256:499fb0a303b6f4143408498d86bc378787ab3ce96341fb10fcc4ebbbc73884b8",
+        "dependency src/config.ts": "sha256:98e05caefcc695b7d8502b7228e519535d218ee92af357bc2ebbe84e081f6b8a",
         "dependency src/diagnostic.ts": "sha256:ec13ed7da8b09f23980aaadab293070ddff66af332c1b99472b7a43e5611190e",
-        "dependency src/discovery.ts": "sha256:9f286231d0eca1df80840468b2882b2c9d21913c54a0fdcc32ee1dac9873e54a",
+        "dependency src/discovery.ts": "sha256:93c64cb38a1064fb243c6eefecaa75bfc0f02cb1b88746a8695b59d44f61f1a8",
         "dependency src/draft-file.ts": "sha256:f867c88015aca19b7e9a9220aad1181bb6dd1311aad0067f1bc66ac1574774b4",
         "dependency src/draft.ts": "sha256:5249f7855ac1e0272b4d8d8511876bd49d547b25c08be424268d3459492c98f7",
         "dependency src/gate.ts": "sha256:4b7faf8e7da44ecc867c50c13cdacf24d7682cf1dd14d72d93b3d86838107d4d",
         "dependency src/graph-command.ts": "sha256:0c5f24c1dd3a6b8b899208dd291383e1ca90fd21033087411adcccf85fab5056",
         "dependency src/init.ts": "sha256:ca602a5cc2054b2b85aad842dc9147c04350318bbb571a267028210640b16c8c",
         "dependency src/lock-command.ts": "sha256:2dfa872cef2b06d837dc1c058bbac69915e6f3aadf99c88988c2a58f9afa7a17",
-        "dependency src/locks.ts": "sha256:9097290dd88aae896d7844f481779768571090609717b148c091dec269d2ba92",
+        "dependency src/locks.ts": "sha256:41434a5328d1469a33f2a228fc82854881e492038979d4c1a5e5cbbbebaf0d01",
         "dependency src/migrate.ts": "sha256:f44af6214d4e9a28fdb4f951fd8b3a09d45ee5ef452cfd728ac38a129198aecf",
         "dependency src/profile.ts": "sha256:8c38eb9af715f4f55752729ca20e4770eb41bba5bb4eef5a2f52dc7240b0774d",
-        "dependency src/report.ts": "sha256:be2cd3714b05bb49ef3958f2c639d46a4e7d426422c40d19ed79e6877221583d",
+        "dependency src/report.ts": "sha256:22c6eb8f2e7e12d26cc6cfdf62ce5f178a1091a96e64c10db26868bf8721874a",
         "dependency src/review-record.ts": "sha256:d969f1adca5b46a020bc32d5982023df7294aa36903fe53f20e719b74315d24b",
         "dependency src/review.ts": "sha256:1a2c7741a56a270d37fe6be5d66eac336ce39dfdd3e74418d21c8c4169f86e67",
         "dependency test/helpers.ts": "sha256:160acc3375a8b3fe9d997d2d0838d90802267854e344e9823d7abd229f9490a1",
+        "dependency src/base-comparison.ts": "sha256:580f9a36cd0c8d99698fd2a302ae22019c5578870afc1c5b0f4630b7f10058ed",
+        "dependency src/guarantee-index.ts": "sha256:94eb64011301b9015f8940e9fb6fa245b3a0367c1c97c0a1ea9c2055c78dceab",
         "dependency src/typescript.ts": "sha256:96ab9a98228e22eb21a7c32ec6c21d907480a94087bb75452b8166680ee69ec5",
+        "dependency test/memory-source.ts": "sha256:c7d87d3e71e17a5c7e3c038922b44f8e4da424f9ac05ea785c72698bd8a4fde9",
+        "dependency test/baseline-compare.ts": "sha256:9e63079dae2dd2c1ad57c0d14a0ecb2949c6d059a75eb01da9f6c9b4c28d0521",
         "dependency src/package-types.ts": "sha256:b4371d833679cb20dbba4e7b467e4ab225021213babdaea5480d74236458c51c",
         "dependency src/contract-shape.ts": "sha256:99ca8b4a61d3746a407ec23e9dccb08fcb2f7e31370f2e952bd6eb850164a77d",
-        "dependency src/contract-inheritance.ts": "sha256:6873b1b1144500b2c22627c974aad2ee9be33a90eb827d903b602ce8c7375f40",
+        "dependency src/contract-inheritance.ts": "sha256:356b7ccd5a262506711cf5db9026979299d7ff13a2e7e74750783ff9278bacd7",
         "dependency src/design-index.ts": "sha256:223e882fd680611985569e31b36986487f2d879ab70f5f43a2380c68790451ef",
         "dependency src/implementations.ts": "sha256:c63eb2744441276ecee5a2553100d7f58a9cff5e9cbf445e9beccb122bdf51b4",
         "dependency src/coverage.ts": "sha256:2314611bd16763158bcc98cddbe06895ea746fe9febacf726990b9e2d459efb8",
@@ -427,23 +461,23 @@
         "dependency src/extraction.ts": "sha256:53833e075910e2c84c2a1f405ad9d331da5e88f84f5a8006c91cb6be396a9d5f",
         "dependency src/record-file.ts": "sha256:2313f2c0701959b478fb1f8e42a79336089a2aee30751bf97667c6db7462bd0d",
         "dependency src/gate-report.ts": "sha256:447032edeffa10de8a13c13f29295dcc0f6501052ccab3bc7dfe3aab5db8e3f7",
-        "dependency src/project-source.ts": "sha256:566d2552e5f417d03ad0a65558fcb76098fc745c87429aae0676a78a45a6138d",
+        "dependency src/project-source.ts": "sha256:36ccabf478cf5dc2c972644a6ef1d3bac8f3506f7962b2ed3f3482050a259f78",
         "dependency src/gherkin-migrate.ts": "sha256:b4072671d37fb1e64eeede7d72ebc665d65df22070588bdca0e4d70e56fa1879",
+        "dependency src/gherkin.ts": "sha256:4d288aed93cbcd7356c1b9b61981d69f5302da0b86a7d25e4a3b9257e5939f06",
+        "dependency src/metadata.ts": "sha256:b7af0127a543a129823d7ec77ea765f0452a25fcd2862380a5c874275295c254",
+        "dependency src/test-declarations.ts": "sha256:923e77e1a750ce83c385fe08541b54db30d35796ecca8d3b641a1a116822431c",
         "dependency src/design-model.ts": "sha256:9b9b8a6a9317e5e4dfc4178d9b205a6a0cf992938e79a5f1a72932e8175c07e0",
         "dependency src/doc-comments.ts": "sha256:ef9b7687b1739e169b75d2bd9f90761a04cbd06ad08b97b5ada403e90530669b",
         "dependency src/graph.ts": "sha256:5005309477bfd774fce31d6e466b3715ddbdc84f25d838b40948cdf40c0a7ad5",
-        "dependency src/metadata.ts": "sha256:b7af0127a543a129823d7ec77ea765f0452a25fcd2862380a5c874275295c254",
-        "dependency src/gherkin.ts": "sha256:4d288aed93cbcd7356c1b9b61981d69f5302da0b86a7d25e4a3b9257e5939f06",
         "dependency src/gherkin-index.ts": "sha256:ee7655dade702b1f872148864cd9c4b41e9d7f1d87b8fa88895f2402e348b519",
         "dependency src/package-instance.ts": "sha256:8ae0f9d2eae48aa6339ed609eb8e231f3542bfe449481909d977f97f90546938",
         "dependency src/review-members.ts": "sha256:dac214253a51d98d2ace2fee89460da89b24212a787ca2ead729e5b90d6c3a72",
         "dependency src/contract-conformance.ts": "sha256:3665ad92bac670e64c36665288590b88630968890ed79db2dcd5e40d1feb8c72",
-        "dependency src/test-declarations.ts": "sha256:8c677a88c22e6d8c97e456c9a7e80782c5680ebdc1da79282fa9cb39f902f9ce",
         "dependency src/lint-model.ts": "sha256:2a6deb4200c68426685d69e23aca1e46074e78fc22a6578d938cc3f4bbbff2a9"
       },
       "gherkin": {
         "design src/cage.cage.mdx": {
-          "context": "sha256:a5eb191a11413db4731d1df1e86f670217dae7763b0dda887bc7dc5ca0c9cd54",
+          "context": "sha256:3eb0db7dd6a12463246209e3dae4a00e6ae20a8c5724898313d51f2c51cdf9bb",
           "rules": {
             "Cli.exact-surface": "sha256:49673ca6c02e55720716ac6fbc0993f033e9326dc50fa2ab04d60a0783141c4c",
             "Cli.design-coverage": "sha256:d367e52f75fe87e3ef7c1b843aca47a1053b34b1ecd18bb237f8e09f3aeba0d4",
@@ -503,7 +537,8 @@
             "Cli.accept": "sha256:a6673f5dedb94d0e659d90de3e590bcbfba320e6c09a8910edfa75a06567fb03",
             "Cli.gate": "sha256:1a44c0f91bde08f4789a2b66ace060c010e50eb5cbc2b382642f7ef6addf0320",
             "Cli.profile-neutral": "sha256:087ab2fedbe1ba92ce33bd94607b53449cc1bb6f883cacda22f36b5d2f18796f",
-            "Cli.locks": "sha256:8c9083700dc8fb4affa04d158df34a924cff61fb0eec1c1c01a4b9418ec6a927",
+            "Cli.locks": "sha256:447b087c55a4c370146229352192048bdcd27431a874f3bfa7729cad7b9f3541",
+            "Cli.base-losses": "sha256:77abfeef7a6d5abef7f2e3845c0926046cd3400c1f36465b7d80fbcf0785a1d6",
             "Cli.codes": "sha256:c958b754511fe5a46e1a76ff795e480ab20ebc61362e19f884074c5406c4ed9d",
             "Cli.init-safe": "sha256:25aca380c4e60309b81a6d8f45cb481f17364ec61051788591d2cb1dd71cc6ce",
             "Cli.draft-isolation": "sha256:d643b0cd3ef447fc02b087b901118f20a3071d9d809b1e59ac38f3aa19695e38",
@@ -522,498 +557,512 @@
         {
           "invariant": "exact-surface",
           "assessment": "adequate",
-          "reason": "Confirmed: this change (the `--base` lock comparison now reads the base through src/project-source.ts, opened in src/main.ts before the configuration; three Examples added under `locks`; a wider oracle in test/package-traversal.test.ts) does not reach what this rule observes, and its linked tests are unchanged. Previous finding still holds: The abstract-base Example independently adds concrete, abstract and static public members and requires each to fail on TS5/TS6, while protected helpers pass.",
+          "reason": "Confirmed: this change (the `--base` guarantee comparison: src/base-comparison.ts and src/guarantee-index.ts, wired through src/check.ts, src/report.ts and src/main.ts; refactors with the same behaviour of config loading into configFrom, of discovery into inScope/mayEnter, of the ancestor walk into designAncestors, and of the base lock reading; the `locks` and `base-losses` rule sentences and Examples) does not reach what this rule observes, its linked tests are unchanged, and test/baseline.test.ts still requires check and gate output identical to 1.0.1 on the fixtures. Previous finding still holds: The abstract-base Example independently adds concrete, abstract and static public members and requires each to fail on TS5/TS6, while protected helpers pass.",
           "evidence": "test/contract-boundaries.test.ts:52; test/contract-conformance.test.ts:10; test/contract-single-binding.test.ts:31",
           "suggestedChange": null
         },
         {
           "invariant": "design-coverage",
           "assessment": "adequate",
-          "reason": "Confirmed: this change (the `--base` lock comparison now reads the base through src/project-source.ts, opened in src/main.ts before the configuration; three Examples added under `locks`; a wider oracle in test/package-traversal.test.ts) does not reach what this rule observes, and its linked tests are unchanged. Previous finding still holds: The Example compares exact coverage diagnostics for local export aliases on both compilers and exempts the scalar.",
+          "reason": "Confirmed: this change (the `--base` guarantee comparison: src/base-comparison.ts and src/guarantee-index.ts, wired through src/check.ts, src/report.ts and src/main.ts; refactors with the same behaviour of config loading into configFrom, of discovery into inScope/mayEnter, of the ancestor walk into designAncestors, and of the base lock reading; the `locks` and `base-losses` rule sentences and Examples) does not reach what this rule observes, its linked tests are unchanged, and test/baseline.test.ts still requires check and gate output identical to 1.0.1 on the fixtures. Previous finding still holds: The Example compares exact coverage diagnostics for local export aliases on both compilers and exempts the scalar.",
           "evidence": "test/coverage-local-exports.test.ts:48; test/coverage.test.ts:26",
           "suggestedChange": null
         },
         {
           "invariant": "exact-signatures",
           "assessment": "adequate",
-          "reason": "Confirmed: this change (the `--base` lock comparison now reads the base through src/project-source.ts, opened in src/main.ts before the configuration; three Examples added under `locks`; a wider oracle in test/package-traversal.test.ts) does not reach what this rule observes, and its linked tests are unchanged. Previous finding still holds: The Example changes a required parameter to optional and requires both a signature diagnostic and a blocking gate.",
+          "reason": "Confirmed: this change (the `--base` guarantee comparison: src/base-comparison.ts and src/guarantee-index.ts, wired through src/check.ts, src/report.ts and src/main.ts; refactors with the same behaviour of config loading into configFrom, of discovery into inScope/mayEnter, of the ancestor walk into designAncestors, and of the base lock reading; the `locks` and `base-losses` rule sentences and Examples) does not reach what this rule observes, its linked tests are unchanged, and test/baseline.test.ts still requires check and gate output identical to 1.0.1 on the fixtures. Previous finding still holds: The Example changes a required parameter to optional and requires both a signature diagnostic and a blocking gate.",
           "evidence": "test/contract-boundaries.test.ts:33; test/contract-conformance.test.ts:10; test/compiler-cache.test.ts:12",
           "suggestedChange": null
         },
         {
           "invariant": "contract-inheritance",
           "assessment": "adequate",
-          "reason": "Confirmed: this change (the `--base` lock comparison now reads the base through src/project-source.ts, opened in src/main.ts before the configuration; three Examples added under `locks`; a wider oracle in test/package-traversal.test.ts) does not reach what this rule observes, and its linked tests are unchanged. Previous finding still holds: The Example removes only the second concrete child test and requires its inherited promise to become unlinked.",
+          "reason": "Confirmed: this change (the `--base` guarantee comparison: src/base-comparison.ts and src/guarantee-index.ts, wired through src/check.ts, src/report.ts and src/main.ts; refactors with the same behaviour of config loading into configFrom, of discovery into inScope/mayEnter, of the ancestor walk into designAncestors, and of the base lock reading; the `locks` and `base-losses` rule sentences and Examples) does not reach what this rule observes, its linked tests are unchanged, and test/baseline.test.ts still requires check and gate output identical to 1.0.1 on the fixtures. Previous finding still holds: The Example removes only the second concrete child test and requires its inherited promise to become unlinked.",
           "evidence": "test/contract-boundaries.test.ts:33; test/contract-inheritance.test.ts:66; test/contract-inherited-locks.test.ts:35",
           "suggestedChange": null
         },
         {
           "invariant": "contract-families",
           "assessment": "adequate",
-          "reason": "Confirmed: this change (the `--base` lock comparison now reads the base through src/project-source.ts, opened in src/main.ts before the configuration; three Examples added under `locks`; a wider oracle in test/package-traversal.test.ts) does not reach what this rule observes, and its linked tests are unchanged. Previous finding still holds: The Example admits two different call arities under a memberless family and then rejects an optional-parameter mismatch and missing child evidence.",
+          "reason": "Confirmed: this change (the `--base` guarantee comparison: src/base-comparison.ts and src/guarantee-index.ts, wired through src/check.ts, src/report.ts and src/main.ts; refactors with the same behaviour of config loading into configFrom, of discovery into inScope/mayEnter, of the ancestor walk into designAncestors, and of the base lock reading; the `locks` and `base-losses` rule sentences and Examples) does not reach what this rule observes, its linked tests are unchanged, and test/baseline.test.ts still requires check and gate output identical to 1.0.1 on the fixtures. Previous finding still holds: The Example admits two different call arities under a memberless family and then rejects an optional-parameter mismatch and missing child evidence.",
           "evidence": "test/contract-boundaries.test.ts:33; test/contract-boundaries.test.ts:152; test/project-vocabulary-family.test.ts:106",
           "suggestedChange": null
         },
         {
           "invariant": "gherkin-format",
           "assessment": "adequate",
-          "reason": "Confirmed: this change (the `--base` lock comparison now reads the base through src/project-source.ts, opened in src/main.ts before the configuration; three Examples added under `locks`; a wider oracle in test/package-traversal.test.ts) does not reach what this rule observes, and its linked tests are unchanged. Previous finding still holds: The localized CRLF Example asserts authored tags, backgrounds, steps, tables, doc strings and mapped MDX positions.",
+          "reason": "Confirmed: this change (the `--base` guarantee comparison: src/base-comparison.ts and src/guarantee-index.ts, wired through src/check.ts, src/report.ts and src/main.ts; refactors with the same behaviour of config loading into configFrom, of discovery into inScope/mayEnter, of the ancestor walk into designAncestors, and of the base lock reading; the `locks` and `base-losses` rule sentences and Examples) does not reach what this rule observes, its linked tests are unchanged, and test/baseline.test.ts still requires check and gate output identical to 1.0.1 on the fixtures. Previous finding still holds: The localized CRLF Example asserts authored tags, backgrounds, steps, tables, doc strings and mapped MDX positions.",
           "evidence": "test/gherkin.test.ts:36; test/gherkin.test.ts:73; src/mdx.ts:48",
           "suggestedChange": null
         },
         {
           "invariant": "gherkin-carriers",
           "assessment": "adequate",
-          "reason": "Confirmed: this change (the `--base` lock comparison now reads the base through src/project-source.ts, opened in src/main.ts before the configuration; three Examples added under `locks`; a wider oracle in test/package-traversal.test.ts) does not reach what this rule observes, and its linked tests are unchanged. Previous finding still holds: The Example asserts specific failures for invalid ids, empty sentences, absent or competing carriers and duplicate normalized Example titles.",
+          "reason": "Confirmed: this change (the `--base` guarantee comparison: src/base-comparison.ts and src/guarantee-index.ts, wired through src/check.ts, src/report.ts and src/main.ts; refactors with the same behaviour of config loading into configFrom, of discovery into inScope/mayEnter, of the ancestor walk into designAncestors, and of the base lock reading; the `locks` and `base-losses` rule sentences and Examples) does not reach what this rule observes, its linked tests are unchanged, and test/baseline.test.ts still requires check and gate output identical to 1.0.1 on the fixtures. Previous finding still holds: The Example asserts specific failures for invalid ids, empty sentences, absent or competing carriers and duplicate normalized Example titles.",
           "evidence": "test/gherkin.test.ts:95; test/gherkin.test.ts:118; src/gherkin-index.ts:6",
           "suggestedChange": null
         },
         {
           "invariant": "gherkin-flags",
           "assessment": "adequate",
-          "reason": "Confirmed: this change (the `--base` lock comparison now reads the base through src/project-source.ts, opened in src/main.ts before the configuration; three Examples added under `locks`; a wider oracle in test/package-traversal.test.ts) does not reach what this rule observes, and its linked tests are unchanged. Previous finding still holds: The Example checks the inherited Feature carrier, a property override and an unbound assumption.",
+          "reason": "Confirmed: this change (the `--base` guarantee comparison: src/base-comparison.ts and src/guarantee-index.ts, wired through src/check.ts, src/report.ts and src/main.ts; refactors with the same behaviour of config loading into configFrom, of discovery into inScope/mayEnter, of the ancestor walk into designAncestors, and of the base lock reading; the `locks` and `base-losses` rule sentences and Examples) does not reach what this rule observes, its linked tests are unchanged, and test/baseline.test.ts still requires check and gate output identical to 1.0.1 on the fixtures. Previous finding still holds: The Example checks the inherited Feature carrier, a property override and an unbound assumption.",
           "evidence": "test/gherkin.test.ts:108",
           "suggestedChange": null
         },
         {
           "invariant": "gherkin-inheritance",
           "assessment": "adequate",
-          "reason": "Confirmed: this change (the `--base` lock comparison now reads the base through src/project-source.ts, opened in src/main.ts before the configuration; three Examples added under `locks`; a wider oracle in test/package-traversal.test.ts) does not reach what this rule observes, and its linked tests are unchanged. Previous finding still holds: The diamond Example asserts one inherited rule and Example on the concrete child and separate assumption indexing.",
+          "reason": "Confirmed: this change (the `--base` guarantee comparison: src/base-comparison.ts and src/guarantee-index.ts, wired through src/check.ts, src/report.ts and src/main.ts; refactors with the same behaviour of config loading into configFrom, of discovery into inScope/mayEnter, of the ancestor walk into designAncestors, and of the base lock reading; the `locks` and `base-losses` rule sentences and Examples) does not reach what this rule observes, its linked tests are unchanged, and test/baseline.test.ts still requires check and gate output identical to 1.0.1 on the fixtures. Previous finding still holds: The diamond Example asserts one inherited rule and Example on the concrete child and separate assumption indexing.",
           "evidence": "test/gherkin.test.ts:157; test/gherkin.test.ts:176",
           "suggestedChange": null
         },
         {
           "invariant": "gherkin-compatibility",
           "assessment": "adequate",
-          "reason": "Confirmed: this change (the `--base` lock comparison now reads the base through src/project-source.ts, opened in src/main.ts before the configuration; three Examples added under `locks`; a wider oracle in test/package-traversal.test.ts) does not reach what this rule observes, and its linked tests are unchanged. Previous finding still holds: The pinned legacy comparison checks equal JSON diagnostics and unchanged recorded review bytes.",
+          "reason": "Confirmed: this change (the `--base` guarantee comparison: src/base-comparison.ts and src/guarantee-index.ts, wired through src/check.ts, src/report.ts and src/main.ts; refactors with the same behaviour of config loading into configFrom, of discovery into inScope/mayEnter, of the ancestor walk into designAncestors, and of the base lock reading; the `locks` and `base-losses` rule sentences and Examples) does not reach what this rule observes, its linked tests are unchanged, and test/baseline.test.ts still requires check and gate output identical to 1.0.1 on the fixtures. Previous finding still holds: The pinned legacy comparison checks equal JSON diagnostics and unchanged recorded review bytes.",
           "evidence": "test/gherkin.test.ts:223",
           "suggestedChange": null
         },
         {
           "invariant": "example-links",
           "assessment": "adequate",
-          "reason": "Confirmed: this change (the `--base` lock comparison now reads the base through src/project-source.ts, opened in src/main.ts before the configuration; three Examples added under `locks`; a wider oracle in test/package-traversal.test.ts) does not reach what this rule observes, and its linked tests are unchanged. Previous finding still holds: The Example starts with a valid title link and independently makes the test skipped, todo, empty, import-broken or tagged only for another rule; each loses its Example link.",
+          "reason": "Confirmed: this change (the `--base` guarantee comparison: src/base-comparison.ts and src/guarantee-index.ts, wired through src/check.ts, src/report.ts and src/main.ts; refactors with the same behaviour of config loading into configFrom, of discovery into inScope/mayEnter, of the ancestor walk into designAncestors, and of the base lock reading; the `locks` and `base-losses` rule sentences and Examples) does not reach what this rule observes, its linked tests are unchanged, and test/baseline.test.ts still requires check and gate output identical to 1.0.1 on the fixtures. Previous finding still holds: The Example starts with a valid title link and independently makes the test skipped, todo, empty, import-broken or tagged only for another rule; each loses its Example link.",
           "evidence": "test/gherkin-review.test.ts:86",
           "suggestedChange": null
         },
         {
           "invariant": "example-templates",
           "assessment": "adequate",
-          "reason": "Confirmed: this change (the `--base` lock comparison now reads the base through src/project-source.ts, opened in src/main.ts before the configuration; three Examples added under `locks`; a wider oracle in test/package-traversal.test.ts) does not reach what this rule observes, and its linked tests are unchanged. Previous finding still holds: The Example compares outline placeholders with table-test templates and literal titles, including percent and dollar placeholders and ordinary punctuation.",
+          "reason": "Confirmed: this change (the `--base` guarantee comparison: src/base-comparison.ts and src/guarantee-index.ts, wired through src/check.ts, src/report.ts and src/main.ts; refactors with the same behaviour of config loading into configFrom, of discovery into inScope/mayEnter, of the ancestor walk into designAncestors, and of the base lock reading; the `locks` and `base-losses` rule sentences and Examples) does not reach what this rule observes, its linked tests are unchanged, and test/baseline.test.ts still requires check and gate output identical to 1.0.1 on the fixtures. Previous finding still holds: The Example compares outline placeholders with table-test templates and literal titles, including percent and dollar placeholders and ordinary punctuation.",
           "evidence": "test/gherkin-review.test.ts:60",
           "suggestedChange": null
         },
         {
           "invariant": "example-policy",
           "assessment": "adequate",
-          "reason": "Confirmed: this change (the `--base` lock comparison now reads the base through src/project-source.ts, opened in src/main.ts before the configuration; three Examples added under `locks`; a wider oracle in test/package-traversal.test.ts) does not reach what this rule observes, and its linked tests are unchanged. Previous finding still holds: The Example checks the same missing inherited Example link under require, warn and off.",
+          "reason": "Confirmed: this change (the `--base` guarantee comparison: src/base-comparison.ts and src/guarantee-index.ts, wired through src/check.ts, src/report.ts and src/main.ts; refactors with the same behaviour of config loading into configFrom, of discovery into inScope/mayEnter, of the ancestor walk into designAncestors, and of the base lock reading; the `locks` and `base-losses` rule sentences and Examples) does not reach what this rule observes, its linked tests are unchanged, and test/baseline.test.ts still requires check and gate output identical to 1.0.1 on the fixtures. Previous finding still holds: The Example checks the same missing inherited Example link under require, warn and off.",
           "evidence": "test/gherkin-review.test.ts:38",
           "suggestedChange": null
         },
         {
           "invariant": "gherkin-review-material",
           "assessment": "adequate",
-          "reason": "Confirmed: this change (the `--base` lock comparison now reads the base through src/project-source.ts, opened in src/main.ts before the configuration; three Examples added under `locks`; a wider oracle in test/package-traversal.test.ts) does not reach what this rule observes, and its linked tests are unchanged. Previous finding still holds: The Example records current reviews and separately edits Feature context, Background, assumptions, glossary and other prose.",
+          "reason": "Confirmed: this change (the `--base` guarantee comparison: src/base-comparison.ts and src/guarantee-index.ts, wired through src/check.ts, src/report.ts and src/main.ts; refactors with the same behaviour of config loading into configFrom, of discovery into inScope/mayEnter, of the ancestor walk into designAncestors, and of the base lock reading; the `locks` and `base-losses` rule sentences and Examples) does not reach what this rule observes, its linked tests are unchanged, and test/baseline.test.ts still requires check and gate output identical to 1.0.1 on the fixtures. Previous finding still holds: The Example records current reviews and separately edits Feature context, Background, assumptions, glossary and other prose.",
           "evidence": "test/gherkin-review.test.ts:141",
           "suggestedChange": null
         },
         {
           "invariant": "gherkin-review-touched",
           "assessment": "adequate",
-          "reason": "Confirmed: this change (the `--base` lock comparison now reads the base through src/project-source.ts, opened in src/main.ts before the configuration; three Examples added under `locks`; a wider oracle in test/package-traversal.test.ts) does not reach what this rule observes, and its linked tests are unchanged. Previous finding still holds: The Example edits only one Example step and asserts exact touched sets: its carrier marks that rule, while other contracts sharing the file have empty sets.",
+          "reason": "Confirmed: this change (the `--base` guarantee comparison: src/base-comparison.ts and src/guarantee-index.ts, wired through src/check.ts, src/report.ts and src/main.ts; refactors with the same behaviour of config loading into configFrom, of discovery into inScope/mayEnter, of the ancestor walk into designAncestors, and of the base lock reading; the `locks` and `base-losses` rule sentences and Examples) does not reach what this rule observes, its linked tests are unchanged, and test/baseline.test.ts still requires check and gate output identical to 1.0.1 on the fixtures. Previous finding still holds: The Example edits only one Example step and asserts exact touched sets: its carrier marks that rule, while other contracts sharing the file have empty sets.",
           "evidence": "test/gherkin-review.test.ts:122; test/gherkin-review.test.ts:141; src/review.ts:503",
           "suggestedChange": null
         },
         {
           "invariant": "gherkin-review-packet",
           "assessment": "adequate",
-          "reason": "Confirmed: this change (the `--base` lock comparison now reads the base through src/project-source.ts, opened in src/main.ts before the configuration; three Examples added under `locks`; a wider oracle in test/package-traversal.test.ts) does not reach what this rule observes, and its linked tests are unchanged. Previous finding still holds: The Example compares verbatim authored Example content, linked test identities, unlinked Examples and unmatched tests after a test rename.",
+          "reason": "Confirmed: this change (the `--base` guarantee comparison: src/base-comparison.ts and src/guarantee-index.ts, wired through src/check.ts, src/report.ts and src/main.ts; refactors with the same behaviour of config loading into configFrom, of discovery into inScope/mayEnter, of the ancestor walk into designAncestors, and of the base lock reading; the `locks` and `base-losses` rule sentences and Examples) does not reach what this rule observes, its linked tests are unchanged, and test/baseline.test.ts still requires check and gate output identical to 1.0.1 on the fixtures. Previous finding still holds: The Example compares verbatim authored Example content, linked test identities, unlinked Examples and unmatched tests after a test rename.",
           "evidence": "test/gherkin-review.test.ts:177",
           "suggestedChange": null
         },
         {
           "invariant": "lint-history",
           "assessment": "adequate",
-          "reason": "Confirmed: this change (the `--base` lock comparison now reads the base through src/project-source.ts, opened in src/main.ts before the configuration; three Examples added under `locks`; a wider oracle in test/package-traversal.test.ts) does not reach what this rule observes, and its linked tests are unchanged. Previous finding still holds: The Example explicitly excludes business dates and historical text inside cases, tables and doc strings.",
+          "reason": "Confirmed: this change (the `--base` guarantee comparison: src/base-comparison.ts and src/guarantee-index.ts, wired through src/check.ts, src/report.ts and src/main.ts; refactors with the same behaviour of config loading into configFrom, of discovery into inScope/mayEnter, of the ancestor walk into designAncestors, and of the base lock reading; the `locks` and `base-losses` rule sentences and Examples) does not reach what this rule observes, its linked tests are unchanged, and test/baseline.test.ts still requires check and gate output identical to 1.0.1 on the fixtures. Previous finding still holds: The Example explicitly excludes business dates and historical text inside cases, tables and doc strings.",
           "evidence": "test/lint.test.ts:32",
           "suggestedChange": null
         },
         {
           "invariant": "lint-questions",
           "assessment": "adequate",
-          "reason": "Confirmed: this change (the `--base` lock comparison now reads the base through src/project-source.ts, opened in src/main.ts before the configuration; three Examples added under `locks`; a wider oracle in test/package-traversal.test.ts) does not reach what this rule observes, and its linked tests are unchanged. Previous finding still holds: The Example configures a matching history pattern, suppresses or disables the settled-question diagnostic and asserts the status never reappears as history.",
+          "reason": "Confirmed: this change (the `--base` guarantee comparison: src/base-comparison.ts and src/guarantee-index.ts, wired through src/check.ts, src/report.ts and src/main.ts; refactors with the same behaviour of config loading into configFrom, of discovery into inScope/mayEnter, of the ancestor walk into designAncestors, and of the base lock reading; the `locks` and `base-losses` rule sentences and Examples) does not reach what this rule observes, its linked tests are unchanged, and test/baseline.test.ts still requires check and gate output identical to 1.0.1 on the fixtures. Previous finding still holds: The Example configures a matching history pattern, suppresses or disables the settled-question diagnostic and asserts the status never reappears as history.",
           "evidence": "test/lint.test.ts:107",
           "suggestedChange": null
         },
         {
           "invariant": "lint-numbering",
           "assessment": "adequate",
-          "reason": "Confirmed: this change (the `--base` lock comparison now reads the base through src/project-source.ts, opened in src/main.ts before the configuration; three Examples added under `locks`; a wider oracle in test/package-traversal.test.ts) does not reach what this rule observes, and its linked tests are unchanged. Previous finding still holds: The Example exercises skipped, zero and suffixed item numbers and checks authored locations, then verifies consecutive Business rules and Open questions pass.",
+          "reason": "Confirmed: this change (the `--base` guarantee comparison: src/base-comparison.ts and src/guarantee-index.ts, wired through src/check.ts, src/report.ts and src/main.ts; refactors with the same behaviour of config loading into configFrom, of discovery into inScope/mayEnter, of the ancestor walk into designAncestors, and of the base lock reading; the `locks` and `base-losses` rule sentences and Examples) does not reach what this rule observes, its linked tests are unchanged, and test/baseline.test.ts still requires check and gate output identical to 1.0.1 on the fixtures. Previous finding still holds: The Example exercises skipped, zero and suffixed item numbers and checks authored locations, then verifies consecutive Business rules and Open questions pass.",
           "evidence": "test/lint.test.ts:44",
           "suggestedChange": null
         },
         {
           "invariant": "lint-size",
           "assessment": "adequate",
-          "reason": "Confirmed: this change (the `--base` lock comparison now reads the base through src/project-source.ts, opened in src/main.ts before the configuration; three Examples added under `locks`; a wider oracle in test/package-traversal.test.ts) does not reach what this rule observes, and its linked tests are unchanged. Previous finding still holds: The Example sets explicit limits around a family and concrete child containing both authored formats, asserting only exceeded contract/member/rule limits.",
+          "reason": "Confirmed: this change (the `--base` guarantee comparison: src/base-comparison.ts and src/guarantee-index.ts, wired through src/check.ts, src/report.ts and src/main.ts; refactors with the same behaviour of config loading into configFrom, of discovery into inScope/mayEnter, of the ancestor walk into designAncestors, and of the base lock reading; the `locks` and `base-losses` rule sentences and Examples) does not reach what this rule observes, its linked tests are unchanged, and test/baseline.test.ts still requires check and gate output identical to 1.0.1 on the fixtures. Previous finding still holds: The Example sets explicit limits around a family and concrete child containing both authored formats, asserting only exceeded contract/member/rule limits.",
           "evidence": "test/lint.test.ts:72",
           "suggestedChange": null
         },
         {
           "invariant": "lint-references",
           "assessment": "adequate",
-          "reason": "Confirmed: this change (the `--base` lock comparison now reads the base through src/project-source.ts, opened in src/main.ts before the configuration; three Examples added under `locks`; a wider oracle in test/package-traversal.test.ts) does not reach what this rule observes, and its linked tests are unchanged. Previous finding still holds: The Example checks every number in singular and plural citations, including lists with unrelated trailing parenthetical text.",
+          "reason": "Confirmed: this change (the `--base` guarantee comparison: src/base-comparison.ts and src/guarantee-index.ts, wired through src/check.ts, src/report.ts and src/main.ts; refactors with the same behaviour of config loading into configFrom, of discovery into inScope/mayEnter, of the ancestor walk into designAncestors, and of the base lock reading; the `locks` and `base-losses` rule sentences and Examples) does not reach what this rule observes, its linked tests are unchanged, and test/baseline.test.ts still requires check and gate output identical to 1.0.1 on the fixtures. Previous finding still holds: The Example checks every number in singular and plural citations, including lists with unrelated trailing parenthetical text.",
           "evidence": "test/lint.test.ts:120",
           "suggestedChange": null
         },
         {
           "invariant": "lint-types",
           "assessment": "adequate",
-          "reason": "Confirmed: this change (the `--base` lock comparison now reads the base through src/project-source.ts, opened in src/main.ts before the configuration; three Examples added under `locks`; a wider oracle in test/package-traversal.test.ts) does not reach what this rule observes, and its linked tests are unchanged. Previous finding still holds: The Example requires one duplicate-type finding with all three cross-module locations, then verifies same-module repeats and distinct names do not warn.",
+          "reason": "Confirmed: this change (the `--base` guarantee comparison: src/base-comparison.ts and src/guarantee-index.ts, wired through src/check.ts, src/report.ts and src/main.ts; refactors with the same behaviour of config loading into configFrom, of discovery into inScope/mayEnter, of the ancestor walk into designAncestors, and of the base lock reading; the `locks` and `base-losses` rule sentences and Examples) does not reach what this rule observes, its linked tests are unchanged, and test/baseline.test.ts still requires check and gate output identical to 1.0.1 on the fixtures. Previous finding still holds: The Example requires one duplicate-type finding with all three cross-module locations, then verifies same-module repeats and distinct names do not warn.",
           "evidence": "test/lint.test.ts:135",
           "suggestedChange": null
         },
         {
           "invariant": "lint-suppressions",
           "assessment": "adequate",
-          "reason": "Confirmed: this change (the `--base` lock comparison now reads the base through src/project-source.ts, opened in src/main.ts before the configuration; three Examples added under `locks`; a wider oracle in test/package-traversal.test.ts) does not reach what this rule observes, and its linked tests are unchanged. Previous finding still holds: The Example puts a reasoned directive before one historical prose block and asserts that only its named code in that block disappears.",
+          "reason": "Confirmed: this change (the `--base` guarantee comparison: src/base-comparison.ts and src/guarantee-index.ts, wired through src/check.ts, src/report.ts and src/main.ts; refactors with the same behaviour of config loading into configFrom, of discovery into inScope/mayEnter, of the ancestor walk into designAncestors, and of the base lock reading; the `locks` and `base-losses` rule sentences and Examples) does not reach what this rule observes, its linked tests are unchanged, and test/baseline.test.ts still requires check and gate output identical to 1.0.1 on the fixtures. Previous finding still holds: The Example puts a reasoned directive before one historical prose block and asserts that only its named code in that block disappears.",
           "evidence": "test/lint.test.ts:149",
           "suggestedChange": null
         },
         {
           "invariant": "lint-suppression-audit",
           "assessment": "adequate",
-          "reason": "Confirmed: this change (the `--base` lock comparison now reads the base through src/project-source.ts, opened in src/main.ts before the configuration; three Examples added under `locks`; a wider oracle in test/package-traversal.test.ts) does not reach what this rule observes, and its linked tests are unchanged. Previous finding still holds: The Example checks unused directives, whitespace-only reasons and attempts to suppress structural diagnostics.",
+          "reason": "Confirmed: this change (the `--base` guarantee comparison: src/base-comparison.ts and src/guarantee-index.ts, wired through src/check.ts, src/report.ts and src/main.ts; refactors with the same behaviour of config loading into configFrom, of discovery into inScope/mayEnter, of the ancestor walk into designAncestors, and of the base lock reading; the `locks` and `base-losses` rule sentences and Examples) does not reach what this rule observes, its linked tests are unchanged, and test/baseline.test.ts still requires check and gate output identical to 1.0.1 on the fixtures. Previous finding still holds: The Example checks unused directives, whitespace-only reasons and attempts to suppress structural diagnostics.",
           "evidence": "test/lint.test.ts:149",
           "suggestedChange": null
         },
         {
           "invariant": "lint-policy",
           "assessment": "adequate",
-          "reason": "Confirmed: this change (the `--base` lock comparison now reads the base through src/project-source.ts, opened in src/main.ts before the configuration; three Examples added under `locks`; a wider oracle in test/package-traversal.test.ts) does not reach what this rule observes, and its linked tests are unchanged. Previous finding still holds: The Example combines structural findings with lint warnings and checks full-check ordering, diagnostic limits and the default gate.",
+          "reason": "Confirmed: this change (the `--base` guarantee comparison: src/base-comparison.ts and src/guarantee-index.ts, wired through src/check.ts, src/report.ts and src/main.ts; refactors with the same behaviour of config loading into configFrom, of discovery into inScope/mayEnter, of the ancestor walk into designAncestors, and of the base lock reading; the `locks` and `base-losses` rule sentences and Examples) does not reach what this rule observes, its linked tests are unchanged, and test/baseline.test.ts still requires check and gate output identical to 1.0.1 on the fixtures. Previous finding still holds: The Example combines structural findings with lint warnings and checks full-check ordering, diagnostic limits and the default gate.",
           "evidence": "test/lint.test.ts:204; test/lint.test.ts:230",
           "suggestedChange": null
         },
         {
           "invariant": "lint-phase",
           "assessment": "adequate",
-          "reason": "Confirmed: this change (the `--base` lock comparison now reads the base through src/project-source.ts, opened in src/main.ts before the configuration; three Examples added under `locks`; a wider oracle in test/package-traversal.test.ts) does not reach what this rule observes, and its linked tests are unchanged. Previous finding still holds: The Example supplies broken tsconfig, implementations, tests, locks and review records while retaining a valid design.",
+          "reason": "Confirmed: this change (the `--base` guarantee comparison: src/base-comparison.ts and src/guarantee-index.ts, wired through src/check.ts, src/report.ts and src/main.ts; refactors with the same behaviour of config loading into configFrom, of discovery into inScope/mayEnter, of the ancestor walk into designAncestors, and of the base lock reading; the `locks` and `base-losses` rule sentences and Examples) does not reach what this rule observes, its linked tests are unchanged, and test/baseline.test.ts still requires check and gate output identical to 1.0.1 on the fixtures. Previous finding still holds: The Example supplies broken tsconfig, implementations, tests, locks and review records while retaining a valid design.",
           "evidence": "test/lint.test.ts:186",
           "suggestedChange": null
         },
         {
           "invariant": "migrate-preserves",
           "assessment": "adequate",
-          "reason": "Confirmed: this change (the `--base` lock comparison now reads the base through src/project-source.ts, opened in src/main.ts before the configuration; three Examples added under `locks`; a wider oracle in test/package-traversal.test.ts) does not reach what this rule observes, and its linked tests are unchanged. Previous finding still holds: The Example compares parsed carrier/id/sentence tuples for multiple contracts, methods and multiline promises.",
+          "reason": "Confirmed: this change (the `--base` guarantee comparison: src/base-comparison.ts and src/guarantee-index.ts, wired through src/check.ts, src/report.ts and src/main.ts; refactors with the same behaviour of config loading into configFrom, of discovery into inScope/mayEnter, of the ancestor walk into designAncestors, and of the base lock reading; the `locks` and `base-losses` rule sentences and Examples) does not reach what this rule observes, its linked tests are unchanged, and test/baseline.test.ts still requires check and gate output identical to 1.0.1 on the fixtures. Previous finding still holds: The Example compares parsed carrier/id/sentence tuples for multiple contracts, methods and multiline promises.",
           "evidence": "test/migrate.test.ts:23; test/migrate.test.ts:213",
           "suggestedChange": null
         },
         {
           "invariant": "migrate-layout",
           "assessment": "adequate",
-          "reason": "Confirmed: this change (the `--base` lock comparison now reads the base through src/project-source.ts, opened in src/main.ts before the configuration; three Examples added under `locks`; a wider oracle in test/package-traversal.test.ts) does not reach what this rule observes, and its linked tests are unchanged. Previous finding still holds: The Example independently checks H1/Feature placement, one retained copy of prose, CRLF/BOM handling and a title-only Feature.",
+          "reason": "Confirmed: this change (the `--base` guarantee comparison: src/base-comparison.ts and src/guarantee-index.ts, wired through src/check.ts, src/report.ts and src/main.ts; refactors with the same behaviour of config loading into configFrom, of discovery into inScope/mayEnter, of the ancestor walk into designAncestors, and of the base lock reading; the `locks` and `base-losses` rule sentences and Examples) does not reach what this rule observes, its linked tests are unchanged, and test/baseline.test.ts still requires check and gate output identical to 1.0.1 on the fixtures. Previous finding still holds: The Example independently checks H1/Feature placement, one retained copy of prose, CRLF/BOM handling and a title-only Feature.",
           "evidence": "test/migrate.test.ts:81",
           "suggestedChange": null
         },
         {
           "invariant": "migrate-mixed",
           "assessment": "adequate",
-          "reason": "Confirmed: this change (the `--base` lock comparison now reads the base through src/project-source.ts, opened in src/main.ts before the configuration; three Examples added under `locks`; a wider oracle in test/package-traversal.test.ts) does not reach what this rule observes, and its linked tests are unchanged. Previous finding still holds: The Example compares the original Gherkin prefix and retained descriptions, unrelated tags and Open questions, while checking converted rule tuples.",
+          "reason": "Confirmed: this change (the `--base` guarantee comparison: src/base-comparison.ts and src/guarantee-index.ts, wired through src/check.ts, src/report.ts and src/main.ts; refactors with the same behaviour of config loading into configFrom, of discovery into inScope/mayEnter, of the ancestor walk into designAncestors, and of the base lock reading; the `locks` and `base-losses` rule sentences and Examples) does not reach what this rule observes, its linked tests are unchanged, and test/baseline.test.ts still requires check and gate output identical to 1.0.1 on the fixtures. Previous finding still holds: The Example compares the original Gherkin prefix and retained descriptions, unrelated tags and Open questions, while checking converted rule tuples.",
           "evidence": "test/migrate.test.ts:23",
           "suggestedChange": null
         },
         {
           "invariant": "migrate-drafts",
           "assessment": "adequate",
-          "reason": "Confirmed: this change (the `--base` lock comparison now reads the base through src/project-source.ts, opened in src/main.ts before the configuration; three Examples added under `locks`; a wider oracle in test/package-traversal.test.ts) does not reach what this rule observes, and its linked tests are unchanged. Previous finding still holds: The Example snapshots active designs, code, tests, locks and reviews before migration and activation.",
+          "reason": "Confirmed: this change (the `--base` guarantee comparison: src/base-comparison.ts and src/guarantee-index.ts, wired through src/check.ts, src/report.ts and src/main.ts; refactors with the same behaviour of config loading into configFrom, of discovery into inScope/mayEnter, of the ancestor walk into designAncestors, and of the base lock reading; the `locks` and `base-losses` rule sentences and Examples) does not reach what this rule observes, its linked tests are unchanged, and test/baseline.test.ts still requires check and gate output identical to 1.0.1 on the fixtures. Previous finding still holds: The Example snapshots active designs, code, tests, locks and reviews before migration and activation.",
           "evidence": "test/migrate.test.ts:186",
           "suggestedChange": null
         },
         {
           "invariant": "migrate-conflict",
           "assessment": "adequate",
-          "reason": "Confirmed: this change (the `--base` lock comparison now reads the base through src/project-source.ts, opened in src/main.ts before the configuration; three Examples added under `locks`; a wider oracle in test/package-traversal.test.ts) does not reach what this rule observes, and its linked tests are unchanged. Previous finding still holds: The linked fixtures pre-create or edit migration destinations, introduce incompatible source content and simulate a source change during preparation.",
+          "reason": "Confirmed: this change (the `--base` guarantee comparison: src/base-comparison.ts and src/guarantee-index.ts, wired through src/check.ts, src/report.ts and src/main.ts; refactors with the same behaviour of config loading into configFrom, of discovery into inScope/mayEnter, of the ancestor walk into designAncestors, and of the base lock reading; the `locks` and `base-losses` rule sentences and Examples) does not reach what this rule observes, its linked tests are unchanged, and test/baseline.test.ts still requires check and gate output identical to 1.0.1 on the fixtures. Previous finding still holds: The linked fixtures pre-create or edit migration destinations, introduce incompatible source content and simulate a source change during preparation.",
           "evidence": "test/migrate.test.ts:118; test/migrate.test.ts:226",
           "suggestedChange": null
         },
         {
           "invariant": "migrate-repeat",
           "assessment": "adequate",
-          "reason": "Confirmed: this change (the `--base` lock comparison now reads the base through src/project-source.ts, opened in src/main.ts before the configuration; three Examples added under `locks`; a wider oracle in test/package-traversal.test.ts) does not reach what this rule observes, and its linked tests are unchanged. Previous finding still holds: After generating a multi-contract draft, the Example reruns migration on the same source and requires unchanged status and an identical filesystem snapshot.",
+          "reason": "Confirmed: this change (the `--base` guarantee comparison: src/base-comparison.ts and src/guarantee-index.ts, wired through src/check.ts, src/report.ts and src/main.ts; refactors with the same behaviour of config loading into configFrom, of discovery into inScope/mayEnter, of the ancestor walk into designAncestors, and of the base lock reading; the `locks` and `base-losses` rule sentences and Examples) does not reach what this rule observes, its linked tests are unchanged, and test/baseline.test.ts still requires check and gate output identical to 1.0.1 on the fixtures. Previous finding still holds: After generating a multi-contract draft, the Example reruns migration on the same source and requires unchanged status and an identical filesystem snapshot.",
           "evidence": "test/migrate.test.ts:23",
           "suggestedChange": null
         },
         {
           "invariant": "migrate-preview",
           "assessment": "adequate",
-          "reason": "Confirmed: this change (the `--base` lock comparison now reads the base through src/project-source.ts, opened in src/main.ts before the configuration; three Examples added under `locks`; a wider oracle in test/package-traversal.test.ts) does not reach what this rule observes, and its linked tests are unchanged. Previous finding still holds: The Example runs dry-run twice, compares identical previews and checks the entire project snapshot remains unchanged.",
+          "reason": "Confirmed: this change (the `--base` guarantee comparison: src/base-comparison.ts and src/guarantee-index.ts, wired through src/check.ts, src/report.ts and src/main.ts; refactors with the same behaviour of config loading into configFrom, of discovery into inScope/mayEnter, of the ancestor walk into designAncestors, and of the base lock reading; the `locks` and `base-losses` rule sentences and Examples) does not reach what this rule observes, its linked tests are unchanged, and test/baseline.test.ts still requires check and gate output identical to 1.0.1 on the fixtures. Previous finding still holds: The Example runs dry-run twice, compares identical previews and checks the entire project snapshot remains unchanged.",
           "evidence": "test/migrate.test.ts:81",
           "suggestedChange": null
         },
         {
           "invariant": "graph-relations",
           "assessment": "adequate",
-          "reason": "Confirmed: this change (the `--base` lock comparison now reads the base through src/project-source.ts, opened in src/main.ts before the configuration; three Examples added under `locks`; a wider oracle in test/package-traversal.test.ts) does not reach what this rule observes, and its linked tests are unchanged. Previous finding still holds: The Example asserts the complete independent set of uses, inheritance and module-import edges, node kinds and source locations.",
+          "reason": "Confirmed: this change (the `--base` guarantee comparison: src/base-comparison.ts and src/guarantee-index.ts, wired through src/check.ts, src/report.ts and src/main.ts; refactors with the same behaviour of config loading into configFrom, of discovery into inScope/mayEnter, of the ancestor walk into designAncestors, and of the base lock reading; the `locks` and `base-losses` rule sentences and Examples) does not reach what this rule observes, its linked tests are unchanged, and test/baseline.test.ts still requires check and gate output identical to 1.0.1 on the fixtures. Previous finding still holds: The Example asserts the complete independent set of uses, inheritance and module-import edges, node kinds and source locations.",
           "evidence": "test/graph-command.test.ts:20",
           "suggestedChange": null
         },
         {
           "invariant": "graph-traversal",
           "assessment": "adequate",
-          "reason": "Confirmed: this change (the `--base` lock comparison now reads the base through src/project-source.ts, opened in src/main.ts before the configuration; three Examples added under `locks`; a wider oracle in test/package-traversal.test.ts) does not reach what this rule observes, and its linked tests are unchanged. Previous finding still holds: The Example asserts exact edge sets for depth zero, forward depth one and reverse depths one and two, plus unbounded equivalence.",
+          "reason": "Confirmed: this change (the `--base` guarantee comparison: src/base-comparison.ts and src/guarantee-index.ts, wired through src/check.ts, src/report.ts and src/main.ts; refactors with the same behaviour of config loading into configFrom, of discovery into inScope/mayEnter, of the ancestor walk into designAncestors, and of the base lock reading; the `locks` and `base-losses` rule sentences and Examples) does not reach what this rule observes, its linked tests are unchanged, and test/baseline.test.ts still requires check and gate output identical to 1.0.1 on the fixtures. Previous finding still holds: The Example asserts exact edge sets for depth zero, forward depth one and reverse depths one and two, plus unbounded equivalence.",
           "evidence": "test/graph-command.test.ts:34",
           "suggestedChange": null
         },
         {
           "invariant": "graph-output",
           "assessment": "adequate",
-          "reason": "Confirmed: this change (the `--base` lock comparison now reads the base through src/project-source.ts, opened in src/main.ts before the configuration; three Examples added under `locks`; a wider oracle in test/package-traversal.test.ts) does not reach what this rule observes, and its linked tests are unchanged. Previous finding still holds: The Example compares JSON across both compilers and repeated calls, checks text edge counts and exact Mermaid edges derived from node identities.",
+          "reason": "Confirmed: this change (the `--base` guarantee comparison: src/base-comparison.ts and src/guarantee-index.ts, wired through src/check.ts, src/report.ts and src/main.ts; refactors with the same behaviour of config loading into configFrom, of discovery into inScope/mayEnter, of the ancestor walk into designAncestors, and of the base lock reading; the `locks` and `base-losses` rule sentences and Examples) does not reach what this rule observes, its linked tests are unchanged, and test/baseline.test.ts still requires check and gate output identical to 1.0.1 on the fixtures. Previous finding still holds: The Example compares JSON across both compilers and repeated calls, checks text edge counts and exact Mermaid edges derived from node identities.",
           "evidence": "test/graph-command.test.ts:47; test/graph-command.test.ts:20",
           "suggestedChange": null
         },
         {
           "invariant": "package-instances",
           "assessment": "adequate",
-          "reason": "Confirmed: this change (the `--base` lock comparison now reads the base through src/project-source.ts, opened in src/main.ts before the configuration; three Examples added under `locks`; a wider oracle in test/package-traversal.test.ts) does not reach what this rule observes, and its linked tests are unchanged. Previous finding still holds: The Example admits an explicit installed generic class and independently rejects changed class arguments, added or overridden project members and authored signature drift on both compilers.",
+          "reason": "Confirmed: this change (the `--base` guarantee comparison: src/base-comparison.ts and src/guarantee-index.ts, wired through src/check.ts, src/report.ts and src/main.ts; refactors with the same behaviour of config loading into configFrom, of discovery into inScope/mayEnter, of the ancestor walk into designAncestors, and of the base lock reading; the `locks` and `base-losses` rule sentences and Examples) does not reach what this rule observes, its linked tests are unchanged, and test/baseline.test.ts still requires check and gate output identical to 1.0.1 on the fixtures. Previous finding still holds: The Example admits an explicit installed generic class and independently rejects changed class arguments, added or overridden project members and authored signature drift on both compilers.",
           "evidence": "test/contract-boundaries.test.ts:96",
           "suggestedChange": null
         },
         {
+          "invariant": "project-vocabulary",
+          "assessment": "adequate",
+          "reason": "Confirmed: this change (the `--base` guarantee comparison: src/base-comparison.ts and src/guarantee-index.ts, wired through src/check.ts, src/report.ts and src/main.ts; refactors with the same behaviour of config loading into configFrom, of discovery into inScope/mayEnter, of the ancestor walk into designAncestors, and of the base lock reading; the `locks` and `base-losses` rule sentences and Examples) does not reach what this rule observes, its linked tests are unchanged, and test/baseline.test.ts still requires check and gate output identical to 1.0.1 on the fixtures. Previous finding still holds: Confirmed: this change does not alter vocabulary selection; designated project vocabulary is selected in source-value mode, which the shared walk keys separately, and its value-initializer dependencies reach the review material as before. The Example inspects the designated project alias in the review packet; the resolver and design-phase tests of test/package-traversal.test.ts (line numbers moved by the new tests) still compare shared and unshared selections of `Shape` (inferred from src/schema.ts) and `Plain` and assert src/schema.ts among the accepted files, and the new constructs corpus adds destructured project exports whose types come from value initializers (src/destr.ts) compared against a fresh-program oracle.",
+          "evidence": "test/contract-boundaries.test.ts:152; test/project-vocabulary-family.test.ts:38; test/project-vocabulary-family.test.ts:59; test/compiler-cache.test.ts:88; test/package-traversal.test.ts:363-387; test/package-traversal.test.ts:406-434; test/package-traversal.test.ts:299-328",
+          "suggestedChange": null
+        },
+        {
+          "invariant": "package-types",
+          "assessment": "adequate",
+          "reason": "Confirmed: this change (the `--base` guarantee comparison: src/base-comparison.ts and src/guarantee-index.ts, wired through src/check.ts, src/report.ts and src/main.ts; refactors with the same behaviour of config loading into configFrom, of discovery into inScope/mayEnter, of the ancestor walk into designAncestors, and of the base lock reading; the `locks` and `base-losses` rule sentences and Examples) does not reach what this rule observes, its linked tests are unchanged, and test/baseline.test.ts still requires check and gate output identical to 1.0.1 on the fixtures. Previous finding still holds: Judged afresh: the previous finding's suggestion is now carried out — the shared walk is compared with an oracle that runs every selection on a fresh program of its own (own overlay, source files, resolution caches and checker; nothing shared with the shared run), over every ordered pair of selections and over a second corpus of constructs, so a dependence on the order of earlier queries or on a branch the first corpus missed would show. The first test compares every field of every selection (declarations with order and positions, files, global files, routes, unresolved names) on TS 6 and TS 5 in forward, reverse and repeated orders and now asserts, through maps that observe the lists actually handed back for replay, that every step kind (follow with explicit, inherited and no anchor, select, dependency, route, missing) was replayed and so compared; the pairs test copies the maps the first selection left (sound because a step list is stored only once its expansion is complete and never pushed to afterwards, src/package-dependencies.ts:173-186) and requires each second selection to equal the fresh-program oracle; the constructs corpus reaches `export =` behind `import = require()`, `typeof import()`, `export type *`, `export * as`, an unresolved namespace import, a re-export of a missing name and destructured vocabulary; the 150-link chain test compares shared and unshared selections of a deep chain; the resolver test now resolves its oracle on a fresh program; the design-phase tests (diagnostics, package index, locked package digests) and the Example (a stale review after a linked package declaration changes) are as before.",
+          "evidence": "test/package-traversal.test.ts:273-295; test/package-traversal.test.ts:299-328; test/package-traversal.test.ts:332-359; test/package-traversal.test.ts:363-387; test/package-traversal.test.ts:406-434; test/package-traversal.test.ts:438-460; test/contract-boundaries.test.ts:152; test/package-skip-libcheck.test.ts:39; test/package-skip-libcheck.test.ts:106; test/package-project-globals.test.ts:28",
+          "suggestedChange": "The admitted stack-depth limit (a straight chain of several hundred declarations overflows the recursive walk and the CLI exits 2 with an internal error, docs/reference.md Implementation notes) still has no diagnostic of its own and no test at the failing depth; the chain test pins 150 links only. In the pairs test the checker is shared by all pairs (only the traversal maps are per pair), which the fresh-program oracle compensates for; a comment saying so would help the next reader."
+        },
+        {
           "invariant": "test-linkage",
           "assessment": "adequate",
-          "reason": "Confirmed: this change (the `--base` lock comparison now reads the base through src/project-source.ts, opened in src/main.ts before the configuration; three Examples added under `locks`; a wider oracle in test/package-traversal.test.ts) does not reach what this rule observes, and its linked tests are unchanged. Previous finding still holds: The Example asserts explicit skip/todo and suite-level skips retain linkage with inactive statuses and no inactive-test warning.",
+          "reason": "Confirmed: this change (the `--base` guarantee comparison: src/base-comparison.ts and src/guarantee-index.ts, wired through src/check.ts, src/report.ts and src/main.ts; refactors with the same behaviour of config loading into configFrom, of discovery into inScope/mayEnter, of the ancestor walk into designAncestors, and of the base lock reading; the `locks` and `base-losses` rule sentences and Examples) does not reach what this rule observes, its linked tests are unchanged, and test/baseline.test.ts still requires check and gate output identical to 1.0.1 on the fixtures. Previous finding still holds: The Example asserts explicit skip/todo and suite-level skips retain linkage with inactive statuses and no inactive-test warning.",
           "evidence": "test/node-test.test.ts:187; test/test-imports.test.ts:22; test/vitest.test.ts:24",
           "suggestedChange": null
         },
         {
           "invariant": "exit-codes",
           "assessment": "adequate",
-          "reason": "Confirmed: this change (the `--base` lock comparison now reads the base through src/project-source.ts, opened in src/main.ts before the configuration; three Examples added under `locks`; a wider oracle in test/package-traversal.test.ts) does not reach what this rule observes, and its linked tests are unchanged. Previous finding still holds: The Example creates a duplicate invariant and requires exit 1 with its exact diagnostic.",
+          "reason": "Confirmed: this change (the `--base` guarantee comparison: src/base-comparison.ts and src/guarantee-index.ts, wired through src/check.ts, src/report.ts and src/main.ts; refactors with the same behaviour of config loading into configFrom, of discovery into inScope/mayEnter, of the ancestor walk into designAncestors, and of the base lock reading; the `locks` and `base-losses` rule sentences and Examples) does not reach what this rule observes, its linked tests are unchanged, and test/baseline.test.ts still requires check and gate output identical to 1.0.1 on the fixtures. Previous finding still holds: The Example creates a duplicate invariant and requires exit 1 with its exact diagnostic.",
           "evidence": "test/check.test.ts:119; test/check.test.ts:147; test/check.test.ts:286; test/cli.test.ts:30",
           "suggestedChange": null
         },
         {
           "invariant": "diagnostic-line",
           "assessment": "adequate",
-          "reason": "Confirmed: this change (the `--base` lock comparison now reads the base through src/project-source.ts, opened in src/main.ts before the configuration; three Examples added under `locks`; a wider oracle in test/package-traversal.test.ts) does not reach what this rule observes, and its linked tests are unchanged. Previous finding still holds: The Example compares the complete duplicate-invariant diagnostic line, including contract, id and independently located source position, followed by the indented other declaration.",
+          "reason": "Confirmed: this change (the `--base` guarantee comparison: src/base-comparison.ts and src/guarantee-index.ts, wired through src/check.ts, src/report.ts and src/main.ts; refactors with the same behaviour of config loading into configFrom, of discovery into inScope/mayEnter, of the ancestor walk into designAncestors, and of the base lock reading; the `locks` and `base-losses` rule sentences and Examples) does not reach what this rule observes, its linked tests are unchanged, and test/baseline.test.ts still requires check and gate output identical to 1.0.1 on the fixtures. Previous finding still holds: The Example compares the complete duplicate-invariant diagnostic line, including contract, id and independently located source position, followed by the indented other declaration.",
           "evidence": "test/check.test.ts:119; test/draft.test.ts:297",
           "suggestedChange": null
         },
         {
           "invariant": "diagnostic-groups",
           "assessment": "adequate",
-          "reason": "Confirmed: this change (the `--base` lock comparison now reads the base through src/project-source.ts, opened in src/main.ts before the configuration; three Examples added under `locks`; a wider oracle in test/package-traversal.test.ts) does not reach what this rule observes, and its linked tests are unchanged. Previous finding still holds: The Example uses real compiler mismatches on TS5/TS6 and asserts a proven shared cause is grouped while every affected location and individual JSON diagnostic remains.",
+          "reason": "Confirmed: this change (the `--base` guarantee comparison: src/base-comparison.ts and src/guarantee-index.ts, wired through src/check.ts, src/report.ts and src/main.ts; refactors with the same behaviour of config loading into configFrom, of discovery into inScope/mayEnter, of the ancestor walk into designAncestors, and of the base lock reading; the `locks` and `base-losses` rule sentences and Examples) does not reach what this rule observes, its linked tests are unchanged, and test/baseline.test.ts still requires check and gate output identical to 1.0.1 on the fixtures. Previous finding still holds: The Example uses real compiler mismatches on TS5/TS6 and asserts a proven shared cause is grouped while every affected location and individual JSON diagnostic remains.",
           "evidence": "test/diagnostic-groups.test.ts:123",
           "suggestedChange": null
         },
         {
           "invariant": "check-limit",
           "assessment": "adequate",
-          "reason": "Confirmed: this change (the `--base` lock comparison now reads the base through src/project-source.ts, opened in src/main.ts before the configuration; three Examples added under `locks`; a wider oracle in test/package-traversal.test.ts) does not reach what this rule observes, and its linked tests are unchanged. Previous finding still holds: The Example checks limits 0, 1, 3, 9 and 50 against independent group selections and omitted counts, while JSON limits raw diagnostics.",
+          "reason": "Confirmed: this change (the `--base` guarantee comparison: src/base-comparison.ts and src/guarantee-index.ts, wired through src/check.ts, src/report.ts and src/main.ts; refactors with the same behaviour of config loading into configFrom, of discovery into inScope/mayEnter, of the ancestor walk into designAncestors, and of the base lock reading; the `locks` and `base-losses` rule sentences and Examples) does not reach what this rule observes, its linked tests are unchanged, and test/baseline.test.ts still requires check and gate output identical to 1.0.1 on the fixtures. Previous finding still holds: The Example checks limits 0, 1, 3, 9 and 50 against independent group selections and omitted counts, while JSON limits raw diagnostics.",
           "evidence": "test/diagnostic-groups.test.ts:202; test/diagnostic-groups.test.ts:255",
           "suggestedChange": null
         },
         {
           "invariant": "review-index",
           "assessment": "adequate",
-          "reason": "Confirmed: this change (the `--base` lock comparison now reads the base through src/project-source.ts, opened in src/main.ts before the configuration; three Examples added under `locks`; a wider oracle in test/package-traversal.test.ts) does not reach what this rule observes, and its linked tests are unchanged. Previous finding still holds: The Example connects overlapping changed parts into one deterministic group, preserves private changes and checks executable command arrays.",
+          "reason": "Confirmed: this change (the `--base` guarantee comparison: src/base-comparison.ts and src/guarantee-index.ts, wired through src/check.ts, src/report.ts and src/main.ts; refactors with the same behaviour of config loading into configFrom, of discovery into inScope/mayEnter, of the ancestor walk into designAncestors, and of the base lock reading; the `locks` and `base-losses` rule sentences and Examples) does not reach what this rule observes, its linked tests are unchanged, and test/baseline.test.ts still requires check and gate output identical to 1.0.1 on the fixtures. Previous finding still holds: The Example connects overlapping changed parts into one deterministic group, preserves private changes and checks executable command arrays.",
           "evidence": "test/review-groups.test.ts:11; test/review-index.test.ts:49",
           "suggestedChange": null
         },
         {
           "invariant": "review-packet",
           "assessment": "adequate",
-          "reason": "Confirmed: this change (the `--base` lock comparison now reads the base through src/project-source.ts, opened in src/main.ts before the configuration; three Examples added under `locks`; a wider oracle in test/package-traversal.test.ts) does not reach what this rule observes, and its linked tests are unchanged. Previous finding still holds: The Example compares changed and context output without changing fingerprints or touched sets and inspects complete requirements, selected implementation, affected tests and helpers.",
+          "reason": "Confirmed: this change (the `--base` guarantee comparison: src/base-comparison.ts and src/guarantee-index.ts, wired through src/check.ts, src/report.ts and src/main.ts; refactors with the same behaviour of config loading into configFrom, of discovery into inScope/mayEnter, of the ancestor walk into designAncestors, and of the base lock reading; the `locks` and `base-losses` rule sentences and Examples) does not reach what this rule observes, its linked tests are unchanged, and test/baseline.test.ts still requires check and gate output identical to 1.0.1 on the fixtures. Previous finding still holds: The Example compares changed and context output without changing fingerprints or touched sets and inspects complete requirements, selected implementation, affected tests and helpers.",
           "evidence": "test/review-context.test.ts:16; test/review-compact.test.ts:9; test/review-scope.test.ts:127; test/review-snapshot.test.ts:11",
           "suggestedChange": null
         },
         {
           "invariant": "review-touched",
           "assessment": "adequate",
-          "reason": "Confirmed: this change (the `--base` lock comparison now reads the base through src/project-source.ts, opened in src/main.ts before the configuration; three Examples added under `locks`; a wider oracle in test/package-traversal.test.ts) does not reach what this rule observes, and its linked tests are unchanged. Previous finding still holds: The Example changes only one linked test and asserts affected tests, imports and complete prior findings remain in context.",
+          "reason": "Confirmed: this change (the `--base` guarantee comparison: src/base-comparison.ts and src/guarantee-index.ts, wired through src/check.ts, src/report.ts and src/main.ts; refactors with the same behaviour of config loading into configFrom, of discovery into inScope/mayEnter, of the ancestor walk into designAncestors, and of the base lock reading; the `locks` and `base-losses` rule sentences and Examples) does not reach what this rule observes, its linked tests are unchanged, and test/baseline.test.ts still requires check and gate output identical to 1.0.1 on the fixtures. Previous finding still holds: The Example changes only one linked test and asserts affected tests, imports and complete prior findings remain in context.",
           "evidence": "test/review-context.test.ts:37; test/review-index.test.ts:140",
           "suggestedChange": null
         },
         {
           "invariant": "review-scope-silent",
           "assessment": "adequate",
-          "reason": "Confirmed: this change (the `--base` lock comparison now reads the base through src/project-source.ts, opened in src/main.ts before the configuration; three Examples added under `locks`; a wider oracle in test/package-traversal.test.ts) does not reach what this rule observes, and its linked tests are unchanged. Previous finding still holds: The Example follows a dependency symlink outside the root under both review policies and asserts its sentinel never enters packets, fingerprints or records, with no scope-limit diagnostic.",
+          "reason": "Confirmed: this change (the `--base` guarantee comparison: src/base-comparison.ts and src/guarantee-index.ts, wired through src/check.ts, src/report.ts and src/main.ts; refactors with the same behaviour of config loading into configFrom, of discovery into inScope/mayEnter, of the ancestor walk into designAncestors, and of the base lock reading; the `locks` and `base-losses` rule sentences and Examples) does not reach what this rule observes, its linked tests are unchanged, and test/baseline.test.ts still requires check and gate output identical to 1.0.1 on the fixtures. Previous finding still holds: The Example follows a dependency symlink outside the root under both review policies and asserts its sentinel never enters packets, fingerprints or records, with no scope-limit diagnostic.",
           "evidence": "test/review-boundaries.test.ts:42; test/review-boundaries.test.ts:178",
           "suggestedChange": null
         },
         {
           "invariant": "record-refuses",
           "assessment": "adequate",
-          "reason": "Confirmed: this change (the `--base` lock comparison now reads the base through src/project-source.ts, opened in src/main.ts before the configuration; three Examples added under `locks`; a wider oracle in test/package-traversal.test.ts) does not reach what this rule observes, and its linked tests are unchanged. Previous finding still holds: The Example makes an in-scope dependency unreadable and requires an incomplete packet, recording refusal and byte-identical existing records.",
+          "reason": "Confirmed: this change (the `--base` guarantee comparison: src/base-comparison.ts and src/guarantee-index.ts, wired through src/check.ts, src/report.ts and src/main.ts; refactors with the same behaviour of config loading into configFrom, of discovery into inScope/mayEnter, of the ancestor walk into designAncestors, and of the base lock reading; the `locks` and `base-losses` rule sentences and Examples) does not reach what this rule observes, its linked tests are unchanged, and test/baseline.test.ts still requires check and gate output identical to 1.0.1 on the fixtures. Previous finding still holds: The Example makes an in-scope dependency unreadable and requires an incomplete packet, recording refusal and byte-identical existing records.",
           "evidence": "test/review-boundaries.test.ts:178; test/review.test.ts:295; src/review-record.ts:311",
           "suggestedChange": null
         },
         {
           "invariant": "review-stale",
           "assessment": "adequate",
-          "reason": "Confirmed: this change (the `--base` lock comparison now reads the base through src/project-source.ts, opened in src/main.ts before the configuration; three Examples added under `locks`; a wider oracle in test/package-traversal.test.ts) does not reach what this rule observes, and its linked tests are unchanged. Previous finding still holds: The Example records an inherited package-instance contract, edits only its family promise and requires a stale-review diagnostic.",
+          "reason": "Confirmed: this change (the `--base` guarantee comparison: src/base-comparison.ts and src/guarantee-index.ts, wired through src/check.ts, src/report.ts and src/main.ts; refactors with the same behaviour of config loading into configFrom, of discovery into inScope/mayEnter, of the ancestor walk into designAncestors, and of the base lock reading; the `locks` and `base-losses` rule sentences and Examples) does not reach what this rule observes, its linked tests are unchanged, and test/baseline.test.ts still requires check and gate output identical to 1.0.1 on the fixtures. Previous finding still holds: The Example records an inherited package-instance contract, edits only its family promise and requires a stale-review diagnostic.",
           "evidence": "test/contract-boundaries.test.ts:152; test/review.test.ts:295; test/compiler-cache.test.ts:88",
           "suggestedChange": null
         },
         {
           "invariant": "review-code-trivia",
           "assessment": "adequate",
-          "reason": "Confirmed: this change (the `--base` lock comparison now reads the base through src/project-source.ts, opened in src/main.ts before the configuration; three Examples added under `locks`; a wider oracle in test/package-traversal.test.ts) does not reach what this rule observes, and its linked tests are unchanged. Previous finding still holds: The Example compares declaration digests after ordinary spacing and significant compiler directives.",
+          "reason": "Confirmed: this change (the `--base` guarantee comparison: src/base-comparison.ts and src/guarantee-index.ts, wired through src/check.ts, src/report.ts and src/main.ts; refactors with the same behaviour of config loading into configFrom, of discovery into inScope/mayEnter, of the ancestor walk into designAncestors, and of the base lock reading; the `locks` and `base-losses` rule sentences and Examples) does not reach what this rule observes, its linked tests are unchanged, and test/baseline.test.ts still requires check and gate output identical to 1.0.1 on the fixtures. Previous finding still holds: The Example compares declaration digests after ordinary spacing and significant compiler directives.",
           "evidence": "test/package-fingerprint-integrity.test.ts:251; test/review-fingerprint.test.ts:12; test/review-fingerprint.test.ts:28; test/review-fingerprint.test.ts:45; test/review-snapshot.test.ts:11",
           "suggestedChange": null
         },
         {
           "invariant": "review-fingerprint-legacy",
           "assessment": "adequate",
-          "reason": "Confirmed: this change (the `--base` lock comparison now reads the base through src/project-source.ts, opened in src/main.ts before the configuration; three Examples added under `locks`; a wider oracle in test/package-traversal.test.ts) does not reach what this rule observes, and its linked tests are unchanged. Previous finding still holds: The Example constructs legacy reviews and acceptances and checks current status and unchanged record bytes.",
+          "reason": "Confirmed: this change (the `--base` guarantee comparison: src/base-comparison.ts and src/guarantee-index.ts, wired through src/check.ts, src/report.ts and src/main.ts; refactors with the same behaviour of config loading into configFrom, of discovery into inScope/mayEnter, of the ancestor walk into designAncestors, and of the base lock reading; the `locks` and `base-losses` rule sentences and Examples) does not reach what this rule observes, its linked tests are unchanged, and test/baseline.test.ts still requires check and gate output identical to 1.0.1 on the fixtures. Previous finding still holds: The Example constructs legacy reviews and acceptances and checks current status and unchanged record bytes.",
           "evidence": "test/review-scope.test.ts:193; test/review-snapshot.test.ts:11",
           "suggestedChange": null
         },
         {
           "invariant": "review-dependency-relevant",
           "assessment": "adequate",
-          "reason": "Confirmed: this change (the `--base` lock comparison now reads the base through src/project-source.ts, opened in src/main.ts before the configuration; three Examples added under `locks`; a wider oracle in test/package-traversal.test.ts) does not reach what this rule observes, and its linked tests are unchanged. Previous finding still holds: The Example changes the selected object field and a referenced initializer and requires different fingerprints on TS5/TS6.",
+          "reason": "Confirmed: this change (the `--base` guarantee comparison: src/base-comparison.ts and src/guarantee-index.ts, wired through src/check.ts, src/report.ts and src/main.ts; refactors with the same behaviour of config loading into configFrom, of discovery into inScope/mayEnter, of the ancestor walk into designAncestors, and of the base lock reading; the `locks` and `base-losses` rule sentences and Examples) does not reach what this rule observes, its linked tests are unchanged, and test/baseline.test.ts still requires check and gate output identical to 1.0.1 on the fixtures. Previous finding still holds: The Example changes the selected object field and a referenced initializer and requires different fingerprints on TS5/TS6.",
           "evidence": "test/review-members.test.ts:17; test/review-members.test.ts:31; test/review-members.test.ts:62; test/review-snapshot.test.ts:11",
           "suggestedChange": null
         },
         {
           "invariant": "review-dependency-isolated",
           "assessment": "adequate",
-          "reason": "Confirmed: this change (the `--base` lock comparison now reads the base through src/project-source.ts, opened in src/main.ts before the configuration; three Examples added under `locks`; a wider oracle in test/package-traversal.test.ts) does not reach what this rule observes, and its linked tests are unchanged. Previous finding still holds: The Example changes only an independent sibling field and requires an identical fingerprint on both compilers.",
+          "reason": "Confirmed: this change (the `--base` guarantee comparison: src/base-comparison.ts and src/guarantee-index.ts, wired through src/check.ts, src/report.ts and src/main.ts; refactors with the same behaviour of config loading into configFrom, of discovery into inScope/mayEnter, of the ancestor walk into designAncestors, and of the base lock reading; the `locks` and `base-losses` rule sentences and Examples) does not reach what this rule observes, its linked tests are unchanged, and test/baseline.test.ts still requires check and gate output identical to 1.0.1 on the fixtures. Previous finding still holds: The Example changes only an independent sibling field and requires an identical fingerprint on both compilers.",
           "evidence": "test/review-members.test.ts:17; test/review-snapshot.test.ts:11",
           "suggestedChange": null
         },
         {
           "invariant": "review-dependency-fallback",
           "assessment": "adequate",
-          "reason": "Confirmed: this change (the `--base` lock comparison now reads the base through src/project-source.ts, opened in src/main.ts before the configuration; three Examples added under `locks`; a wider oracle in test/package-traversal.test.ts) does not reach what this rule observes, and its linked tests are unchanged. Previous finding still holds: The Example retains nested-state mutators and escaped state and asserts their changes affect the fingerprint.",
+          "reason": "Confirmed: this change (the `--base` guarantee comparison: src/base-comparison.ts and src/guarantee-index.ts, wired through src/check.ts, src/report.ts and src/main.ts; refactors with the same behaviour of config loading into configFrom, of discovery into inScope/mayEnter, of the ancestor walk into designAncestors, and of the base lock reading; the `locks` and `base-losses` rule sentences and Examples) does not reach what this rule observes, its linked tests are unchanged, and test/baseline.test.ts still requires check and gate output identical to 1.0.1 on the fixtures. Previous finding still holds: The Example retains nested-state mutators and escaped state and asserts their changes affect the fingerprint.",
           "evidence": "test/review-members.test.ts:43; test/review-scope.test.ts:252",
           "suggestedChange": null
         },
         {
           "invariant": "accept",
           "assessment": "adequate",
-          "reason": "Confirmed: this change (the `--base` lock comparison now reads the base through src/project-source.ts, opened in src/main.ts before the configuration; three Examples added under `locks`; a wider oracle in test/package-traversal.test.ts) does not reach what this rule observes, and its linked tests are unchanged. Previous finding still holds: The Example explicitly invokes acceptance, inspects empty findings and acceptance flags, and asserts separate accepted/reviewed counts and a passing gate.",
+          "reason": "Confirmed: this change (the `--base` guarantee comparison: src/base-comparison.ts and src/guarantee-index.ts, wired through src/check.ts, src/report.ts and src/main.ts; refactors with the same behaviour of config loading into configFrom, of discovery into inScope/mayEnter, of the ancestor walk into designAncestors, and of the base lock reading; the `locks` and `base-losses` rule sentences and Examples) does not reach what this rule observes, its linked tests are unchanged, and test/baseline.test.ts still requires check and gate output identical to 1.0.1 on the fixtures. Previous finding still holds: The Example explicitly invokes acceptance, inspects empty findings and acceptance flags, and asserts separate accepted/reviewed counts and a passing gate.",
           "evidence": "test/accept.test.ts:39",
           "suggestedChange": null
         },
         {
           "invariant": "gate",
           "assessment": "adequate",
-          "reason": "Confirmed: this change (the `--base` lock comparison now reads the base through src/project-source.ts, opened in src/main.ts before the configuration; three Examples added under `locks`; a wider oracle in test/package-traversal.test.ts) does not reach what this rule observes, and its linked tests are unchanged. Previous finding still holds: The Example combines true blockers with coverage, scope and weak-review warnings and checks only blockers appear, including the third-block release report.",
+          "reason": "Confirmed: this change (the `--base` guarantee comparison: src/base-comparison.ts and src/guarantee-index.ts, wired through src/check.ts, src/report.ts and src/main.ts; refactors with the same behaviour of config loading into configFrom, of discovery into inScope/mayEnter, of the ancestor walk into designAncestors, and of the base lock reading; the `locks` and `base-losses` rule sentences and Examples) does not reach what this rule observes, its linked tests are unchanged, and test/baseline.test.ts still requires check and gate output identical to 1.0.1 on the fixtures. Previous finding still holds: The Example combines true blockers with coverage, scope and weak-review warnings and checks only blockers appear, including the third-block release report.",
           "evidence": "test/gate.test.ts:27",
           "suggestedChange": null
         },
         {
           "invariant": "profile-neutral",
           "assessment": "adequate",
-          "reason": "Confirmed: this change (the `--base` lock comparison now reads the base through src/project-source.ts, opened in src/main.ts before the configuration; three Examples added under `locks`; a wider oracle in test/package-traversal.test.ts) does not reach what this rule observes, and its linked tests are unchanged. Previous finding still holds: Separate processes of the real CLI are compared plain against profiled (stdout, stderr, exit code, and every file of the project tree) for check (JSON and text), the design and lint phases, gate, review, review <Name> (text and JSON), review --record, lock and init, on a passing and a failing project and on a project that reaches the review and package code.",
+          "reason": "Confirmed: this change (the `--base` guarantee comparison: src/base-comparison.ts and src/guarantee-index.ts, wired through src/check.ts, src/report.ts and src/main.ts; refactors with the same behaviour of config loading into configFrom, of discovery into inScope/mayEnter, of the ancestor walk into designAncestors, and of the base lock reading; the `locks` and `base-losses` rule sentences and Examples) does not reach what this rule observes, its linked tests are unchanged, and test/baseline.test.ts still requires check and gate output identical to 1.0.1 on the fixtures. Previous finding still holds: Separate processes of the real CLI are compared plain against profiled (stdout, stderr, exit code, and every file of the project tree) for check (JSON and text), the design and lint phases, gate, review, review <Name> (text and JSON), review --record, lock and init, on a passing and a failing project and on a project that reaches the review and package code.",
           "evidence": "test/profile.test.ts:40-55; test/profile.test.ts:68-78; test/profile.test.ts:110-122; test/profile.test.ts:126-171; test/profile.test.ts:175-186; test/profile.test.ts:190-198",
           "suggestedChange": null
         },
         {
+          "invariant": "locks",
+          "assessment": "adequate",
+          "reason": "Judged afresh: the rule's sentence now states what its four Examples promise (the base read from the commit alone, no lock file requires nothing, an unreadable base is E_ENVIRONMENT, nothing written), and each Example is checked by its linked test. 'A revision without the lock file requires nothing, and one that cannot be read is an environment error' deletes the base's lock blob and requires exactly one E_ENVIRONMENT at .cage/lock.json with exit 2, then commits the file's removal and requires exit 0 with no diagnostic. 'The base is read from the commit' stages a lock file over a base without one (no diagnostic) and a lifted lock over a base with it (exactly E_LOCK_BASE for Quota), so reading the index or the working tree would fail either half. 'check --base writes nothing' compares the index bytes, porcelain status, stash, HEAD and branch around runs against a base and an unknown revision with staged, unstaged and untracked changes. The package-instance Example in test/contract-boundaries.test.ts:152 and recording/change detection in test/locks.test.ts are unchanged. This round changed the reading of a base lock file that is a directory (now E_CONFIG 'it is a directory in HEAD (<sha>)'), and the linked test at test/lock-base.test.ts:349 pins the new message, code and exit 2; the gate test now removes its session counters.",
+          "evidence": "test/lock-base.test.ts:381-398; test/lock-base.test.ts:293-312; test/lock-base.test.ts:414-425; test/lock-base.test.ts:349-377; test/lock-base.test.ts:79-104; test/lock-base.test.ts:193-207; test/lock-base.test.ts:227-239; test/lock-base.test.ts:331-345; test/locks.test.ts:60; test/contract-boundaries.test.ts:152",
+          "suggestedChange": "The 'writes nothing' test compares index, status, stash, HEAD and branch, but not refs, reflogs, the object store or .git/config; a lazy fetch or an object written by a later reader would pass it. The tree-revision test pins git's English sentence; the CLI's git now runs with LC_ALL=C (src/project-source.ts:164), so that is portable for the CLI, but the test's own git helper still runs in the caller's locale."
+        },
+        {
+          "invariant": "base-losses",
+          "assessment": "weak",
+          "reason": "Weak on three clauses, each shown by a mutation of src/base-comparison.ts that every linked test passes: the Example \"a contract without invariants of its own renamed alone in its module is a rename, and two such are not paired\" never moves the contract to another module, so dropping the same-module condition passes (K1 in src/k renamed to Kid in src/j then reads `renamed contract K1 → Kid` instead of `removed contract K1`); the Example \"each unreadable file says what depends on it, and the section counts each withheld loss once\" checks the once-only total for guarantees only (withheld links 0), so counting a withheld link once per file it depends on passes (two unread documents naming a deleted contract with one linked test give `2 lost test links`); and the rule's \"renames it could pair without guessing\", for a contract that an unread document of the other side names (documented: neither gone nor new), has no test, so treating it as gone passes and turns a withheld loss into a guessed `renamed contract Alpha → Beta`. Judged afresh with all 30 Examples, everything else is adequate. Mutation evidence: the property test alone kills all 12 earlier mutations (a pair lost though still carried, family links, link carriers, the whole-word rule, a pair stated twice, a grandparent pair, ancestor documents as blockers, a withheld pair's link, the culprit search, added counting family promises, unread branch test files, a family with carriers), and the Examples kill all of them but the added count of family promises; of six new mutations the Examples kill the @data via being dropped or its change misnamed and computed suite titles dropped from shownTitle. Per Example: removed rule and test with a fresh review (exact fact, links, text, summary, exit 0, no base without --base); changed body (exact fact, only differing lines, no judging words); removed Example, reworded statement, unlinked and skipped test (exact facts, --max-diagnostics bound); renames and an ambiguous copy; own configuration and an unusable base configuration; subdirectory and 1.0.1-equal text; staged and unstaged never the base, nothing written; lock and design errors beside the comparison, empty shape, gate equal to 1.0.1; deterministic bytes; unreadable base blob, submodule, sparse path; same-title twins; unread child, other, rule-elsewhere and both-sides documents with the stated control; retitles by title place and a computed title's expression; out-of-pattern losses; changed Example steps; skip plus body edit; parent removal and a child that stops extending; family through, remaining and no carrier; move up and down; the whole-word rule; retitled-and-changed and every computed-title fact kind in text and JSON; an unread document above and an unread test file with named controls; a middle contract dropping its extension; the three @data wordings; the totals for guarantees; the property test over 1000 seeds with exact stated and withheld sets and each fact's kind, contract, inheritedBy and through; the added count; failure before comparing and while printing; skip-worktree with assume-unchanged.",
+          "evidence": "test/base-comparison.test.ts:790-809; test/base-comparison.test.ts:811-824; src/base-comparison.ts:233-256; test/base-comparison-property.test.ts:321-444; test/base-comparison.test.ts:96-132; test/base-comparison.test.ts:134-161; test/base-comparison.test.ts:163-196; test/base-comparison.test.ts:198-244; test/base-comparison.test.ts:246-279; test/base-comparison.test.ts:281-314; test/base-comparison.test.ts:316-333; test/base-comparison.test.ts:335-375; test/base-comparison.test.ts:377-398; test/base-comparison.test.ts:411-442; test/base-comparison.test.ts:444-476; test/base-comparison.test.ts:498-539; test/base-comparison.test.ts:541-560; test/base-comparison.test.ts:562-600; test/base-comparison.test.ts:602-633; test/base-comparison.test.ts:647-723; test/base-comparison.test.ts:725-788; test/base-comparison.test.ts:826-872; test/base-comparison.test.ts:874-924",
+          "suggestedChange": "In the renamed-alone test, add a case where the contract without own invariants is renamed into another module and assert a removal, not a move. In the totals test, give the deleted contract a linked test and assert counts.withheldLinks 1 while both unread entries say 1 test link. Add an Example and test for a contract renamed while an unread document of the working tree names the old name (no `contract` move, the loss withheld), and the mirror case with an unread base document naming the new name. Optional: the property generator never renames a contract without own invariants; adding that would put the rename pairing under the oracle."
+        },
+        {
           "invariant": "codes",
           "assessment": "adequate",
-          "reason": "Confirmed: this change (the `--base` lock comparison now reads the base through src/project-source.ts, opened in src/main.ts before the configuration; three Examples added under `locks`; a wider oracle in test/package-traversal.test.ts) does not reach what this rule observes, and its linked tests are unchanged. Previous finding still holds: The Example asserts CLI output equals the complete legend, with one line per code, and rejects unsupported options.",
+          "reason": "Confirmed: this change (the `--base` guarantee comparison: src/base-comparison.ts and src/guarantee-index.ts, wired through src/check.ts, src/report.ts and src/main.ts; refactors with the same behaviour of config loading into configFrom, of discovery into inScope/mayEnter, of the ancestor walk into designAncestors, and of the base lock reading; the `locks` and `base-losses` rule sentences and Examples) does not reach what this rule observes, its linked tests are unchanged, and test/baseline.test.ts still requires check and gate output identical to 1.0.1 on the fixtures. Previous finding still holds: The Example asserts CLI output equals the complete legend, with one line per code, and rejects unsupported options.",
           "evidence": "test/codes.test.ts:44",
           "suggestedChange": null
         },
         {
           "invariant": "init-safe",
           "assessment": "adequate",
-          "reason": "Confirmed: this change (the `--base` lock comparison now reads the base through src/project-source.ts, opened in src/main.ts before the configuration; three Examples added under `locks`; a wider oracle in test/package-traversal.test.ts) does not reach what this rule observes, and its linked tests are unchanged. Previous finding still holds: The Example executes generated hooks through a real shell with special-character paths and compares exact arguments, absence of substitution markers and decoded TOML.",
+          "reason": "Confirmed: this change (the `--base` guarantee comparison: src/base-comparison.ts and src/guarantee-index.ts, wired through src/check.ts, src/report.ts and src/main.ts; refactors with the same behaviour of config loading into configFrom, of discovery into inScope/mayEnter, of the ancestor walk into designAncestors, and of the base lock reading; the `locks` and `base-losses` rule sentences and Examples) does not reach what this rule observes, its linked tests are unchanged, and test/baseline.test.ts still requires check and gate output identical to 1.0.1 on the fixtures. Previous finding still holds: The Example executes generated hooks through a real shell with special-character paths and compares exact arguments, absence of substitution markers and decoded TOML.",
           "evidence": "test/init-safety.test.ts:46; test/init.test.ts:43",
           "suggestedChange": null
         },
         {
           "invariant": "draft-isolation",
           "assessment": "adequate",
-          "reason": "Confirmed: this change (the `--base` lock comparison now reads the base through src/project-source.ts, opened in src/main.ts before the configuration; three Examples added under `locks`; a wider oracle in test/package-traversal.test.ts) does not reach what this rule observes, and its linked tests are unchanged. Previous finding still holds: The Example compares full check, gate, lock and review outputs and stored bytes before and after valid or malformed drafts under broad patterns.",
+          "reason": "Confirmed: this change (the `--base` guarantee comparison: src/base-comparison.ts and src/guarantee-index.ts, wired through src/check.ts, src/report.ts and src/main.ts; refactors with the same behaviour of config loading into configFrom, of discovery into inScope/mayEnter, of the ancestor walk into designAncestors, and of the base lock reading; the `locks` and `base-losses` rule sentences and Examples) does not reach what this rule observes, its linked tests are unchanged, and test/baseline.test.ts still requires check and gate output identical to 1.0.1 on the fixtures. Previous finding still holds: The Example compares full check, gate, lock and review outputs and stored bytes before and after valid or malformed drafts under broad patterns.",
           "evidence": "test/draft.test.ts:498; test/draft.test.ts:256",
           "suggestedChange": null
         },
         {
           "invariant": "draft-create",
           "assessment": "adequate",
-          "reason": "Confirmed: this change (the `--base` lock comparison now reads the base through src/project-source.ts, opened in src/main.ts before the configuration; three Examples added under `locks`; a wider oracle in test/package-traversal.test.ts) does not reach what this rule observes, and its linked tests are unchanged. Previous finding still holds: The Example independently computes the base digest and checks copied content, the strict header and unchanged active design.",
+          "reason": "Confirmed: this change (the `--base` guarantee comparison: src/base-comparison.ts and src/guarantee-index.ts, wired through src/check.ts, src/report.ts and src/main.ts; refactors with the same behaviour of config loading into configFrom, of discovery into inScope/mayEnter, of the ancestor walk into designAncestors, and of the base lock reading; the `locks` and `base-losses` rule sentences and Examples) does not reach what this rule observes, its linked tests are unchanged, and test/baseline.test.ts still requires check and gate output identical to 1.0.1 on the fixtures. Previous finding still holds: The Example independently computes the base digest and checks copied content, the strict header and unchanged active design.",
           "evidence": "test/draft.test.ts:179; test/draft.test.ts:218; test/draft.test.ts:537; test/draft.test.ts:570",
           "suggestedChange": null
         },
         {
           "invariant": "draft-candidate",
           "assessment": "adequate",
-          "reason": "Confirmed: this change (the `--base` lock comparison now reads the base through src/project-source.ts, opened in src/main.ts before the configuration; three Examples added under `locks`; a wider oracle in test/package-traversal.test.ts) does not reach what this rule observes, and its linked tests are unchanged. Previous finding still holds: The Example resolves a consumer import through the candidate target before that target exists and rejects importing a different draft.",
+          "reason": "Confirmed: this change (the `--base` guarantee comparison: src/base-comparison.ts and src/guarantee-index.ts, wired through src/check.ts, src/report.ts and src/main.ts; refactors with the same behaviour of config loading into configFrom, of discovery into inScope/mayEnter, of the ancestor walk into designAncestors, and of the base lock reading; the `locks` and `base-losses` rule sentences and Examples) does not reach what this rule observes, its linked tests are unchanged, and test/baseline.test.ts still requires check and gate output identical to 1.0.1 on the fixtures. Previous finding still holds: The Example resolves a consumer import through the candidate target before that target exists and rejects importing a different draft.",
           "evidence": "test/draft.test.ts:256; test/draft.test.ts:297; test/draft.test.ts:331; test/compiler-cache.test.ts:12; test/compiler-cache.test.ts:59",
           "suggestedChange": null
         },
         {
           "invariant": "draft-lint",
           "assessment": "adequate",
-          "reason": "Confirmed: this change (the `--base` lock comparison now reads the base through src/project-source.ts, opened in src/main.ts before the configuration; three Examples added under `locks`; a wider oracle in test/package-traversal.test.ts) does not reach what this rule observes, and its linked tests are unchanged. Previous finding still holds: The Example checks default candidate lint warnings, promoted error refusal with unchanged files and disabled lint reporting.",
+          "reason": "Confirmed: this change (the `--base` guarantee comparison: src/base-comparison.ts and src/guarantee-index.ts, wired through src/check.ts, src/report.ts and src/main.ts; refactors with the same behaviour of config loading into configFrom, of discovery into inScope/mayEnter, of the ancestor walk into designAncestors, and of the base lock reading; the `locks` and `base-losses` rule sentences and Examples) does not reach what this rule observes, its linked tests are unchanged, and test/baseline.test.ts still requires check and gate output identical to 1.0.1 on the fixtures. Previous finding still holds: The Example checks default candidate lint warnings, promoted error refusal with unchanged files and disabled lint reporting.",
           "evidence": "test/draft.test.ts:49",
           "suggestedChange": null
         },
         {
           "invariant": "draft-lint-scope",
           "assessment": "adequate",
-          "reason": "Confirmed: this change (the `--base` lock comparison now reads the base through src/project-source.ts, opened in src/main.ts before the configuration; three Examples added under `locks`; a wider oracle in test/package-traversal.test.ts) does not reach what this rule observes, and its linked tests are unchanged. Previous finding still holds: The Example omits unrelated lint and suppression errors from candidate validation while retaining structural consumer failures.",
+          "reason": "Confirmed: this change (the `--base` guarantee comparison: src/base-comparison.ts and src/guarantee-index.ts, wired through src/check.ts, src/report.ts and src/main.ts; refactors with the same behaviour of config loading into configFrom, of discovery into inScope/mayEnter, of the ancestor walk into designAncestors, and of the base lock reading; the `locks` and `base-losses` rule sentences and Examples) does not reach what this rule observes, its linked tests are unchanged, and test/baseline.test.ts still requires check and gate output identical to 1.0.1 on the fixtures. Previous finding still holds: The Example omits unrelated lint and suppression errors from candidate validation while retaining structural consumer failures.",
           "evidence": "test/draft.test.ts:108; test/draft.test.ts:88; test/draft.test.ts:135; test/draft.test.ts:161",
           "suggestedChange": null
         },
         {
           "invariant": "draft-activate",
           "assessment": "adequate",
-          "reason": "Confirmed: this change (the `--base` lock comparison now reads the base through src/project-source.ts, opened in src/main.ts before the configuration; three Examples added under `locks`; a wider oracle in test/package-traversal.test.ts) does not reach what this rule observes, and its linked tests are unchanged. Previous finding still holds: The Example asserts exact header-free target bytes, removal of the consumed draft and unchanged lock/review records.",
+          "reason": "Confirmed: this change (the `--base` guarantee comparison: src/base-comparison.ts and src/guarantee-index.ts, wired through src/check.ts, src/report.ts and src/main.ts; refactors with the same behaviour of config loading into configFrom, of discovery into inScope/mayEnter, of the ancestor walk into designAncestors, and of the base lock reading; the `locks` and `base-losses` rule sentences and Examples) does not reach what this rule observes, its linked tests are unchanged, and test/baseline.test.ts still requires check and gate output identical to 1.0.1 on the fixtures. Previous finding still holds: The Example asserts exact header-free target bytes, removal of the consumed draft and unchanged lock/review records.",
           "evidence": "test/draft.test.ts:179; test/draft.test.ts:353; test/draft.test.ts:409; test/draft.test.ts:459; test/compiler-cache.test.ts:59",
           "suggestedChange": null
         },
         {
-          "invariant": "package-types",
+          "invariant": null,
           "assessment": "adequate",
-          "reason": "Judged afresh: the previous finding's suggestion is now carried out — the shared walk is compared with an oracle that runs every selection on a fresh program of its own (own overlay, source files, resolution caches and checker; nothing shared with the shared run), over every ordered pair of selections and over a second corpus of constructs, so a dependence on the order of earlier queries or on a branch the first corpus missed would show. The first test compares every field of every selection (declarations with order and positions, files, global files, routes, unresolved names) on TS 6 and TS 5 in forward, reverse and repeated orders and now asserts, through maps that observe the lists actually handed back for replay, that every step kind (follow with explicit, inherited and no anchor, select, dependency, route, missing) was replayed and so compared; the pairs test copies the maps the first selection left (sound because a step list is stored only once its expansion is complete and never pushed to afterwards, src/package-dependencies.ts:173-186) and requires each second selection to equal the fresh-program oracle; the constructs corpus reaches `export =` behind `import = require()`, `typeof import()`, `export type *`, `export * as`, an unresolved namespace import, a re-export of a missing name and destructured vocabulary; the 150-link chain test compares shared and unshared selections of a deep chain; the resolver test now resolves its oracle on a fresh program; the design-phase tests (diagnostics, package index, locked package digests) and the Example (a stale review after a linked package declaration changes) are as before.",
-          "evidence": "test/package-traversal.test.ts:273-295; test/package-traversal.test.ts:299-328; test/package-traversal.test.ts:332-359; test/package-traversal.test.ts:363-387; test/package-traversal.test.ts:406-434; test/package-traversal.test.ts:438-460; test/contract-boundaries.test.ts:152; test/package-skip-libcheck.test.ts:39; test/package-skip-libcheck.test.ts:106; test/package-project-globals.test.ts:28",
-          "suggestedChange": "The admitted stack-depth limit (a straight chain of several hundred declarations overflows the recursive walk and the CLI exits 2 with an internal error, docs/reference.md Implementation notes) still has no diagnostic of its own and no test at the failing depth; the chain test pins 150 links only. In the pairs test the checker is shared by all pairs (only the traversal maps are per pair), which the fresh-program oracle compensates for; a comment saying so would help the next reader."
-        },
-        {
-          "invariant": "project-vocabulary",
-          "assessment": "adequate",
-          "reason": "Confirmed: this change does not alter vocabulary selection; designated project vocabulary is selected in source-value mode, which the shared walk keys separately, and its value-initializer dependencies reach the review material as before. The Example inspects the designated project alias in the review packet; the resolver and design-phase tests of test/package-traversal.test.ts (line numbers moved by the new tests) still compare shared and unshared selections of `Shape` (inferred from src/schema.ts) and `Plain` and assert src/schema.ts among the accepted files, and the new constructs corpus adds destructured project exports whose types come from value initializers (src/destr.ts) compared against a fresh-program oracle.",
-          "evidence": "test/contract-boundaries.test.ts:152; test/project-vocabulary-family.test.ts:38; test/project-vocabulary-family.test.ts:59; test/compiler-cache.test.ts:88; test/package-traversal.test.ts:363-387; test/package-traversal.test.ts:406-434; test/package-traversal.test.ts:299-328",
-          "suggestedChange": null
-        },
-        {
-          "invariant": "locks",
-          "assessment": "adequate",
-          "reason": "Judged afresh, with the three new Examples: each is checked by its linked test. 'A revision without the lock file requires nothing, and one that cannot be read is E_ENVIRONMENT': the test deletes the base's lock-file blob from the object store and requires exactly one E_ENVIRONMENT at .cage/lock.json, the `Cannot compare the locks with \"HEAD\": ` prefix and exit 2, then commits the file's removal and requires exit 0 with no diagnostic while the working tree records locks. 'The base is read from the commit, never from the working tree or the index': the first case stages a lock file holding every lock over a base without one and lifts Quota in the working tree, requiring no diagnostic (reading the index would report E_LOCK_BASE); the second stages a lifted lock over a base holding it and requires exactly the E_LOCK_BASE for Quota (reading the index or the working tree would report nothing). 'check --base writes nothing': with staged, unstaged and untracked changes, the index bytes, porcelain status, stash, HEAD and branch are compared before and after a run against a base and one against an unknown revision. The rule's other clauses keep their evidence (recording and change detection in test/locks.test.ts, the package-instance Example in test/contract-boundaries.test.ts, lifting against the base and @extendable growth in test/lock-base.test.ts), and the new rule-linked tests pin the remaining --base paths: unparsable base lock file, no repository, a tree instead of a commit, a project in a subdirectory with and without a lock at the base and one with a space and non-ASCII letters in its path, a deleted working lock file, design errors, gate --base, a link or directory at the base, and a base lock file over 1 MiB.",
-          "evidence": "test/lock-base.test.ts:375-392; test/lock-base.test.ts:291-310; test/lock-base.test.ts:408-419; test/lock-base.test.ts:77-102; test/lock-base.test.ts:104-135; test/lock-base.test.ts:191-205; test/lock-base.test.ts:225-237; test/lock-base.test.ts:241-271; test/lock-base.test.ts:329-339; test/lock-base.test.ts:343-371; test/lock-base.test.ts:423-437; test/locks.test.ts:60; test/contract-boundaries.test.ts:152; test/package-traversal.test.ts:406-434",
-          "suggestedChange": "The 'writes nothing' test compares index, status, stash, HEAD and branch, but not refs, reflogs, the object store or .git/config; a lazy fetch or an object written by a later reader would pass it. Two --base tests depend on the machine's Git: 'a revision that names a tree' pins git's English sentence ('expected commit type, but the object dereferences to tree type') and 'a root outside any Git repository' matches /not a git repository/, both of which change under a translated Git (LANG/LC_ALL) or a reworded message; running the CLI's git with LC_ALL=C in those tests, or asserting the cage-owned prefix only, would make them portable. 'gate --base blocks' leaves two cage-gate-lock-base-<pid>-* counter files in the system temporary directory on every run (swept only after 24 hours)."
+          "reason": "Observation, not a test weakness: a document that cannot be read at the base hides the base pairs and links that depended on it, which are then neither stated nor counted as withheld, and the base entry counts only what the branch has in that file. A contract whose document was unread at the base and whose linked test the branch deletes shows only `not compared: base src/k/k.cage.mdx`, with nothing said to depend on it. The reference covers this (losses in a file one side could not read are left out, and the file is listed), but a sentence saying that an entry of the base can hide base links would keep its count from reading as \"nothing depends on it\".",
+          "evidence": "src/base-comparison.ts:570-573; docs/reference.md:280",
+          "suggestedChange": "Say in docs/reference.md (Not compared) that what an unread base document would have given the base is not in the comparison at all, so an entry of the base cannot count it."
         },
         {
           "invariant": null,
           "assessment": "adequate",
-          "reason": "Observation, not a test weakness: two of the new Examples under `locks` promise more than the rule's sentence says. 'one that cannot be read is an environment error' fixes the code and exit status of an unreadable base, and 'check --base writes nothing to the repository' is a promise about side effects; neither follows from \"`--base` refuses a lock that the base revision has and the lock file no longer does\". Widening the sentence (for example: the base is read from the named commit only, an unreadable base is an environment error, and nothing in the repository is written) would make the Examples follow from it.",
-          "evidence": "src/cage.cage.mdx:453-469",
-          "suggestedChange": "Extend the `locks` rule sentence to state the read-only, commit-only reading of the base and the environment error for an unreadable base."
+          "reason": "Observation, not a test weakness: with two @data declarations in a chain (Child extends D1, D1 extends D2, D2 extends GP), when D1 stops extending D2 the fact reads `Child no longer extends GP through @data D2, as it no longer reaches D2`, naming D2 although the clause that changed is D1's. It is true, and the single-@data cases read exactly as the reference shows.",
+          "evidence": "src/base-comparison.ts:477-479; src/base-comparison.ts:502-504",
+          "suggestedChange": "Name the @data declaration whose clause dropped the link, for example `as D1 no longer extends D2`."
         }
       ]
     },
     {
       "module": "src",
       "contract": "Codes",
-      "fingerprint": "sha256:code-v2:2f15c1200c3ca68afc490a0af15e7beca6d7f7e48fd89a31399c46298dbb2a06",
+      "fingerprint": "sha256:code-v2:80ad628d368a4b11946bcb2122f5aa1ec58202050310865705b63a426b6f8aeb",
       "material": {
         "contract": "sha256:99acc809e7162b9048bc90c8ffb32e6d88059f69ae0419fe99a6e051f359b07b",
-        "design src/cage.cage.mdx": "sha256:21abd4c69acd173c0d85bb9cee602a4e477de91a5b9b7e8b255b73fb0ffca5e3",
+        "design src/cage.cage.mdx": "sha256:17ed928ecaf391a62a8a9c3f738f0bb39837dc726ce6e3941913988205e4b6b9",
         "implementation src/codes.ts#formatCodes": "sha256:d8d8fe3bec9b4884b8b70cfce9da951fcca5b64a30c95c9553c0994c1b58dea2",
         "test test/codes.test.ts:every code the source emits is in the legend, and the legend in the reference": "sha256:6e60b7a8531f10477273497ef289226d967a90cd939b51a1ed3a2a2b52799053",
         "dependency test/helpers.ts": "sha256:160acc3375a8b3fe9d997d2d0838d90802267854e344e9823d7abd229f9490a1",
-        "dependency src/config.ts": "sha256:499fb0a303b6f4143408498d86bc378787ab3ce96341fb10fcc4ebbbc73884b8",
+        "dependency src/config.ts": "sha256:98e05caefcc695b7d8502b7228e519535d218ee92af357bc2ebbe84e081f6b8a",
         "dependency src/design-phase.ts": "sha256:bb1bd6dcd9d832a34660857323790eadf36584fe4dc7a21f9845c2b22931dda7",
         "dependency src/diagnostic.ts": "sha256:ec13ed7da8b09f23980aaadab293070ddff66af332c1b99472b7a43e5611190e",
-        "dependency src/discovery.ts": "sha256:9f286231d0eca1df80840468b2882b2c9d21913c54a0fdcc32ee1dac9873e54a",
+        "dependency src/discovery.ts": "sha256:93c64cb38a1064fb243c6eefecaa75bfc0f02cb1b88746a8695b59d44f61f1a8",
         "dependency src/implementation-phase.ts": "sha256:69b5f2c5397c9b3bbcf80e23a1cbb37758f77f6f420949aa22587d50825761d6",
-        "dependency src/main.ts": "sha256:b650873c61299e5b1e88dee43e85c43afe06e6a537ba9965478b4a156143b7a5",
-        "dependency src/contract-inheritance.ts": "sha256:6873b1b1144500b2c22627c974aad2ee9be33a90eb827d903b602ce8c7375f40",
+        "dependency src/main.ts": "sha256:14aa962729625df80597206f3c88407d0d0038e66d613fcf29d51109f8b12f08",
+        "dependency src/contract-inheritance.ts": "sha256:356b7ccd5a262506711cf5db9026979299d7ff13a2e7e74750783ff9278bacd7",
         "dependency src/design-index.ts": "sha256:223e882fd680611985569e31b36986487f2d879ab70f5f43a2380c68790451ef",
         "dependency src/extraction.ts": "sha256:53833e075910e2c84c2a1f405ad9d331da5e88f84f5a8006c91cb6be396a9d5f",
         "dependency src/gherkin-index.ts": "sha256:ee7655dade702b1f872148864cd9c4b41e9d7f1d87b8fa88895f2402e348b519",
@@ -1028,7 +1077,7 @@
         "dependency src/example-links.ts": "sha256:62f7386ce9e4ce793d42fe38a0939e9d034eed40470efad69c9887057d43778c",
         "dependency src/implementations.ts": "sha256:c63eb2744441276ecee5a2553100d7f58a9cff5e9cbf445e9beccb122bdf51b4",
         "dependency src/metadata.ts": "sha256:b7af0127a543a129823d7ec77ea765f0452a25fcd2862380a5c874275295c254",
-        "dependency src/test-declarations.ts": "sha256:8c677a88c22e6d8c97e456c9a7e80782c5680ebdc1da79282fa9cb39f902f9ce",
+        "dependency src/test-declarations.ts": "sha256:923e77e1a750ce83c385fe08541b54db30d35796ecca8d3b641a1a116822431c",
         "dependency src/contract-shape.ts": "sha256:99ca8b4a61d3746a407ec23e9dccb08fcb2f7e31370f2e952bd6eb850164a77d",
         "dependency src/design-model.ts": "sha256:9b9b8a6a9317e5e4dfc4178d9b205a6a0cf992938e79a5f1a72932e8175c07e0",
         "dependency src/doc-comments.ts": "sha256:ef9b7687b1739e169b75d2bd9f90761a04cbd06ad08b97b5ada403e90530669b",
@@ -1039,7 +1088,7 @@
       },
       "gherkin": {
         "design src/cage.cage.mdx": {
-          "context": "sha256:a5eb191a11413db4731d1df1e86f670217dae7763b0dda887bc7dc5ca0c9cd54",
+          "context": "sha256:3eb0db7dd6a12463246209e3dae4a00e6ae20a8c5724898313d51f2c51cdf9bb",
           "rules": {
             "Cli.exact-surface": "sha256:49673ca6c02e55720716ac6fbc0993f033e9326dc50fa2ab04d60a0783141c4c",
             "Cli.design-coverage": "sha256:d367e52f75fe87e3ef7c1b843aca47a1053b34b1ecd18bb237f8e09f3aeba0d4",
@@ -1099,7 +1148,8 @@
             "Cli.accept": "sha256:a6673f5dedb94d0e659d90de3e590bcbfba320e6c09a8910edfa75a06567fb03",
             "Cli.gate": "sha256:1a44c0f91bde08f4789a2b66ace060c010e50eb5cbc2b382642f7ef6addf0320",
             "Cli.profile-neutral": "sha256:087ab2fedbe1ba92ce33bd94607b53449cc1bb6f883cacda22f36b5d2f18796f",
-            "Cli.locks": "sha256:8c9083700dc8fb4affa04d158df34a924cff61fb0eec1c1c01a4b9418ec6a927",
+            "Cli.locks": "sha256:447b087c55a4c370146229352192048bdcd27431a874f3bfa7729cad7b9f3541",
+            "Cli.base-losses": "sha256:77abfeef7a6d5abef7f2e3845c0926046cd3400c1f36465b7d80fbcf0785a1d6",
             "Cli.codes": "sha256:c958b754511fe5a46e1a76ff795e480ab20ebc61362e19f884074c5406c4ed9d",
             "Cli.init-safe": "sha256:25aca380c4e60309b81a6d8f45cb481f17364ec61051788591d2cb1dd71cc6ce",
             "Cli.draft-isolation": "sha256:d643b0cd3ef447fc02b087b901118f20a3071d9d809b1e59ac38f3aa19695e38",
@@ -1118,8 +1168,8 @@
         {
           "invariant": "legend",
           "assessment": "adequate",
-          "reason": "Judged afresh: the change (new src/project-source.ts, the lock base opened in src/main.ts) emits no new diagnostic code and drops none — it still reports only E_ENVIRONMENT and E_CONFIG for the base — and the linked test derives the emitted codes from every file in src/ (project-source.ts included) and compares them with CODES, the reference table and the `cage codes` output in both directions, so a code added without a legend line, or a legend line whose code is no longer emitted, fails it.",
-          "evidence": "test/codes.test.ts:11-20; test/codes.test.ts:24-40; src/locks.ts:67-88",
+          "reason": "Confirmed: only the design's prose changed for this contract; the linked test scans every src file for emitted code literals and asserts both directions against CODES, the reference table, and one formatCodes line per code. The new code of this round names only existing codes: src/base-comparison.ts E_ENVIRONMENT, src/guarantee-index.ts E_TYPESCRIPT, E_MDX_SYNTAX, E_GHERKIN_SYNTAX and E_RULE_UNBOUND, and the comparison's facts carry no code.",
+          "evidence": "test/codes.test.ts:11-20; test/codes.test.ts:24-40",
           "suggestedChange": null
         }
       ]
@@ -1127,11 +1177,11 @@
     {
       "module": "src",
       "contract": "ConfigLoader",
-      "fingerprint": "sha256:code-v2:6f053c16385cefe089c1f017efdd45f78f209c72b759178ecec80ac055df6acb",
+      "fingerprint": "sha256:code-v2:b32df94f3cef5285c40a317076e2f55943fae5e17965bd0f7bc1a5b07ab7da87",
       "material": {
         "contract": "sha256:53429215981c659b6119697a306b00bf84e9d3be885c2574efa1ebbe7707056d",
-        "design src/cage.cage.mdx": "sha256:21abd4c69acd173c0d85bb9cee602a4e477de91a5b9b7e8b255b73fb0ffca5e3",
-        "implementation src/config.ts#loadConfig": "sha256:b7a5cd6493c1ce89cbfa0536560b9dfb2e7d0649c83cbc64a43a16f900c2d2c2",
+        "design src/cage.cage.mdx": "sha256:17ed928ecaf391a62a8a9c3f738f0bb39837dc726ce6e3941913988205e4b6b9",
+        "implementation src/config.ts#loadConfig": "sha256:f012fb4aee567ea9edbcbe73ef7970946b843f8e23868f9485bf5ad20066fae9",
         "test test/config.test.ts:defaults apply when there is no .cage/config.json": "sha256:248432346c48319d3b76ae92368454acf5ebefc3b8546fd5a19ae3b415bf4be7",
         "test test/config.test.ts:.cage/config.json is found; given fields replace the defaults, the rest stay": "sha256:a5d35fdc8d2de51b6746f7bc0c047c95557f36877c9241f12096c8aa1ceff854",
         "test test/config.test.ts:an invalid configuration is reported field by field": "sha256:a14af686fe1fe1d4ec67a9e369cf05bb9898e123e6a08d78dc2306948061acbd",
@@ -1146,12 +1196,12 @@
         "dependency src/mdx.ts": "sha256:2e8f0eb58758c4fc019e0fd8f01e85405b034a3e4ab867805687c42fd120be75",
         "dependency src/design-phase.ts": "sha256:bb1bd6dcd9d832a34660857323790eadf36584fe4dc7a21f9845c2b22931dda7",
         "dependency src/diagnostic.ts": "sha256:ec13ed7da8b09f23980aaadab293070ddff66af332c1b99472b7a43e5611190e",
-        "dependency src/discovery.ts": "sha256:9f286231d0eca1df80840468b2882b2c9d21913c54a0fdcc32ee1dac9873e54a",
+        "dependency src/discovery.ts": "sha256:93c64cb38a1064fb243c6eefecaa75bfc0f02cb1b88746a8695b59d44f61f1a8",
         "dependency src/implementation-phase.ts": "sha256:69b5f2c5397c9b3bbcf80e23a1cbb37758f77f6f420949aa22587d50825761d6",
-        "dependency src/main.ts": "sha256:b650873c61299e5b1e88dee43e85c43afe06e6a537ba9965478b4a156143b7a5",
+        "dependency src/main.ts": "sha256:14aa962729625df80597206f3c88407d0d0038e66d613fcf29d51109f8b12f08",
         "dependency src/gherkin.ts": "sha256:4d288aed93cbcd7356c1b9b61981d69f5302da0b86a7d25e4a3b9257e5939f06",
         "dependency src/profile.ts": "sha256:8c38eb9af715f4f55752729ca20e4770eb41bba5bb4eef5a2f52dc7240b0774d",
-        "dependency src/contract-inheritance.ts": "sha256:6873b1b1144500b2c22627c974aad2ee9be33a90eb827d903b602ce8c7375f40",
+        "dependency src/contract-inheritance.ts": "sha256:356b7ccd5a262506711cf5db9026979299d7ff13a2e7e74750783ff9278bacd7",
         "dependency src/design-index.ts": "sha256:223e882fd680611985569e31b36986487f2d879ab70f5f43a2380c68790451ef",
         "dependency src/extraction.ts": "sha256:53833e075910e2c84c2a1f405ad9d331da5e88f84f5a8006c91cb6be396a9d5f",
         "dependency src/gherkin-index.ts": "sha256:ee7655dade702b1f872148864cd9c4b41e9d7f1d87b8fa88895f2402e348b519",
@@ -1162,7 +1212,7 @@
         "dependency src/coverage.ts": "sha256:2314611bd16763158bcc98cddbe06895ea746fe9febacf726990b9e2d459efb8",
         "dependency src/implementations.ts": "sha256:c63eb2744441276ecee5a2553100d7f58a9cff5e9cbf445e9beccb122bdf51b4",
         "dependency src/metadata.ts": "sha256:b7af0127a543a129823d7ec77ea765f0452a25fcd2862380a5c874275295c254",
-        "dependency src/test-declarations.ts": "sha256:8c677a88c22e6d8c97e456c9a7e80782c5680ebdc1da79282fa9cb39f902f9ce",
+        "dependency src/test-declarations.ts": "sha256:923e77e1a750ce83c385fe08541b54db30d35796ecca8d3b641a1a116822431c",
         "dependency src/contract-shape.ts": "sha256:99ca8b4a61d3746a407ec23e9dccb08fcb2f7e31370f2e952bd6eb850164a77d",
         "dependency src/design-model.ts": "sha256:9b9b8a6a9317e5e4dfc4178d9b205a6a0cf992938e79a5f1a72932e8175c07e0",
         "dependency src/doc-comments.ts": "sha256:ef9b7687b1739e169b75d2bd9f90761a04cbd06ad08b97b5ada403e90530669b",
@@ -1172,7 +1222,7 @@
       },
       "gherkin": {
         "design src/cage.cage.mdx": {
-          "context": "sha256:a5eb191a11413db4731d1df1e86f670217dae7763b0dda887bc7dc5ca0c9cd54",
+          "context": "sha256:3eb0db7dd6a12463246209e3dae4a00e6ae20a8c5724898313d51f2c51cdf9bb",
           "rules": {
             "Cli.exact-surface": "sha256:49673ca6c02e55720716ac6fbc0993f033e9326dc50fa2ab04d60a0783141c4c",
             "Cli.design-coverage": "sha256:d367e52f75fe87e3ef7c1b843aca47a1053b34b1ecd18bb237f8e09f3aeba0d4",
@@ -1232,7 +1282,8 @@
             "Cli.accept": "sha256:a6673f5dedb94d0e659d90de3e590bcbfba320e6c09a8910edfa75a06567fb03",
             "Cli.gate": "sha256:1a44c0f91bde08f4789a2b66ace060c010e50eb5cbc2b382642f7ef6addf0320",
             "Cli.profile-neutral": "sha256:087ab2fedbe1ba92ce33bd94607b53449cc1bb6f883cacda22f36b5d2f18796f",
-            "Cli.locks": "sha256:8c9083700dc8fb4affa04d158df34a924cff61fb0eec1c1c01a4b9418ec6a927",
+            "Cli.locks": "sha256:447b087c55a4c370146229352192048bdcd27431a874f3bfa7729cad7b9f3541",
+            "Cli.base-losses": "sha256:77abfeef7a6d5abef7f2e3845c0926046cd3400c1f36465b7d80fbcf0785a1d6",
             "Cli.codes": "sha256:c958b754511fe5a46e1a76ff795e480ab20ebc61362e19f884074c5406c4ed9d",
             "Cli.init-safe": "sha256:25aca380c4e60309b81a6d8f45cb481f17364ec61051788591d2cb1dd71cc6ce",
             "Cli.draft-isolation": "sha256:d643b0cd3ef447fc02b087b901118f20a3071d9d809b1e59ac38f3aa19695e38",
@@ -1251,15 +1302,15 @@
         {
           "invariant": "defaults",
           "assessment": "adequate",
-          "reason": "Judged afresh: the change only moves the call of loadConfig in src/main.ts behind the opening of the lock base and adds Examples under another rule; loadConfig itself is unchanged, and the linked tests still assert the exact default object without a file, a partial file replacing only the given fields, and `reviewDependencies` merged field by field (`{ depth: 1 }` keeps maxFiles 40 and exclude []).",
-          "evidence": "test/config.test.ts:11-15; test/config.test.ts:18-30; src/main.ts:233-236",
-          "suggestedChange": null
+          "reason": "Confirmed: loadConfig now hands what it read to configFrom (also used for a base revision's configuration), with the same results; the linked tests go through loadConfig and still assert the exact defaults without a file, field-wise replacement, and the field-by-field merge of reviewDependencies (depth alone keeps maxFiles 40 and exclude []).",
+          "evidence": "test/config.test.ts:11-14; test/config.test.ts:18-28; src/config.ts:83-117",
+          "suggestedChange": "A BOM-prefixed file is still stripped, now inside configFrom; no linked test writes one, so moving stripBom out of the parse would pass. A one-line case with a leading U+FEFF would pin it."
         },
         {
           "invariant": "fields",
           "assessment": "adequate",
-          "reason": "Judged afresh: unaffected by the lock-base change (opening the base produces no output and its problem is reported only where locks are compared, so an E_CONFIG of the configuration is reported as before); the linked test requires E_CONFIG at .cage/config.json for malformed JSON, a non-object, a wrong version, wrong types per field and each unknown field (including `toString`), one message per problem, and the complete defaults returned each time.",
-          "evidence": "test/config.test.ts:43-66; src/main.ts:233-236",
+          "reason": "Confirmed: validation and the error shape are unchanged inside configFrom; the linked test asserts E_CONFIG with the file for invalid JSON, non-objects, version, wrong types and unknown fields, one message per problem, and that the complete defaults come back each time, through loadConfig, which now delegates to configFrom.",
+          "evidence": "test/config.test.ts:43-69; src/config.ts:100-117; src/config.ts:151-162",
           "suggestedChange": null
         }
       ]
