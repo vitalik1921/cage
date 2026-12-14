@@ -4,7 +4,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
-import { openGitRevision, workingTreeSource, type ProjectSource, type SourceEntry } from "../src/project-source.ts";
+import { openGitRevision, workingTreeSource, type Listing, type ProjectSource } from "../src/project-source.ts";
 import { scratchDirectory, writeFile } from "./helpers.ts";
 
 function git(cwd: string, ...args: string[]): string {
@@ -46,9 +46,10 @@ const opened = (root: string, ref: string) => {
   assert.ok("source" in result, "problem" in result ? result.problem : "");
   return result;
 };
-const kinds = (entries: SourceEntry[] | { problem: string }) => {
-  assert.ok(Array.isArray(entries), JSON.stringify(entries));
-  return entries.map(({ path: file, kind }) => `${kind} ${file}`).sort();
+const kinds = (listing: Listing | { problem: string }) => {
+  assert.ok(!("problem" in listing), JSON.stringify(listing));
+  assert.deepEqual(listing.unusable, []);
+  return listing.entries.map(({ path: file, kind }) => `${kind} ${file}`).sort();
 };
 const text = (read: ReturnType<ProjectSource["read"]>) => {
   assert.ok(typeof read === "object" && "bytes" in read, JSON.stringify(read));
@@ -68,7 +69,7 @@ for (const project of [".", "apps/my app"]) {
       assert.deepEqual(kinds(tree.list("src")), expected("src/"));
       assert.deepEqual(kinds(tree.list("src/nested")), ["file src/nested/inner.txt"]);
       // A directory that is not there has no children; a file outside the project is not reached.
-      assert.deepEqual(tree.list("nowhere"), []);
+      assert.deepEqual(tree.list("nowhere"), { entries: [], unusable: [] });
       const outside = tree.entry("outside.txt");
       if (project === ".") assert.ok(typeof outside === "object" && "kind" in outside && outside.kind === "file");
       else assert.equal(outside, "missing");
@@ -202,5 +203,104 @@ test("reading a revision writes nothing to the repository", (t) => {
   source.entry("link");
   assert.equal(text(source.read("plain.txt")), "plain in root\n");
   assert.equal(source.read("untracked.txt"), "missing");
+  assert.deepEqual(state(), before);
+});
+
+/** Every non-directory entry below `directory`, by `list` calls only, entering what `enter` takes. */
+function walk(source: ProjectSource, enter: (directory: string) => boolean, directory = ""): string[] {
+  const listed = source.list(directory);
+  assert.ok(!("problem" in listed), JSON.stringify(listed));
+  return listed.entries.flatMap((entry) => (entry.kind === "directory" ? (enter(entry.path) ? walk(source, enter, entry.path) : []) : [`${entry.kind} ${entry.path}`]));
+}
+
+test("the recursive listing is the union of the direct listings, entering only what it is told to", (t) => {
+  const { root } = repository(t, "apps/my app");
+  const { source } = opened(root, "main");
+  for (const enter of [() => true, (directory: string) => directory !== "src/nested", (directory: string) => !directory.startsWith("src")]) {
+    for (const each of [source, workingTreeSource(root)]) {
+      const listed = each.files(enter);
+      assert.ok(!("problem" in listed));
+      const paths = listed.entries.map((entry) => entry.path);
+      // Sorted by path, the same on every call.
+      assert.deepEqual(paths, [...paths].sort());
+      assert.deepEqual(each.files(enter), listed);
+      assert.deepEqual(listed.entries.map((entry) => `${entry.kind} ${entry.path}`).sort(), walk(each, enter).sort());
+    }
+    // Both sources find the same paths and kinds; the revision gives the ids too.
+    const fromGit = source.files(enter);
+    const fromDisk = workingTreeSource(root).files(enter);
+    assert.ok(!("problem" in fromGit) && !("problem" in fromDisk));
+    assert.deepEqual(fromGit.entries.map(({ path: file, kind }) => ({ path: file, kind })), fromDisk.entries);
+  }
+});
+
+test("a batch read gives what single reads give", (t) => {
+  const { root } = repository(t, "apps/api");
+  const { source } = opened(root, "main");
+  const files = ["plain.txt", `src/${SPACED}`, `src/${NON_ASCII}`, "link", "nowhere.txt", "nested", "../outside.txt", "src/nested/inner.txt"];
+  for (const each of [source, workingTreeSource(root)]) {
+    const batch = each.readMany(files);
+    assert.deepEqual([...batch.keys()], files);
+    for (const file of files) assert.deepEqual(batch.get(file), each.read(file), file);
+  }
+  // Large and binary content survives the batch whole.
+  const bytes = Buffer.from(Array.from({ length: 3 * 1024 * 1024 }, (_, index) => (index * 7) % 256));
+  fs.writeFileSync(path.join(root, "binary.bin"), bytes);
+  git(path.join(root, "..", ".."), "add", "--all");
+  git(path.join(root, "..", ".."), "commit", "--quiet", "--message", "binary");
+  const read = opened(root, "main").source.readMany(["binary.bin", "plain.txt"]).get("binary.bin");
+  assert.ok(typeof read === "object" && "bytes" in read);
+  assert.ok(Buffer.from(read.bytes).equals(bytes));
+});
+
+test("a name no project path can spell is listed apart, never as an entry", (t) => {
+  const { repo, root } = repository(t, "apps/api");
+  writeFile(root, "src/back\\slash.txt", "odd\n");
+  writeFile(root, "src/line\nbreak.txt", "odd\n");
+  commit(repo, "odd names");
+  for (const each of [opened(root, "main").source, workingTreeSource(root)]) {
+    const listed = each.list("src");
+    assert.ok(!("problem" in listed));
+    assert.deepEqual(listed.unusable.sort(), ["src/back\\slash.txt", "src/line\nbreak.txt"]);
+    assert.ok(listed.entries.every((entry) => !/[\\\n]/.test(entry.path)));
+    const all = each.files(() => true);
+    assert.ok(!("problem" in all));
+    assert.deepEqual(all.unusable, ["src/back\\slash.txt", "src/line\nbreak.txt"]);
+    assert.ok(isProblem(each.read("src/back\\slash.txt")));
+  }
+});
+
+test("git runs the same whatever pathspec settings and language the environment has", (t) => {
+  const { root } = repository(t, "apps/api");
+  const saved = { ...process.env };
+  t.after(() => {
+    for (const name of ["GIT_GLOB_PATHSPECS", "GIT_ICASE_PATHSPECS", "LC_ALL", "LANG"]) delete process.env[name];
+    Object.assign(process.env, saved);
+  });
+  // Git refuses glob and literal pathspecs together; the reader takes the glob setting out of its commands' environment.
+  process.env.GIT_GLOB_PATHSPECS = "1";
+  process.env.GIT_ICASE_PATHSPECS = "1";
+  process.env.LC_ALL = "uk_UA.UTF-8";
+  const { source } = opened(root, "main");
+  assert.equal(text(source.read("plain.txt")), "plain in root\n");
+  assert.ok(!kinds(source.list("src")).includes("file src/PLAIN.TXT"));
+  const unknown = openGitRevision(root, "nowhere^{tree}");
+  assert.ok(isProblem(unknown));
+});
+
+test("listing and batch reading a revision write nothing", (t) => {
+  const { repo, root } = repository(t, "apps/api");
+  writeFile(root, "plain.txt", "staged\n");
+  git(repo, "add", "--", "apps/api/plain.txt");
+  writeFile(root, "untracked.txt", "untracked\n");
+  const state = () => {
+    const index = fs.readFileSync(path.join(repo, ".git", "index")).toString("base64");
+    const read = (...args: string[]) => spawnSync("git", args, { cwd: repo, encoding: "utf8", env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" } }).stdout;
+    return { index, status: read("status", "--porcelain=v1", "-z"), stash: read("stash", "list"), head: read("rev-parse", "HEAD") };
+  };
+  const before = state();
+  const { source } = opened(root, "main");
+  source.files(() => true);
+  source.readMany(["plain.txt", "src/plain.txt", "untracked.txt"]);
   assert.deepEqual(state(), before);
 });

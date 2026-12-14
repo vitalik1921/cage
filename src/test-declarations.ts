@@ -36,6 +36,8 @@ export interface FoundTest {
   /** The runner hooks in effect for the test: the file's top-level ones, then those of each enclosing suite. */
   setup: SourceLocation[];
   location: SourceLocation;
+  /** Offsets of the declaring statement in the file's text, its doc comment excluded. */
+  span: { start: number; end: number };
 }
 
 /** A suite that disables everything in it, as its text shows: `describe.skip`, `describe.todo`, `{ skip: true }`. */
@@ -355,7 +357,7 @@ export function readTestDeclarations(
           : empty
             ? { status: "empty", inactiveBecause: empty }
             : { status: "active" };
-      tests.push({ title, ...(each ? { each: true } : {}), suitePath: path, context: scope, covers, ...state, setup, location: locate(statement.getStart(sourceFile)) });
+      tests.push({ title, ...(each ? { each: true } : {}), suitePath: path, context: scope, covers, ...state, setup, location: locate(statement.getStart(sourceFile)), span: { start: statement.getStart(sourceFile), end: statement.getEnd() } });
     }
   };
 

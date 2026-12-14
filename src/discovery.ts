@@ -25,7 +25,7 @@ export const DESIGN_SUFFIX = ".cage.mdx";
 export function discoverDesigns(root: string, config: Pick<Config, "designs" | "exclude">): DesignSource[] {
   const byModule = new Map<string, string[]>();
   for (const file of findFiles(root, config.designs, config.exclude)) {
-    if (!file.endsWith(DESIGN_SUFFIX) || path.posix.basename(file) === DESIGN_SUFFIX) continue;
+    if (!isDesignName(file)) continue;
     const moduleId = path.posix.dirname(file);
     byModule.set(moduleId, [...(byModule.get(moduleId) ?? []), path.join(root, file)]);
   }
@@ -40,17 +40,38 @@ export function discoverDesigns(root: string, config: Pick<Config, "designs" | "
  * `designs` patterns, and `exclude`, also on the directories above it.
  */
 export function isDesignInScope(file: string, config: Pick<Config, "designs" | "exclude">): boolean {
-  if (!file.endsWith(DESIGN_SUFFIX) || path.posix.basename(file) === DESIGN_SUFFIX) return false;
-  const fromRoot = (pattern: string) => pattern.replace(/^(\.\/)+/, "");
-  const matches = (patterns: readonly string[], candidate: string) => patterns.some((pattern) => path.posix.matchesGlob(candidate, fromRoot(pattern)));
-  const excludedDirectories = config.exclude.map(fromRoot).filter((pattern) => pattern.endsWith("/**")).map((pattern) => pattern.slice(0, -"/**".length));
+  return isDesignName(file) && inScope(file, config.designs, config.exclude);
+}
+
+const isDesignName = (file: string) => file.endsWith(DESIGN_SUFFIX) && path.posix.basename(file) !== DESIGN_SUFFIX;
+const isSourceName = (file: string) => file.endsWith(".ts") && !file.endsWith(".d.ts");
+
+/** Patterns as files are matched: by their path from the root, which has no leading "./". */
+const fromRoot = (patterns: readonly string[]) => patterns.map((pattern) => pattern.replace(/^(\.\/)+/, ""));
+const matchesAny = (patterns: readonly string[], file: string) => patterns.some((pattern) => path.posix.matchesGlob(file, pattern));
+
+/** Whether the walk of `findFiles` enters a directory (a project-relative POSIX path) for these patterns. */
+export function mayEnter(directory: string, patterns: readonly string[], exclude: readonly string[]): boolean {
+  const excludedDirectories = fromRoot(exclude).filter((pattern) => pattern.endsWith("/**")).map((pattern) => pattern.slice(0, -"/**".length));
+  return fromRoot(patterns).some((pattern) => mayMatchBelow(directory, pattern)) && !matchesAny(excludedDirectories, directory);
+}
+
+/**
+ * Whether `findFiles` finds a regular file at this project-relative POSIX path, whether or not it exists: it matches
+ * a pattern and no exclude pattern, and the walk enters every directory above it.
+ */
+export function inScope(file: string, patterns: readonly string[], exclude: readonly string[]): boolean {
   const directories = file.split("/").slice(0, -1).map((_, index, names) => names.slice(0, index + 1).join("/"));
-  const patterns = config.designs.map(fromRoot);
-  return (
-    matches(patterns, file) &&
-    !matches(config.exclude, file) &&
-    directories.every((directory) => patterns.some((pattern) => mayMatchBelow(directory, pattern)) && !matches(excludedDirectories, directory))
-  );
+  return matchesAny(fromRoot(patterns), file) && !matchesAny(fromRoot(exclude), file) && directories.every((directory) => mayEnter(directory, patterns, exclude));
+}
+
+/** What `discoverDesigns` and `discoverSources` find, from the paths of the regular files of a project however listed. */
+export function discoverInFiles(files: readonly string[], config: Pick<Config, "designs" | "implementations" | "tests" | "exclude">): { designs: string[]; tests: string[] } {
+  const sorted = [...files].sort();
+  return {
+    designs: sorted.filter((file) => isDesignInScope(file, config)),
+    tests: sorted.filter((file) => isSourceName(file) && inScope(file, config.tests, config.exclude)),
+  };
 }
 
 /** The designs with one more document, an absolute path, in its module: a module is made for it when it has none. */
@@ -76,10 +97,9 @@ export interface SourceFiles {
  * files are neither.
  */
 export function discoverSources(root: string, config: Pick<Config, "implementations" | "tests" | "exclude">): SourceFiles {
-  const isSource = (file: string) => file.endsWith(".ts") && !file.endsWith(".d.ts");
-  const tests = findFiles(root, config.tests, config.exclude).filter(isSource);
+  const tests = findFiles(root, config.tests, config.exclude).filter(isSourceName);
   const isTest = new Set(tests);
-  const implementations = findFiles(root, config.implementations, config.exclude).filter((file) => isSource(file) && !isTest.has(file));
+  const implementations = findFiles(root, config.implementations, config.exclude).filter((file) => isSourceName(file) && !isTest.has(file));
   return { implementations, tests };
 }
 
@@ -89,21 +109,16 @@ export function discoverSources(root: string, config: Pick<Config, "implementati
  * file is found once, under its own path, and nothing outside the root is read.
  */
 export function findFiles(root: string, patterns: readonly string[], exclude: readonly string[]): string[] {
-  // Files are matched by their path from the root, which has no leading "./".
-  const fromRoot = (pattern: string) => pattern.replace(/^(\.\/)+/, "");
-  patterns = patterns.map(fromRoot);
-  exclude = exclude.map(fromRoot);
-  const matches = (candidates: readonly string[], file: string) => candidates.some((pattern) => path.posix.matchesGlob(file, pattern));
-  const excludedDirectories = exclude.filter((pattern) => pattern.endsWith("/**")).map((pattern) => pattern.slice(0, -"/**".length));
-
+  const files = fromRoot(patterns);
+  const excluded = fromRoot(exclude);
   const found: string[] = [];
   const walk = (directory: string) => {
     count("discovery.read-directory", directory);
     for (const entry of fs.readdirSync(path.join(root, directory), { withFileTypes: true })) {
       const file = directory === "" ? entry.name : `${directory}/${entry.name}`;
       if (entry.isDirectory()) {
-        if (patterns.some((pattern) => mayMatchBelow(file, pattern)) && !matches(excludedDirectories, file)) walk(file);
-      } else if (entry.isFile() && matches(patterns, file) && !matches(exclude, file)) {
+        if (mayEnter(file, patterns, exclude)) walk(file);
+      } else if (entry.isFile() && matchesAny(files, file) && !matchesAny(excluded, file)) {
         count("discovery.matched-file", file);
         found.push(file);
       }

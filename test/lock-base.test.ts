@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import crypto from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
 import type { CheckReport } from "../src/check.ts";
@@ -331,10 +333,14 @@ test("gate --base blocks on a lock the base has", (t) => {
   change(root, " * @final\n * @invariant empty", " * @invariant empty");
   unlock(root, "Quota");
   const line = `E_LOCK_BASE: Contract "Quota" of src/m is \`@final\` on main, gone from ${LOCK_FILE} (${LOCK_FILE})`;
-  const blocked = cliWithStdin(root, JSON.stringify({ session_id: `lock-base-${process.pid}` }), "gate", "--base", "main");
+  // The gate counts blocks per session and project in the system's temporary directory; the test's counters go with it.
+  const sessions = [`lock-base-${process.pid}`, `lock-base-none-${process.pid}`];
+  const project = crypto.createHash("sha256").update(path.resolve(root)).digest("hex").slice(0, 12);
+  t.after(() => { for (const session of sessions) fs.rmSync(path.join(os.tmpdir(), `cage-gate-${session.replace(/[^A-Za-z0-9_-]/g, "")}-${project}`), { force: true }); });
+  const blocked = cliWithStdin(root, JSON.stringify({ session_id: sessions[0] }), "gate", "--base", "main");
   assert.equal(blocked.code, 2);
   assert.ok(blocked.stderr.includes(`${line}\n`), blocked.stderr);
-  const without = cliWithStdin(root, JSON.stringify({ session_id: `lock-base-none-${process.pid}` }), "gate");
+  const without = cliWithStdin(root, JSON.stringify({ session_id: sessions[1] }), "gate");
   assert.ok(!without.stderr.includes("E_LOCK_BASE"), without.stderr);
 });
 
@@ -356,17 +362,17 @@ test("a lock file that is a symbolic link or a directory at the base is not usab
     { code: "E_CONFIG", message: `The lock file of "HEAD" is not usable: ${jsonError("real.json")}`, file: LOCK_FILE },
   ]);
 
-  // A directory: what is parsed is the listing `git show` prints for a tree.
+  // A directory: not a file to parse.
   removeLockFile(root);
   writeFile(root, `${LOCK_FILE}/inner.json`, recorded);
   commit(root, "lock file as a directory");
   removeLockFile(root);
   writeFile(root, LOCK_FILE, recorded);
-  const sha = git(root, "rev-parse", "HEAD").trim();
+  const short = git(root, "rev-parse", "HEAD").trim().slice(0, 12);
   const directory = check(root, "--base", "HEAD");
   assert.equal(directory.code, 2);
   assert.deepEqual(directory.report.diagnostics.map(({ code, message, file }) => ({ code, message, file })), [
-    { code: "E_CONFIG", message: `The lock file of "HEAD" is not usable: ${jsonError(git(root, "show", `${sha}:./${LOCK_FILE}`))}`, file: LOCK_FILE },
+    { code: "E_CONFIG", message: `The lock file of "HEAD" is not usable: it is a directory in HEAD (${short})`, file: LOCK_FILE },
   ]);
 });
 

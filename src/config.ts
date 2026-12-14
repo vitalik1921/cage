@@ -82,19 +82,29 @@ export interface LoadedConfig {
  */
 export function loadConfig(root: string, configPath?: string): LoadedConfig {
   const file = path.resolve(root, configPath ?? DEFAULT_CONFIG_FILE);
-  const error = (message: string): Diagnostic => ({ code: "E_CONFIG", severity: "error", message, file: toProjectPath(root, file) });
-
   let text: string;
   try {
-    text = stripBom(fs.readFileSync(file, "utf8"));
+    text = fs.readFileSync(file, "utf8");
   } catch (cause) {
-    if (configPath === undefined && (cause as NodeJS.ErrnoException).code === "ENOENT") return { config: defaultConfig, diagnostics: [] };
-    return { config: defaultConfig, diagnostics: [error(`cannot read the configuration: ${(cause as Error).message}`)] };
+    const missing = configPath === undefined && (cause as NodeJS.ErrnoException).code === "ENOENT";
+    return configFrom(missing ? "missing" : { problem: (cause as Error).message }, toProjectPath(root, file));
   }
+  return configFrom({ text }, toProjectPath(root, file));
+}
+
+/**
+ * The configuration from what reading its file gave: its text, the file missing (the defaults), or why it could not
+ * be read. `file` is the project-relative path the diagnostics name. `loadConfig` reads the disk with it; a reader of
+ * another state of the project (a Git revision) gives it what that state holds.
+ */
+export function configFrom(read: { text: string } | "missing" | { problem: string }, file: string): LoadedConfig {
+  const error = (message: string): Diagnostic => ({ code: "E_CONFIG", severity: "error", message, file });
+  if (read === "missing") return { config: defaultConfig, diagnostics: [] };
+  if ("problem" in read) return { config: defaultConfig, diagnostics: [error(`cannot read the configuration: ${read.problem}`)] };
 
   let value: unknown;
   try {
-    value = JSON.parse(text);
+    value = JSON.parse(stripBom(read.text));
   } catch (cause) {
     return { config: defaultConfig, diagnostics: [error(`invalid JSON: ${(cause as Error).message}`)] };
   }

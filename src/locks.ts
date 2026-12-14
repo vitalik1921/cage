@@ -72,19 +72,15 @@ export function readBaseLocks({ ref, revision }: LockBase): { entries: LockEntry
   const found = revision.source.entry(LOCK_FILE);
   if (found === "missing") return { entries: [], diagnostics: [] };
   if ("problem" in found) return failure("E_ENVIRONMENT", `${cannot}: ${found.problem}.`);
-  let text: string;
-  if (found.kind === "directory") {
-    // Earlier versions parsed what `git show` prints for a tree, and reported what JSON.parse said about it.
-    text = `tree ${revision.sha}:./${LOCK_FILE}\n`;
-  } else {
-    // A link is parsed as its stored target, as before.
-    const read = revision.source.read(LOCK_FILE);
-    if (read === "missing") return { entries: [], diagnostics: [] };
-    if ("problem" in read) return failure("E_ENVIRONMENT", `${cannot}: ${read.problem}.`);
-    text = Buffer.from(read.bytes).toString("utf8");
-  }
+  const unusable = (reason: string) => failure("E_CONFIG", `The lock file of "${ref}" is not usable: ${reason}`);
+  if (found.kind === "directory") return unusable(`it is a directory in ${revision.source.label}`);
+  // A link is parsed as its stored target, as before.
+  const read = revision.source.read(LOCK_FILE);
+  if (read === "missing") return { entries: [], diagnostics: [] };
+  if ("problem" in read) return failure("E_ENVIRONMENT", `${cannot}: ${read.problem}.`);
+  const text = Buffer.from(read.bytes).toString("utf8");
   const parsed = parseRecordText(text, parseLockEntries);
-  return typeof parsed === "string" ? failure("E_CONFIG", `The lock file of "${ref}" is not usable: ${parsed}`) : { entries: parsed, diagnostics: [] };
+  return typeof parsed === "string" ? unusable(parsed) : { entries: parsed, diagnostics: [] };
 }
 
 /**

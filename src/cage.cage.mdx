@@ -450,7 +450,7 @@ Feature: Keeping TypeScript specs, code and tests in sync
       Then the errors, their order and the exit code are the same
 
   @Cli
-  Rule: locks — `lock` records the declarations marked `@final` or `@extendable`; `check` reports a change to a recorded declaration, and `--base` refuses a lock that the base revision has and the lock file no longer does.
+  Rule: locks — `lock` records the declarations marked `@final` or `@extendable`; `check` reports a change to a recorded declaration, and `--base` refuses a lock that the base revision has and the lock file no longer does. The base's lock file is read from that commit alone, never from the working tree or the index; a base without a lock file requires nothing, a base that cannot be read is `E_ENVIRONMENT`, and the comparison writes nothing to the repository.
     Example: package-instance aliases, linked declarations, family promises and comparison boundaries remain review and lock material
       Given an extendable lock on an explicit package-instance contract
       When the package-instance comparison marker is removed
