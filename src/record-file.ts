@@ -21,14 +21,21 @@ export function parseRecordText<T>(text: string, parse: (value: unknown) => T[] 
  * when it cannot be read or is not what the command writes.
  */
 export function readRecordFile<T>(root: string, file: string, label: string, parse: (value: unknown) => T[] | string): { entries: T[]; diagnostics: Diagnostic[] } {
-  const invalid = (message: string) => ({ entries: [], diagnostics: [{ code: "E_CONFIG", severity: "error" as const, message: `${label} not usable: ${message}`, file }] });
   let text: string;
   try {
     text = fs.readFileSync(path.join(root, file), "utf8");
   } catch (cause) {
-    return (cause as NodeJS.ErrnoException).code === "ENOENT" ? { entries: [], diagnostics: [] } : invalid((cause as Error).message);
+    return recordOf((cause as NodeJS.ErrnoException).code === "ENOENT" ? "missing" : { problem: (cause as Error).message }, file, label, parse);
   }
-  const parsed = parseRecordText(text, parse);
+  return recordOf({ text }, file, label, parse);
+}
+
+/** A record from what reading its file gave: its UTF-8 text, the file missing (none), or why it could not be read. */
+export function recordOf<T>(read: { text: string } | "missing" | { problem: string }, file: string, label: string, parse: (value: unknown) => T[] | string): { entries: T[]; diagnostics: Diagnostic[] } {
+  const invalid = (message: string) => ({ entries: [], diagnostics: [{ code: "E_CONFIG", severity: "error" as const, message: `${label} not usable: ${message}`, file }] });
+  if (read === "missing") return { entries: [], diagnostics: [] };
+  if ("problem" in read) return invalid(read.problem);
+  const parsed = parseRecordText(read.text, parse);
   return typeof parsed === "string" ? invalid(parsed) : { entries: parsed, diagnostics: [] };
 }
 

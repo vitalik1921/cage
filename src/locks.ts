@@ -1,9 +1,7 @@
-import { spawnSync } from "node:child_process";
-import fs from "node:fs";
-import path from "node:path";
 import type { DesignIndex, LockedDeclaration, LockLevel } from "./design-model.ts";
 import { compareText, type Diagnostic } from "./diagnostic.ts";
-import { isText, parseRecordText, readRecordFile } from "./record-file.ts";
+import { openGitRevision, workingTreeSource, type ProjectSource, type SourceRead } from "./project-source.ts";
+import { isText, parseRecordText, recordOf } from "./record-file.ts";
 
 /** Relative to the project root. */
 export const LOCK_FILE = ".cage/lock.json";
@@ -22,7 +20,10 @@ export interface LockEntry {
 const keyOf = ({ module, kind, name }: Pick<LockEntry, "module" | "kind" | "name">) => `${module}\n${kind}\n${name}`;
 
 /** The recorded locks; none when there is no lock file yet. */
-export const readLockFile = (root: string) => readRecordFile(root, LOCK_FILE, "lock file", parseLockEntries);
+export const readLockFile = (root: string) => recordOf(asText(workingTreeSource(root).read(LOCK_FILE)), LOCK_FILE, "lock file", parseLockEntries);
+
+/** Bytes as text, decoded the way `fs` and `git` output have always been: UTF-8, invalid sequences replaced. */
+const asText = (read: SourceRead) => (typeof read === "object" && "bytes" in read ? { text: Buffer.from(read.bytes).toString("utf8") } : read);
 
 /** The entries of a parsed lock file, or what is wrong with it. */
 function parseLockEntries(value: unknown): LockEntry[] | string {
@@ -44,33 +45,45 @@ function parseLockEntries(value: unknown): LockEntry[] | string {
   return locks;
 }
 
+/** The revision `check --base` compares the locks with: the ref as typed, and the commit it named when the run began. */
+export interface LockBase {
+  ref: string;
+  revision: { source: ProjectSource; sha: string } | { problem: string };
+}
+
 /**
- * The lock file as it is at a Git revision, read through `git` from the
- * repository that holds `root`; none when that revision has no lock file.
- * The revision must exist locally: in CI the branch may need a fetch.
+ * Resolves the base once, before anything else is read, so that a branch that moves during the run changes
+ * nothing. The revision must exist locally: in CI the branch may need a fetch. What is wrong with it is
+ * reported only where the locks are compared.
  */
-export function readBaseLocks(root: string, ref: string): { entries: LockEntry[]; diagnostics: Diagnostic[] } {
+export const openLockBase = (root: string, ref: string): LockBase => ({ ref, revision: openGitRevision(root, ref) });
+
+/**
+ * The lock file as it is at the base revision, read from the repository that holds the project; none when
+ * that revision has no lock file. Nothing else stands in for it: not the working tree, not the index.
+ */
+export function readBaseLocks({ ref, revision }: LockBase): { entries: LockEntry[]; diagnostics: Diagnostic[] } {
   const failure = (code: "E_ENVIRONMENT" | "E_CONFIG", message: string) => ({
     entries: [],
     diagnostics: [{ code, severity: "error" as const, message, file: LOCK_FILE }],
   });
-  const git = (...args: string[]) => spawnSync("git", args, { cwd: root, encoding: "utf8", windowsHide: true });
   const cannot = `Cannot compare the locks with "${ref}"`;
-
-  const commit = git("rev-parse", "--verify", "--quiet", "--end-of-options", `${ref}^{commit}`);
-  if (commit.error) return failure("E_ENVIRONMENT", `${cannot}: git could not be run (${commit.error.message}).`);
-  if (commit.status !== 0) {
-    const reason = commit.stderr.trim().split("\n")[0] || "it is not a commit of this repository; in CI the branch may need to be fetched first";
-    return failure("E_ENVIRONMENT", `${cannot}: ${reason}.`);
+  if ("problem" in revision) return failure("E_ENVIRONMENT", `${cannot}: ${revision.problem}.`);
+  const found = revision.source.entry(LOCK_FILE);
+  if (found === "missing") return { entries: [], diagnostics: [] };
+  if ("problem" in found) return failure("E_ENVIRONMENT", `${cannot}: ${found.problem}.`);
+  let text: string;
+  if (found.kind === "directory") {
+    // Earlier versions parsed what `git show` prints for a tree, and reported what JSON.parse said about it.
+    text = `tree ${revision.sha}:./${LOCK_FILE}\n`;
+  } else {
+    // A link is parsed as its stored target, as before.
+    const read = revision.source.read(LOCK_FILE);
+    if (read === "missing") return { entries: [], diagnostics: [] };
+    if ("problem" in read) return failure("E_ENVIRONMENT", `${cannot}: ${read.problem}.`);
+    text = Buffer.from(read.bytes).toString("utf8");
   }
-  const sha = commit.stdout.trim();
-  // Paths are relative to the working directory, so a project inside a larger repository works too.
-  const listed = git("ls-tree", "--name-only", sha, "--", `./${LOCK_FILE}`);
-  if (listed.status !== 0) return failure("E_ENVIRONMENT", `${cannot}: ${listed.stderr.trim() || "git ls-tree failed"}.`);
-  if (listed.stdout.trim() === "") return { entries: [], diagnostics: [] };
-  const shown = git("show", `${sha}:./${LOCK_FILE}`);
-  if (shown.status !== 0) return failure("E_ENVIRONMENT", `${cannot}: ${shown.stderr.trim() || "git show failed"}.`);
-  const parsed = parseRecordText(shown.stdout, parseLockEntries);
+  const parsed = parseRecordText(text, parseLockEntries);
   return typeof parsed === "string" ? failure("E_CONFIG", `The lock file of "${ref}" is not usable: ${parsed}`) : { entries: parsed, diagnostics: [] };
 }
 

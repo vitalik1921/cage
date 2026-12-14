@@ -54,6 +54,8 @@ review-slice.ts
 review-members.ts
 review-record.ts
 record-file.ts
+# Reading a project from the working tree or a Git revision; so far only the base of the lock comparison.
+project-source.ts
 gate.ts
 gate-report.ts
 init.ts

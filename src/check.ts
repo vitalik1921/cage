@@ -5,7 +5,7 @@ import type { Edge, LockLevel, SourceLocation } from "./design-model.ts";
 import { compareDiagnostics, hasErrors, type Diagnostic } from "./diagnostic.ts";
 import { DEFAULT_REVIEW_SCOPE, checkImplementationPhase, testsLinkedTo, type ImplementationPhaseOptions, type ImplementationPhaseResult } from "./implementation-phase.ts";
 import { toProjectPath } from "./location.ts";
-import { compareLocks, compareWithBase, readBaseLocks, readLockFile } from "./locks.ts";
+import { compareLocks, compareWithBase, readBaseLocks, readLockFile, type LockBase } from "./locks.ts";
 import { checkReviews, type ReviewStatus } from "./review-record.ts";
 import { readStrictOptions, type StrictOptions, type TypeScriptInfo } from "./typescript.ts";
 import { span } from "./profile.ts";
@@ -93,8 +93,8 @@ export interface CheckReport {
 }
 
 export interface CheckOptions {
-  /** A Git revision: the lock file is then also compared with the one recorded there, so that a lock cannot be lifted by editing the file. */
-  lockBase?: string;
+  /** A Git revision, opened when the run began: the lock file is then also compared with the one recorded there, so that a lock cannot be lifted by editing the file. */
+  lockBase?: LockBase;
   /** Whether a contract without a fresh recorded review is reported, and how; the full check only. */
   review?: "off" | "warn" | "require";
 }
@@ -115,8 +115,8 @@ export function runCheck(options: ImplementationPhaseOptions, phase: Phase, { lo
       diagnostics.push(...violations, ...unrecorded);
     }
     if (lockFile.diagnostics.length === 0 && lockBase !== undefined) {
-      const base = readBaseLocks(root, lockBase);
-      diagnostics.push(...base.diagnostics, ...compareWithBase(base.entries, lockFile.entries, lockBase));
+      const base = readBaseLocks(lockBase);
+      diagnostics.push(...base.diagnostics, ...compareWithBase(base.entries, lockFile.entries, lockBase.ref));
     }
     diagnostics.sort(compareDiagnostics);
   });
@@ -156,7 +156,7 @@ export function runCheck(options: ImplementationPhaseOptions, phase: Phase, { lo
       designFiles: options.designs.flatMap((design) => design.sourceFiles.map((file) => toProjectPath(root, file))),
       typescript,
       compilerOptions: compiler ? readStrictOptions(compiler.ts, compiler.options) : null,
-      lockBase: configured && lockBase !== undefined ? lockBase : null,
+      lockBase: configured && lockBase !== undefined ? lockBase.ref : null,
     },
     counts: {
       contracts: index?.contracts.length ?? null,

@@ -455,6 +455,18 @@ Feature: Keeping TypeScript specs, code and tests in sync
       Given an extendable lock on an explicit package-instance contract
       When the package-instance comparison marker is removed
       Then check reports a lock violation
+    Example: a revision without the lock file requires nothing, and one that cannot be read is an environment error
+      Given a base revision whose lock file object cannot be read, and a later one without a lock file
+      When check compares the locks with each
+      Then the first is E_ENVIRONMENT with exit 2 and the second requires no lock
+    Example: the base is read from the commit, never from the working tree or the index
+      Given a base without a lock file while the index holds one, and a base with every lock while a staged edit lifts one
+      When check compares the locks with the base
+      Then the first requires nothing and the second reports the lifted lock
+    Example: check --base writes nothing to the repository
+      Given a repository with staged, unstaged and untracked changes
+      When check compares the locks with a base, and with a revision that does not exist
+      Then the index file, the status, the stash and HEAD are as they were
 
   @Cli
   Rule: codes — `codes` prints one line per diagnostic code the harness can emit, with what it means and what to do about it.

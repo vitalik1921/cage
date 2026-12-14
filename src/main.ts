@@ -13,6 +13,7 @@ import { formatMigration, migrateGherkin } from "./migrate.ts";
 import { parseHookInput, runGate } from "./gate.ts";
 import { formatInitReport, runInit, type Agent } from "./init.ts";
 import { runLock } from "./lock-command.ts";
+import { openLockBase } from "./locks.ts";
 import { acceptContracts, formatAcceptReport, formatRecordReport, recordVerdicts } from "./review-record.ts";
 import { formatReviewIndexMarkdown, formatReviewMarkdown, runReview, runReviewIndex, type Included } from "./review.ts";
 import { formatCheckReport, formatLockReport, limitCheckReport } from "./report.ts";
@@ -229,6 +230,9 @@ function run(argv: readonly string[], io: CliIo): number {
     return exitCode(report.diagnostics);
   }
 
+  // The base is resolved to a commit before anything else is read; what is wrong with it is reported where locks are compared.
+  const base = command === "check" || command === "gate" ? values.base : undefined;
+  const lockBase = base === undefined ? undefined : span("open-base", () => openLockBase(root, base));
   const { config, diagnostics } = span("config", () => loadConfig(root, values.config));
   const print = (report: { diagnostics: Diagnostic[] }, text: string) => {
     io.stdout(format === "json" ? `${JSON.stringify(report, null, 2)}\n` : text);
@@ -263,7 +267,7 @@ function run(argv: readonly string[], io: CliIo): number {
     const phase = values.phase === "lint" ? "lint" : values.phase === "design" ? "design" : "implementation";
     // Design and lint do not look at implementation/test files, so they do not search for them either.
     const sources = phase !== "implementation" || diagnostics.length > 0 ? { implementations: [], tests: [] } : span("discover-sources", () => discoverSources(root, config));
-    const report = span("check", () => runCheck({ ...scope, sources, testAdapter: config.testAdapter, coverage: config.coverage, examples: config.examples, lint: config.lint, reviewScope }, phase, { lockBase: values.base, review: config.review }));
+    const report = span("check", () => runCheck({ ...scope, sources, testAdapter: config.testAdapter, coverage: config.coverage, examples: config.examples, lint: config.lint, reviewScope }, phase, { lockBase, review: config.review }));
     // What is shown is limited; the exit code is of everything that was found. JSON limits single diagnostics, text groups.
     const max = maxDiagnostics ?? config.maxDiagnostics;
     io.stdout(span("format-report", () => format === "json" ? `${JSON.stringify(limitCheckReport(report, max), null, 2)}\n` : formatCheckReport(report, max)));
@@ -279,7 +283,7 @@ function run(argv: readonly string[], io: CliIo): number {
   }
   if (command === "gate") {
     const sources = diagnostics.length > 0 ? { implementations: [], tests: [] } : span("discover-sources", () => discoverSources(root, config));
-    const { exitCode, feedback } = span("gate", () => runGate({ ...scope, sources, testAdapter: config.testAdapter, coverage: config.coverage, examples: config.examples, lint: config.lint, reviewScope }, { lockBase: values.base, review: config.review }, parseHookInput(io.stdin), maxDiagnostics ?? config.maxDiagnostics));
+    const { exitCode, feedback } = span("gate", () => runGate({ ...scope, sources, testAdapter: config.testAdapter, coverage: config.coverage, examples: config.examples, lint: config.lint, reviewScope }, { lockBase, review: config.review }, parseHookInput(io.stdin), maxDiagnostics ?? config.maxDiagnostics));
     if (feedback !== "") io.stderr(feedback);
     return exitCode;
   }
