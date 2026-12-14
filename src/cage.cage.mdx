@@ -439,6 +439,17 @@ Feature: Keeping TypeScript specs, code and tests in sync
       Then only blocking diagnostics appear in that feedback
 
   @Cli
+  Rule: profile-neutral — With `CAGE_PROFILE` naming a file, a command prints the same report with its diagnostics in the same order, writes the same files and ends with the same exit code as without it; the measurements go only to the named file, and a file that cannot be written changes nothing.
+    Example: a profiled run prints and exits exactly as an unprofiled one and writes its measurements only to the named file
+      Given a project and a profile file outside it
+      When check in JSON and text, its design and lint phases and gate run with and without the variable
+      Then stdout, stderr, the exit code and the project's files are the same and the profile is in the named file
+    Example: a failing project reports the same errors and exit code with and without the profile
+      Given a project whose test lost the tag that links an invariant
+      When the same commands run with and without the variable
+      Then the errors, their order and the exit code are the same
+
+  @Cli
   Rule: locks — `lock` records the declarations marked `@final` or `@extendable`; `check` reports a change to a recorded declaration, and `--base` refuses a lock that the base revision has and the lock file no longer does.
     Example: package-instance aliases, linked declarations, family promises and comparison boundaries remain review and lock material
       Given an extendable lock on an explicit package-instance contract

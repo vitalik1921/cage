@@ -3,6 +3,8 @@
 
 # The executable: wires the ports to the process.
 cli.ts
+# Internal measurement for CAGE_PROFILE: no promise to users, off unless the environment asks for it.
+profile.ts
 
 # The ports' files: their other exports are helpers of the port, not promises of their own.
 main.ts

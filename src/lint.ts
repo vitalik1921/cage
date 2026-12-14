@@ -8,6 +8,7 @@ import { lintModel, type LintDocument, type LintText } from "./lint-model.ts";
 import { positionAt, stripBom, toProjectPath } from "./location.ts";
 import { parseDesignMdx } from "./mdx.ts";
 import { loadTypeScript } from "./typescript.ts";
+import { count, span } from "./profile.ts";
 
 // Explicit retrospective notation, not ordinary tense or a bare business date.
 const history = [
@@ -35,16 +36,17 @@ export function checkLint(options: DesignPhaseOptions, config: false | LintConfi
   for (const module of options.designs) for (const file of module.sourceFiles) {
     const relative = toProjectPath(options.root, file);
     let source: string;
+    count("file.read", file);
     try { source = stripBom(options.documents?.get(file) ?? fs.readFileSync(file, "utf8")); }
     catch (cause) { diagnostics.push({ code: "E_ENVIRONMENT", severity: "error", file: relative, message: `cannot read the design document: ${cause instanceof Error ? cause.message : String(cause)}` }); continue; }
     let tree: Root | undefined;
     const parsed = parseDesignMdx(source, relative, value => { tree = value; });
     diagnostics.push(...parsed.diagnostics);
     // Do not audit suppressions or partial declarations from an unparseable document.
-    if (tree && !parsed.diagnostics.some(diagnostic => diagnostic.severity === "error")) documents.push(lintModel(ts, relative, module.moduleId, source, tree, parsed));
+    if (tree && !parsed.diagnostics.some(diagnostic => diagnostic.severity === "error")) documents.push(span("lint.model", () => lintModel(ts, relative, module.moduleId, source, tree!, parsed)));
   }
   documents.sort((a, b) => a.file < b.file ? -1 : a.file > b.file ? 1 : 0);
-  diagnostics.push(...lintDocuments(documents, config, lintFile));
+  diagnostics.push(...span("lint.rules", () => lintDocuments(documents, config, lintFile)));
   diagnostics.sort(compareDiagnostics);
   return result;
 }

@@ -3,6 +3,7 @@ import type { SourceLocation } from "./design-model.ts";
 import type { Diagnostic } from "./diagnostic.ts";
 import { lineStarts, positionAt } from "./location.ts";
 import type { DesignBlock } from "./mdx.ts";
+import { contentKey, span } from "./profile.ts";
 
 type Ast = ReturnType<Parser<unknown>["parse"]>;
 export type GherkinFeature = NonNullable<Ast["feature"]>;
@@ -43,6 +44,10 @@ const carrierPattern = /^@([A-Z][\p{ID_Continue}$]*)(?:\.([\p{ID_Start}_$][\p{ID
 
 /** Parse Gherkin, without compiling pickles or executing any step. IDs restart per document. */
 export function parseGherkin(source: string, file: string, block: DesignBlock): { design?: GherkinDesign; diagnostics: Diagnostic[] } {
+  return span("gherkin.parse", () => parseBlock(source, file, block), () => `${file}\0${block.sourceStart}\0${contentKey(source.slice(block.sourceStart, block.sourceEnd))}`);
+}
+
+function parseBlock(source: string, file: string, block: DesignBlock): { design?: GherkinDesign; diagnostics: Diagnostic[] } {
   const diagnostics: Diagnostic[] = [];
   const starts = lineStarts(source);
   const blockLocation = { file, ...positionAt(starts, block.sourceStart) };

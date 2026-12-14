@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type ts from "typescript";
 import type { TypeScript } from "./typescript.ts";
+import { count, identity } from "./profile.ts";
 
 export interface PackageSelection {
   /** Declarations whose types participate in the imported binding, keyed by the program's file name. */
@@ -55,6 +56,7 @@ export function selectPackageDependencies(
   const isLibrary = (file: ts.SourceFile) => {
     const known = libraryCache.get(file.fileName);
     if (known !== undefined) return known;
+    count("package-deps.is-compiler-library", file.fileName);
     const value = isCompilerLibrary(program, file, defaultLibDirectory);
     libraryCache.set(file.fileName, value);
     return value;
@@ -81,6 +83,7 @@ export function selectPackageDependencies(
   };
   const moduleTarget = (literal: ts.StringLiteralLike): { target: string | undefined; bound: string[]; mode: ts.ResolutionMode } => {
     const file = literal.getSourceFile();
+    count("package-deps.module-target", () => identity(literal));
     const mode = ts.getModeForUsageLocation(file, literal, program.getCompilerOptions());
     const resolved = resolveModule(literal.text, file.fileName, mode);
     // A runtime package may have no own .d.ts while the checker binds its import to an ambient declaration.
@@ -118,6 +121,7 @@ export function selectPackageDependencies(
     const seen = selected[Number(fromGlobal)];
     if (seen.has(node)) return;
     seen.add(node);
+    count("package-deps.select-declaration", () => `${identity(node)}:${fromGlobal}`);
     const nodes = declarations.get(file.fileName) ?? [];
     if (!nodes.includes(node)) nodes.push(node);
     declarations.set(file.fileName, nodes);
@@ -174,6 +178,7 @@ export function selectPackageDependencies(
     const seen = visited[Number(fromGlobal)];
     if (seen.has(symbol)) return;
     seen.add(symbol);
+    count("package-deps.follow-symbol", () => `${identity(symbol)}:${fromGlobal}`);
     const module = !!(symbol.flags & (ts.SymbolFlags.ValueModule | ts.SymbolFlags.NamespaceModule));
     for (const declaration of symbol.declarations ?? []) {
       if (module && (ts.isSourceFile(declaration) || ts.isModuleDeclaration(declaration))) {
@@ -208,7 +213,10 @@ export function selectPackageDependencies(
     // without following all namespace exports, which would select unrelated declarations from valid imports.
     if (root !== member) for (const binding of checker.getSymbolAtLocation(root)?.declarations ?? []) missingImport(binding);
   };
+  // Counted here and reported once: a counter per visited node would cost more than the visit.
+  let visits = 0;
   const visit = (node: ts.Node, fromGlobal = false): void => {
+    visits += 1;
     // Inferred source types (typeof schema, factory results) depend on value initializers and their helpers too.
     if ((followSourceValues || fromGlobal) && !node.getSourceFile().isDeclarationFile && ts.isIdentifier(node)) {
       const symbol = checker.getSymbolAtLocation(node);
@@ -300,6 +308,7 @@ export function selectPackageDependencies(
     }
   }
   for (const routes of routing.values()) routes.sort();
+  count("package-deps.visited-nodes", entry.fileName, visits);
   for (const fileName of moduleDependencies) globalDependencies.delete(fileName);
   return { declarations, dependencies: [...dependencies], globalDependencies, routing, unresolved };
 }

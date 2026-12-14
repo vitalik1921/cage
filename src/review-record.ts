@@ -7,6 +7,7 @@ import { toProjectPath } from "./location.ts";
 import { isText, parseRecordText, readRecordFile, writeRecordFile } from "./record-file.ts";
 import { formatDiagnostic, plural } from "./report.ts";
 import { collectMaterial, createFileReader, externalUses, fingerprintOf, type Material } from "./review-material.ts";
+import { span } from "./profile.ts";
 
 /** Relative to the project root. */
 export const REVIEW_FILE = ".cage/review.json";
@@ -187,9 +188,9 @@ export function checkReviews(root: string, result: ImplementationPhaseResult, le
       });
       continue;
     }
-    const material = collectMaterial(result, contract.name, read);
+    const material = span("review.collect-material", () => collectMaterial(result, contract.name, read), contract.name);
     diagnostics.push(...materialErrors(material));
-    const { fingerprint, digests } = fingerprintOf(material.parts, entry.fingerprint);
+    const { fingerprint, digests } = span("review.fingerprint", () => fingerprintOf(material.parts, entry.fingerprint), contract.name);
     if (fingerprint !== entry.fingerprint) {
       const changed = Object.keys(digests).filter((key) => entry.material[key] !== digests[key]);
       const removed = Object.keys(entry.material).filter((key) => !Object.hasOwn(digests, key));
@@ -199,7 +200,7 @@ export function checkReviews(root: string, result: ImplementationPhaseResult, le
       const shown = what.length > MAX_LISTED_PARTS ? [...what.slice(0, MAX_LISTED_PARTS), `and ${what.length - MAX_LISTED_PARTS} more: \`cage review ${contract.name}\` lists them`] : what;
       const since = what.length > 0 ? `\n${shown.map((item) => `- ${item}`).join("\n")}` : ": no part differs, the fingerprint does";
       // A changed declaration is a changed promise: whoever imports its implementation from outside the module relies on the old one.
-      const users = changed.includes("contract") && result.compiler ? externalUses(root, result.compiler.ts, result.compiler.overlay, material.implementations, contract.module, contract.members.map((member) => member.name), sourceFiles) : [];
+      const users = changed.includes("contract") && result.compiler ? span("review.external-uses", () => externalUses(root, result.compiler!.ts, result.compiler!.overlay, material.implementations, contract.module, contract.members.map((member) => member.name), sourceFiles), contract.name) : [];
       const outside = users.length > 0 ? `\nused outside the module by ${users.map((use) => `${use.file}:${use.line}${use.members.length > 0 ? ` (${use.members.join(", ")})` : ""}`).join(", ")}` : "";
       // An acceptance was never a review; it is named as such.
       const record = `${contract.name}${entry.accepted ? " (accepted without a review)" : ""}${since}`;

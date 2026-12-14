@@ -1,6 +1,7 @@
 import type ts from "typescript";
 import type { TypeScript } from "./typescript.ts";
 import { codeFingerprintText, fileDirectiveRanges } from "./review-fingerprint.ts";
+import { count, span } from "./profile.ts";
 import { objectMembers, readMember } from "./review-members.ts";
 
 export interface Slice {
@@ -58,7 +59,8 @@ export function dependencySlices(
     useCaseSensitiveFileNames: () => true,
     getNewLine: () => "\n",
   };
-  const program = ts.createProgram({ rootNames: [...sources.keys()], options: { noLib: true, noResolve: true, noEmit: true, allowJs: true, types: [] }, host });
+  for (const file of sources.keys()) count("review.slice-program-file", file);
+  const program = span("review.slice-program", () => ts.createProgram({ rootNames: [...sources.keys()], options: { noLib: true, noResolve: true, noEmit: true, allowJs: true, types: [] }, host }));
   const checker = program.getTypeChecker();
   const dependencySet = new Set(dependencies);
   const selections = new Map(dependencies.map((file) => [file, new Set<ts.Statement>()]));

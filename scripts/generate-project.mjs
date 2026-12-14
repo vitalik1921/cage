@@ -14,6 +14,7 @@ const unit = index => `Unit${pad(index + 1, 4)}`;
 const moduleName = index => `m${pad(index + 1, 3)}`;
 const factor = index => (index % 7) + 2;
 
+export const designFile = index => `src/${moduleName(Math.floor(index / PER_MODULE))}/${moduleName(Math.floor(index / PER_MODULE))}.cage.mdx`;
 export const testFile = index => `tests/${moduleName(Math.floor(index / PER_MODULE))}/${unit(index).toLowerCase()}.test.ts`;
 
 /** The files of a project with `contracts` contracts, as project-relative path → text. */

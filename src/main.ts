@@ -16,6 +16,7 @@ import { runLock } from "./lock-command.ts";
 import { acceptContracts, formatAcceptReport, formatRecordReport, recordVerdicts } from "./review-record.ts";
 import { formatReviewIndexMarkdown, formatReviewMarkdown, runReview, runReviewIndex, type Included } from "./review.ts";
 import { formatCheckReport, formatLockReport, limitCheckReport } from "./report.ts";
+import { span } from "./profile.ts";
 
 export interface CliIo {
   cwd: string;
@@ -228,7 +229,7 @@ function run(argv: readonly string[], io: CliIo): number {
     return exitCode(report.diagnostics);
   }
 
-  const { config, diagnostics } = loadConfig(root, values.config);
+  const { config, diagnostics } = span("config", () => loadConfig(root, values.config));
   const print = (report: { diagnostics: Diagnostic[] }, text: string) => {
     io.stdout(format === "json" ? `${JSON.stringify(report, null, 2)}\n` : text);
     return exitCode(report.diagnostics);
@@ -251,7 +252,7 @@ function run(argv: readonly string[], io: CliIo): number {
     tsconfig: config.tsconfig,
     designImportableTypes: config.designImportableTypes,
     // With an unusable configuration there is no scope: only its errors are reported.
-    designs: diagnostics.length > 0 ? [] : discoverDesigns(root, config),
+    designs: diagnostics.length > 0 ? [] : span("discover-designs", () => discoverDesigns(root, config)),
     designPatterns: config.designs,
     problems: diagnostics,
   };
@@ -261,11 +262,11 @@ function run(argv: readonly string[], io: CliIo): number {
   if (command === "check") {
     const phase = values.phase === "lint" ? "lint" : values.phase === "design" ? "design" : "implementation";
     // Design and lint do not look at implementation/test files, so they do not search for them either.
-    const sources = phase !== "implementation" || diagnostics.length > 0 ? { implementations: [], tests: [] } : discoverSources(root, config);
-    const report = runCheck({ ...scope, sources, testAdapter: config.testAdapter, coverage: config.coverage, examples: config.examples, lint: config.lint, reviewScope }, phase, { lockBase: values.base, review: config.review });
+    const sources = phase !== "implementation" || diagnostics.length > 0 ? { implementations: [], tests: [] } : span("discover-sources", () => discoverSources(root, config));
+    const report = span("check", () => runCheck({ ...scope, sources, testAdapter: config.testAdapter, coverage: config.coverage, examples: config.examples, lint: config.lint, reviewScope }, phase, { lockBase: values.base, review: config.review }));
     // What is shown is limited; the exit code is of everything that was found. JSON limits single diagnostics, text groups.
     const max = maxDiagnostics ?? config.maxDiagnostics;
-    io.stdout(format === "json" ? `${JSON.stringify(limitCheckReport(report, max), null, 2)}\n` : formatCheckReport(report, max));
+    io.stdout(span("format-report", () => format === "json" ? `${JSON.stringify(limitCheckReport(report, max), null, 2)}\n` : formatCheckReport(report, max)));
     return exitCode(report.diagnostics);
   }
   if (command === "graph") {
@@ -277,8 +278,8 @@ function run(argv: readonly string[], io: CliIo): number {
     return print(report, formatLockReport(report));
   }
   if (command === "gate") {
-    const sources = diagnostics.length > 0 ? { implementations: [], tests: [] } : discoverSources(root, config);
-    const { exitCode, feedback } = runGate({ ...scope, sources, testAdapter: config.testAdapter, coverage: config.coverage, examples: config.examples, lint: config.lint, reviewScope }, { lockBase: values.base, review: config.review }, parseHookInput(io.stdin), maxDiagnostics ?? config.maxDiagnostics);
+    const sources = diagnostics.length > 0 ? { implementations: [], tests: [] } : span("discover-sources", () => discoverSources(root, config));
+    const { exitCode, feedback } = span("gate", () => runGate({ ...scope, sources, testAdapter: config.testAdapter, coverage: config.coverage, examples: config.examples, lint: config.lint, reviewScope }, { lockBase: values.base, review: config.review }, parseHookInput(io.stdin), maxDiagnostics ?? config.maxDiagnostics));
     if (feedback !== "") io.stderr(feedback);
     return exitCode;
   }

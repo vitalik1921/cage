@@ -8,6 +8,7 @@ import { toProjectPath } from "./location.ts";
 import { compareLocks, compareWithBase, readBaseLocks, readLockFile } from "./locks.ts";
 import { checkReviews, type ReviewStatus } from "./review-record.ts";
 import { readStrictOptions, type StrictOptions, type TypeScriptInfo } from "./typescript.ts";
+import { span } from "./profile.ts";
 
 export type Phase = "design" | "implementation" | "lint";
 
@@ -100,13 +101,13 @@ export interface CheckOptions {
 
 export function runCheck(options: ImplementationPhaseOptions, phase: Phase, { lockBase, review = "off" }: CheckOptions = {}): CheckReport {
   const root = path.resolve(options.root);
-  const design = phase === "lint" ? checkLint(options, options.lint) : phase === "design" ? checkDesignPhase(options) : undefined;
-  const result: ImplementationPhaseResult = design ? { ...design, root, reviewScope: options.reviewScope ?? DEFAULT_REVIEW_SCOPE, designSound: !hasErrors(design.diagnostics), linking: null } : checkImplementationPhase(options);
+  const design = phase === "lint" ? span("lint", () => checkLint(options, options.lint)) : phase === "design" ? span("design-phase", () => checkDesignPhase(options)) : undefined;
+  const result: ImplementationPhaseResult = design ? { ...design, root, reviewScope: options.reviewScope ?? DEFAULT_REVIEW_SCOPE, designSound: !hasErrors(design.diagnostics), linking: null } : span("implementation-phase", () => checkImplementationPhase(options));
   const { index, linking, typescript, compiler, diagnostics } = result;
   // Locks are compared with designs that are sound: a rejected declaration would look like a lock that was lifted.
   const designsAreSound = index !== null && result.designSound;
   const configured = (options.problems?.length ?? 0) === 0;
-  if (phase !== "lint" && configured && (designsAreSound || lockBase !== undefined)) {
+  if (phase !== "lint" && configured && (designsAreSound || lockBase !== undefined)) span("locks", () => {
     const lockFile = readLockFile(root);
     diagnostics.push(...lockFile.diagnostics);
     if (lockFile.diagnostics.length === 0 && designsAreSound) {
@@ -118,18 +119,18 @@ export function runCheck(options: ImplementationPhaseOptions, phase: Phase, { lo
       diagnostics.push(...base.diagnostics, ...compareWithBase(base.entries, lockFile.entries, lockBase));
     }
     diagnostics.sort(compareDiagnostics);
-  }
+  });
   // Reviews are about material that only the full check establishes: implementations and tests.
   let reviewStatus: Map<string, ReviewStatus> | null = null;
   if (configured && review !== "off" && phase === "implementation" && result.linking) {
-    const reviews = checkReviews(root, result, review, options.sources.implementations);
+    const reviews = span("reviews", () => checkReviews(root, result, review, options.sources.implementations));
     diagnostics.push(...reviews.diagnostics);
     diagnostics.sort(compareDiagnostics);
     reviewStatus = reviews.status;
   }
   if (configured && phase === "implementation" && options.lint !== false) {
     const existing = new Set(diagnostics.map(diagnostic => JSON.stringify([diagnostic.code, diagnostic.file, diagnostic.line, diagnostic.column])));
-    diagnostics.push(...checkLint(options, options.lint).diagnostics.filter(diagnostic => !existing.has(JSON.stringify([diagnostic.code, diagnostic.file, diagnostic.line, diagnostic.column]))));
+    diagnostics.push(...span("lint", () => checkLint(options, options.lint)).diagnostics.filter(diagnostic => !existing.has(JSON.stringify([diagnostic.code, diagnostic.file, diagnostic.line, diagnostic.column]))));
   }
   const linkedTestCount = (contract: string, id: string) => (linking ? testsLinkedTo(linking.tests, contract, id).length : null);
   const reviewOf = (contract: string, id: string): string | null => {

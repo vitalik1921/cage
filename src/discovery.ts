@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Config } from "./config.ts";
+import { count } from "./profile.ts";
 import { CAGE_DIRECTORY, VIRTUAL_FILE_NAME } from "./extraction.ts";
 
 /** A module: the directory that holds its design documents. */
@@ -97,11 +98,13 @@ export function findFiles(root: string, patterns: readonly string[], exclude: re
 
   const found: string[] = [];
   const walk = (directory: string) => {
+    count("discovery.read-directory", directory);
     for (const entry of fs.readdirSync(path.join(root, directory), { withFileTypes: true })) {
       const file = directory === "" ? entry.name : `${directory}/${entry.name}`;
       if (entry.isDirectory()) {
         if (patterns.some((pattern) => mayMatchBelow(file, pattern)) && !matches(excludedDirectories, file)) walk(file);
       } else if (entry.isFile() && matches(patterns, file) && !matches(exclude, file)) {
+        count("discovery.matched-file", file);
         found.push(file);
       }
     }

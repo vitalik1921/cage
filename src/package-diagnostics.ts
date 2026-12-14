@@ -1,5 +1,6 @@
 import type ts from "typescript";
 import type { Overlay, TypeScript } from "./typescript.ts";
+import { span } from "./profile.ts";
 
 /** Declaration nodes selected by a design's imports, grouped by their compiler file name. */
 export interface PackageDiagnosticSelection {
@@ -33,7 +34,7 @@ export function createPackageDiagnostics(ts: TypeScript, overlay: Pick<Overlay, 
       : program;
     const sourceFile = checkingProgram.getSourceFile(fileName);
     const errors = sourceFile
-      ? [...checkingProgram.getSyntacticDiagnostics(sourceFile), ...checkingProgram.getSemanticDiagnostics(sourceFile)]
+      ? span("ts.package-diagnostics", () => [...checkingProgram!.getSyntacticDiagnostics(sourceFile), ...checkingProgram!.getSemanticDiagnostics(sourceFile)], fileName)
           .filter((diagnostic) => diagnostic.category === ts.DiagnosticCategory.Error)
       : [];
     cached.set(fileName, errors);

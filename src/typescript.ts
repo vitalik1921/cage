@@ -1,7 +1,9 @@
+import crypto from "node:crypto";
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import type ts from "typescript";
+import { count, note, span } from "./profile.ts";
 
 /** The compiler API. Always the loaded instance, never a static import: see `loadTypeScript`. */
 export type TypeScript = typeof ts;
@@ -26,6 +28,14 @@ export interface TypeScriptInfo {
  * `NODE_PATH` or a global folder is not the project's.
  */
 export function loadTypeScript(root: string): { ts: TypeScript; info: TypeScriptInfo } {
+  return span("ts.load", () => {
+    const loaded = findTypeScript(root);
+    note("typescript", loaded.info);
+    return loaded;
+  }, root);
+}
+
+function findTypeScript(root: string): { ts: TypeScript; info: TypeScriptInfo } {
   const require = createRequire(path.join(root, "package.json"));
   let fallbackReason: string | undefined;
   if (isInstalledIn(root, require)) {
@@ -82,6 +92,10 @@ export interface CompilerSetup {
  * TypeScript 5.
  */
 export function readCompilerOptions(ts: TypeScript, tsconfigFile: string): CompilerSetup {
+  return span("ts.read-tsconfig", () => parseCompilerOptions(ts, tsconfigFile), tsconfigFile);
+}
+
+function parseCompilerOptions(ts: TypeScript, tsconfigFile: string): CompilerSetup {
   const unrecoverable: ts.Diagnostic[] = [];
   const parsed = ts.getParsedCommandLineOfConfigFile(tsconfigFile, undefined, {
     ...ts.sys,
@@ -162,33 +176,54 @@ export function createOverlay(ts: TypeScript, options: ts.CompilerOptions, initi
 
   const host: ts.CompilerHost = {
     ...base,
-    fileExists: (fileName) => overlayText(fileName) !== undefined || base.fileExists(fileName),
-    directoryExists: (directory) => directories.has(key(directory)) || (base.directoryExists?.(directory) ?? false),
-    readFile: (fileName) => overlayText(fileName) ?? base.readFile(fileName),
+    fileExists: (fileName) => {
+      count("ts.host.file-exists", fileName);
+      return overlayText(fileName) !== undefined || base.fileExists(fileName);
+    },
+    directoryExists: (directory) => {
+      count("ts.host.directory-exists", directory);
+      return directories.has(key(directory)) || (base.directoryExists?.(directory) ?? false);
+    },
+    readFile: (fileName) => {
+      count("ts.host.read-file", fileName);
+      return overlayText(fileName) ?? base.readFile(fileName);
+    },
     realpath: (fileName) => (overlayText(fileName) !== undefined ? fileName : (base.realpath?.(fileName) ?? fileName)),
     getSourceFile: (fileName, languageVersion, onError, shouldCreateNewSourceFile) => {
+      count("ts.host.source-file-request", fileName);
       const cached = parsed.get(key(fileName));
       if (cached) return cached;
       const text = overlayText(fileName);
-      const sourceFile =
-        text === undefined ? base.getSourceFile(fileName, languageVersion, onError, shouldCreateNewSourceFile) : ts.createSourceFile(fileName, text, languageVersion, true);
+      const sourceFile = span("ts.parse-source-file", () =>
+        text === undefined ? base.getSourceFile(fileName, languageVersion, onError, shouldCreateNewSourceFile) : ts.createSourceFile(fileName, text, languageVersion, true), fileName);
       // A file that could not be read is not remembered: the next program asks again and gets the reason.
       if (sourceFile) parsed.set(key(fileName), sourceFile);
       return sourceFile;
     },
   };
-  const resolveModuleFull = (specifier: string, fromFile: string, mode: ts.ResolutionMode) =>
-    ts.resolveModuleName(specifier, fromFile, options, host, moduleResolutions, undefined, mode).resolvedModule;
+  const resolveModuleFull = (specifier: string, fromFile: string, mode: ts.ResolutionMode) => {
+    return span("ts.resolve-module", () => ts.resolveModuleName(specifier, fromFile, options, host, moduleResolutions, undefined, mode).resolvedModule, () => `${specifier}\0${path.dirname(fromFile)}\0${mode}`);
+  };
   const resolve = (specifier: string, fromFile: string, mode: ts.ResolutionMode) => resolveModuleFull(specifier, fromFile, mode)?.resolvedFileName;
   return {
     add,
-    createProgram: (rootNames, alternative) => ts.createProgram({ rootNames, options: alternative?.options ?? options, host, oldProgram: alternative?.oldProgram }),
+    createProgram: (rootNames, alternative) => {
+      count("ts.program-roots", () => programKey(rootNames, alternative?.options ?? options), rootNames.length);
+      return span("ts.create-program", () => ts.createProgram({ rootNames, options: alternative?.options ?? options, host, oldProgram: alternative?.oldProgram }), () => programKey(rootNames, alternative?.options ?? options));
+    },
     resolveModule: (specifier, from) => resolve(specifier.text, from.fileName, ts.getModeForUsageLocation(from, specifier, options)),
-    resolveFrom: (specifier, fromFile) => resolve(specifier, fromFile, ts.getImpliedNodeFormatForFile(fromFile, undefined, host, options)),
+    resolveFrom: (specifier, fromFile) => resolve(specifier, fromFile, span("ts.implied-node-format", () => ts.getImpliedNodeFormatForFile(fromFile, undefined, host, options), fromFile)),
     resolveModuleFull,
-    resolveTypeReference: (name, fromFile, mode) => ts.resolveTypeReferenceDirective(name, fromFile, options, host, undefined, typeResolutions, mode).resolvedTypeReferenceDirective,
+    resolveTypeReference: (name, fromFile, mode) => {
+      return span("ts.resolve-type-reference", () => ts.resolveTypeReferenceDirective(name, fromFile, options, host, undefined, typeResolutions, mode).resolvedTypeReferenceDirective, () => `${name}\0${path.dirname(fromFile)}\0${mode}`);
+    },
     sameFile: (a, b) => key(a) === key(b),
   };
+}
+
+/** The identity of a program's inputs for the profile: its sorted roots and its options. */
+function programKey(rootNames: readonly string[], options: ts.CompilerOptions): string {
+  return `${rootNames.length} roots ${crypto.createHash("sha256").update(JSON.stringify([[...rootNames].sort(), options])).digest("hex").slice(0, 16)}`;
 }
 
 /** A program whose roots are the given in-memory texts. */

@@ -12,6 +12,7 @@ import type { Overlay, TypeScript } from "./typescript.ts";
 import { dependencySlices, sliceNodes } from "./review-slice.ts";
 import { codeFingerprintText } from "./review-fingerprint.ts";
 import { packageMaterial } from "./package-types.ts";
+import { count, span } from "./profile.ts";
 
 /** A file the reviewer reads, once, whatever number of contracts it serves. Its text has `\n` line endings whatever the disk has. */
 export interface PacketFile {
@@ -105,6 +106,7 @@ function sourceReader(read: FileReader, ts: TypeScript): (file: string, text: st
   return (file, text) => {
     let source = sources.get(file);
     if (!source || source.text !== text) {
+      count("review.parse-source", file);
       source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
       sources.set(file, source);
     }
@@ -139,6 +141,7 @@ export function createFileReader(root: string, diagnostics: Diagnostic[], source
       return undefined;
     }
     try {
+      if (sources?.get(file) === undefined && text === undefined) count("file.read", path.join(root, file));
       const normalized = (sources?.get(file) ?? text ?? stripBom(fs.readFileSync(path.join(root, file), "utf8"))).replace(/\r\n?/g, "\n");
       const loaded = { path: file, role, text: normalized, digest: digestOf(normalized) };
       files.set(file, loaded);
@@ -261,7 +264,7 @@ export function collectMaterial(result: ImplementationPhaseResult, name: string,
   const ownFiles = new Set([...implementations.map((implementation) => implementation.location.file), ...testFiles]);
   const otherImplementations = new Set((linking?.implementations ?? []).map((implementation) => implementation.location.file).filter((file) => !ownFiles.has(file)));
   const closure = compiler
-    ? dependencyClosure(result.root, compiler.ts, compiler.overlay, [...ownFiles].sort(compareText).map((file) => ({ file, text: textOf(file) ?? "" })), ownFiles, otherImplementations, result.reviewScope, (file) => read(file, "dependency")?.text, snapshot)
+    ? span("review.dependency-closure", () => dependencyClosure(result.root, compiler.ts, compiler.overlay, [...ownFiles].sort(compareText).map((file) => ({ file, text: textOf(file) ?? "" })), ownFiles, otherImplementations, result.reviewScope, (file) => read(file, "dependency")?.text, snapshot), name)
     : { files: [], beyond: [], unreadable: [] };
   for (const dependency of closure.files) {
     parse(dependency.file, dependency.text);
@@ -272,7 +275,7 @@ export function collectMaterial(result: ImplementationPhaseResult, name: string,
     const resolved = compiler.overlay.resolveFrom(specifier, path.join(result.root, file));
     return resolved ? toProjectPath(result.root, resolved) : undefined;
   }, members) : undefined;
-  const slices = slice(true);
+  const slices = span("review.dependency-slices", () => slice(true), name);
   let previous: ReturnType<typeof slice>;
   const old = () => previous ??= slice(false);
   roots.forEach(({ part }, i) => { if (slices) Object.assign(part, slices.roots[i]); });
@@ -581,12 +584,14 @@ export function externalUses(
     if (moduleId === "." || file.startsWith(`${moduleId}/`) || implementationFiles.has(file)) continue;
     let text: string;
     try {
+      count("file.read", path.join(root, file));
       text = stripBom(fs.readFileSync(path.join(root, file), "utf8"));
     } catch {
       continue;
     }
     if (!mentions.test(text)) continue;
     const fileName = path.join(root, file);
+    count("review.external-uses.parse", file);
     const sourceFile = ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, false);
     for (const statement of sourceFile.statements) {
       if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue;

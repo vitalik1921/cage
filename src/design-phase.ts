@@ -23,6 +23,7 @@ import {
   type TypeScript,
   type TypeScriptInfo,
 } from "./typescript.ts";
+import { count, span } from "./profile.ts";
 
 /** One `*.cage.mdx` document of a module. */
 export interface DesignDocument {
@@ -97,10 +98,10 @@ export function checkDesignPhase(options: DesignPhaseOptions): DesignPhaseResult
   diagnostics.push(...(options.problems ?? []));
   if (failed()) return done();
 
-  readDocuments(ts, root, options.designs, options.designPatterns ?? [], options.documents, modules, diagnostics);
+  span("read-documents", () => readDocuments(ts, root, options.designs, options.designPatterns ?? [], options.documents, modules, diagnostics));
   if (failed()) return done();
 
-  diagnostics.push(...checkBlocks(ts, root, modules));
+  diagnostics.push(...span("check-blocks", () => checkBlocks(ts, root, modules)));
   if (failed()) return done();
 
   // With an unreadable tsconfig, invalid options or missing global types every other result is unreliable.
@@ -110,22 +111,22 @@ export function checkDesignPhase(options: DesignPhaseOptions): DesignPhaseResult
   environment(createConverter(ts, root, undefined, new Map()), setup.errors);
   if (failed()) return done();
 
-  const overlay = createOverlayProgram(ts, setup.options, new Map(modules.map((module) => [module.virtualFile, module.generated.text])));
+  const overlay = span("program.designs", () => createOverlayProgram(ts, setup.options, new Map(modules.map((module) => [module.virtualFile, module.generated.text]))));
   // Package types see the same ambient declarations as the implementation comparison. This matters even
   // without designated imports: otherwise skipLibCheck could recover a missing global as any here while
   // the full program resolves it to unfingerprinted project declarations later. Only the selected graph
   // is diagnosed and fingerprinted, never unrelated project implementation errors.
-  const importsExternalTypes = modules.some(module => requireSourceFile(overlay.program, module.virtualFile).statements.some(statement => {
+  const importsExternalTypes = span("find-external-imports", () => modules.some(module => requireSourceFile(overlay.program, module.virtualFile).statements.some(statement => {
     if (!ts.isImportDeclaration(statement) || !ts.isStringLiteralLike(statement.moduleSpecifier)) return false;
     const resolved = overlay.resolveModule(statement.moduleSpecifier, statement.getSourceFile());
     return resolved !== undefined && !modules.some(target => overlay.sameFile(target.virtualFile, resolved));
-  }));
-  if (options.designImportableTypes?.length || importsExternalTypes) overlay.program = overlay.createProgram([...overlay.program.getRootFileNames(), ...setup.fileNames]);
+  })));
+  if (options.designImportableTypes?.length || importsExternalTypes) overlay.program = span("program.designs-and-project", () => overlay.createProgram([...overlay.program.getRootFileNames(), ...setup.fileNames]));
   const origins = new Map(
     modules.map((module): [ts.SourceFile, Origin] => [requireSourceFile(overlay.program, module.virtualFile), { module, extracted: module.generated }]),
   );
   const convert = createConverter(ts, root, overlay.program, origins);
-  environment(convert, [...overlay.program.getOptionsDiagnostics(), ...overlay.program.getGlobalDiagnostics()]);
+  environment(convert, span("global-diagnostics", () => [...overlay.program.getOptionsDiagnostics(), ...overlay.program.getGlobalDiagnostics()]));
   if (failed()) return done();
   result.compiler = { ts, options: setup.options, fileNames: setup.fileNames, overlay };
 
@@ -141,9 +142,9 @@ export function checkDesignPhase(options: DesignPhaseOptions): DesignPhaseResult
     blockOf: (offset) => blockAt(origin.module.generated, offset),
     writtenSpecifier: (specifier) => origin.module.generated.writtenSpecifiers.get(specifier.getStart(sourceFile)) ?? specifier.text,
   }));
-  const packages = createPackageTypesResolver(ts, root, overlay, overlay.program, setup.options, options.designImportableTypes);
+  const packages = span("package-resolver-setup", () => createPackageTypesResolver(ts, root, overlay, overlay.program, setup.options, options.designImportableTypes));
   const packageSpecifiers: { specifier: ts.StringLiteralLike; from: ts.SourceFile }[] = [];
-  const indexed = indexDesigns(
+  const indexed = span("index-designs", () => indexDesigns(
     ts,
     designs,
     (specifier, from): ImportTarget => {
@@ -160,47 +161,48 @@ export function checkDesignPhase(options: DesignPhaseOptions): DesignPhaseResult
       packageSpecifiers.push({ specifier, from });
       return { package: found.entry };
     },
-  );
+  ));
   result.index = indexed.index;
   diagnostics.push(...indexed.diagnostics);
   // An import that is not allowed would show up again as an unresolved module or as types read from the disk.
   // The index has now collected the actual imported names, including members used through namespace imports.
   // Select their declaration graph before checking types or recording review material.
-  for (const { specifier, from } of packageSpecifiers) {
+  span("package-select", () => { for (const { specifier, from } of packageSpecifiers) {
     const origin = origins.get(from)!;
     const written = origin.module.generated.writtenSpecifiers.get(specifier.getStart(from)) ?? specifier.text;
     const entry = indexed.index.packages.find((candidate) => candidate.module === origin.module.moduleId && candidate.specifier === written);
     if (!entry) continue;
+    count("package-select.import", () => `${origin.module.moduleId}\0${written}\0${entry.names.join(",")}`);
     const found = packages.select(specifier.text, from.fileName, ts.getModeForUsageLocation(from, specifier, setup.options), entry.names);
     if ("problem" in found) diagnostics.push({ code: "E_DESIGN_IMPORT", severity: "error", message: `"${written}" ${found.problem}`, ...designs.find((design) => design.sourceFile === from)!.locate(specifier.getStart(from)) });
     else entry.files = found.entry.files;
-  }
+  } });
   if (failed("E_DESIGN_IMPORT", "E_DESIGN_OUT_OF_SCOPE")) return done();
 
   for (const sourceFile of origins.keys()) {
-    const found = [...overlay.program.getSyntacticDiagnostics(sourceFile), ...overlay.program.getSemanticDiagnostics(sourceFile)];
+    const found = span("ts.design-diagnostics", () => [...overlay.program.getSyntacticDiagnostics(sourceFile), ...overlay.program.getSemanticDiagnostics(sourceFile)], sourceFile.fileName);
     diagnostics.push(...found.map((diagnostic) => convert("E_TYPESCRIPT", diagnostic)));
   }
   // What a contract inherits is known from the resolved types only, and only types without errors can be relied on.
   if (failed()) return done();
-  const bound = bindGherkinRules(modules, indexed.index, (contract, member) => {
+  const bound = span("gherkin-bind", () => bindGherkinRules(modules, indexed.index, (contract, member) => {
     const design = designs.find(design => design.moduleId === contract.module)!;
     const node = design.sourceFile.statements.find((node): node is ts.InterfaceDeclaration => ts.isInterfaceDeclaration(node) && node.name.text === contract.name);
     return node !== undefined && overlay.program.getTypeChecker().getPropertyOfType(overlay.program.getTypeChecker().getTypeAtLocation(node), member) !== undefined;
-  });
+  }));
   // A Gherkin promise is an invariant even though no JSDoc tag supplied it.
   for (let i = diagnostics.length - 1; i >= 0; i--) {
     if (diagnostics[i].code === "W_NO_INVARIANTS" && bound.carriers.has(diagnostics[i].contract!)) diagnostics.splice(i, 1);
   }
   diagnostics.push(...bound.diagnostics);
   if (failed()) return done();
-  diagnostics.push(...resolveInheritance(ts, overlay.program.getTypeChecker(), designs, indexed.index, (file) => {
+  diagnostics.push(...span("inheritance", () => resolveInheritance(ts, overlay.program.getTypeChecker(), designs, indexed.index, (file) => {
     const id = packages.idOf(file);
     const entry = indexed.index.packages.find((entry) => entry.files.some((selected) => selected.id === id));
     if (!entry || !id) return undefined;
     const packageName = /^((?:@[^/]+\/)?[^@/]+)@[^/]+\//.exec(id)?.[1];
     return packageName ? { kind: "package", module: packageName } : { kind: "project", module: entry.name };
-  }));
+  })));
   const instanceChecker = packageInstanceChecker(ts, overlay.program.getTypeChecker(), packageDeclarationFiles(root, indexed.index));
   for (const contract of indexed.index.contracts.filter(contract => contract.packageInstance)) {
     const file = designs.find(design => design.moduleId === contract.module)!.sourceFile;
@@ -212,11 +214,11 @@ export function checkDesignPhase(options: DesignPhaseOptions): DesignPhaseResult
     } else contract.packageInstanceMembers = scope.members;
   }
   // A lock holds the package types its declaration depends on, behind design aliases and bases too.
-  capturePackageLocks(ts, overlay.program.getTypeChecker(), indexed.index, new Map([...origins].map(([sourceFile, origin]) => [sourceFile, origin.module.moduleId])), (specifier, from) => origins.get(from)?.module.generated.writtenSpecifiers.get(specifier.getStart(from)) ?? specifier.text);
+  span("package-locks", () => capturePackageLocks(ts, overlay.program.getTypeChecker(), indexed.index, new Map([...origins].map(([sourceFile, origin]) => [sourceFile, origin.module.moduleId])), (specifier, from) => origins.get(from)?.module.generated.writtenSpecifiers.get(specifier.getStart(from)) ?? specifier.text));
 
   // The declarations each design names from a package, for its reviewers; the type check has bound them.
   const checker = overlay.program.getTypeChecker();
-  for (const { specifier, from } of packageSpecifiers) {
+  span("named-declarations", () => { for (const { specifier, from } of packageSpecifiers) {
     const origin = origins.get(from)!;
     const written = origin.module.generated.writtenSpecifiers.get(specifier.getStart(from)) ?? specifier.text;
     const entry = indexed.index.packages.find((candidate) => candidate.module === origin.module.moduleId && candidate.specifier === written);
@@ -225,7 +227,7 @@ export function checkDesignPhase(options: DesignPhaseOptions): DesignPhaseResult
     for (const declaration of namedDeclarations(ts, checker, specifier, entry.names, packages.idOf)) {
       if (!known.has(`${declaration.id}:${declaration.line}`)) entry.declarations.push(declaration);
     }
-  }
+  } });
   return done();
 }
 
@@ -251,6 +253,7 @@ function readDocuments(ts: TypeScript, root: string, designs: readonly DesignSou
       const file = toProjectPath(root, sourceFile);
       let source: string;
       try {
+        count("file.read", sourceFile);
         source = stripBom(given?.get(sourceFile) ?? fs.readFileSync(sourceFile, "utf8"));
       } catch (cause) {
         diagnostics.push({ code: "E_ENVIRONMENT", severity: "error", message: `cannot read the design document: ${(cause as Error).message}`, file });

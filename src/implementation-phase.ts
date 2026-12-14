@@ -14,6 +14,7 @@ import { packageDeclarationFiles, packageInstanceChecker } from "./package-insta
 import { stripBom, toProjectPath } from "./location.ts";
 import { BINDING_TAGS } from "./metadata.ts";
 import { readTestDeclarations, type RejectedLink, type TestAdapter } from "./test-declarations.ts";
+import { count, span } from "./profile.ts";
 import { createOverlayProgram, readStrictOptions, requireSourceFile, syntaxOnlyOptions, type Overlay, type TypeScript } from "./typescript.ts";
 
 export interface ImplementationPhaseOptions extends DesignPhaseOptions {
@@ -89,7 +90,7 @@ interface TaggedFile {
  */
 export function checkImplementationPhase(options: ImplementationPhaseOptions): ImplementationPhaseResult {
   const root = path.resolve(options.root);
-  const design = checkDesignPhase(options);
+  const design = span("design-phase", () => checkDesignPhase(options));
   const { modules, index, compiler, diagnostics } = design;
   const reviewScope = options.reviewScope ?? DEFAULT_REVIEW_SCOPE;
   if (hasErrors(diagnostics) || !index || !compiler) return { ...design, root, reviewScope, designSound: false, linking: null };
@@ -113,7 +114,7 @@ export function checkImplementationPhase(options: ImplementationPhaseOptions): I
     file,
   });
   const coverage = options.coverage ?? "warn";
-  const { scopes, diagnostics: ignoreProblems } = readModuleScopes(root, modules.map((module) => module.moduleId));
+  const { scopes, diagnostics: ignoreProblems } = span("module-scopes", () => readModuleScopes(root, modules.map((module) => module.moduleId)));
   diagnostics.push(...ignoreProblems);
 
   // Files that mention a binding tag are read closely, and so are the files of a module with a design, which is
@@ -125,6 +126,7 @@ export function checkImplementationPhase(options: ImplementationPhaseOptions): I
       const module = expectDesign && coverage !== "off" ? ownerOf(scopes, file) : undefined;
       const owner = module && !module.ignores(file) ? module : undefined;
       try {
+        count("file.read", fileName);
         const text = stripBom(fs.readFileSync(fileName, "utf8"));
         const tagged = mentionsTag.test(text);
         return tagged || owner ? [{ file, fileName, text, tagged, owner }] : [];
@@ -133,13 +135,14 @@ export function checkImplementationPhase(options: ImplementationPhaseOptions): I
         return [];
       }
     });
-  const testFiles = read(options.sources.tests, false);
+  const testFiles = span("read-test-files", () => read(options.sources.tests, false));
 
   const contracts = new Map(index.contracts.map((contract) => [contract.name, contract]));
-  const { found, implementationFiles, attempted } = findImplementations(ts, root, read(options.sources.implementations, true), contracts, coverage === "require" ? "require" : "warn", diagnostics);
+  const implementationSources = span("read-implementation-files", () => read(options.sources.implementations, true));
+  const { found, implementationFiles, attempted } = span("find-implementations", () => findImplementations(ts, root, implementationSources, contracts, coverage === "require" ? "require" : "warn", diagnostics));
 
   // One in-memory file per implementation asks the compiler whether it fits its contract.
-  const checks = found.map((implementation, order) => {
+  const checks = span("comparison-files", () => found.map((implementation, order) => {
     const contract = contracts.get(implementation.contract)!;
     const implementationFile = path.join(root, implementation.location.file);
     const fileName = `${implementationFile.slice(0, -".ts".length)}.cage-check-${order + 1}.ts`;
@@ -156,20 +159,20 @@ export function checkImplementationPhase(options: ImplementationPhaseOptions): I
       "",
     ].join("\n");
     return { implementation, contract, fileName, text };
-  });
+  }));
   // The compiler gets the very text that was just read, not a second read of the disk.
   const sources = [...implementationFiles, ...testFiles];
   overlay.add(new Map([...sources.map(({ fileName, text }): [string, string] => [fileName, text]), ...checks.map((check): [string, string] => [check.fileName, check.text])]));
 
   // The project's own files are part of the program for the sake of its global declarations.
   const roots = [...compiler.fileNames, ...modules.map((module) => module.virtualFile), ...sources.map(({ fileName }) => fileName), ...checks.map((check) => check.fileName)];
-  const program = overlay.createProgram([...new Set(roots)]);
+  const program = span("program.full", () => overlay.createProgram([...new Set(roots)]));
   const origins = new Map(modules.map((module): [ts.SourceFile, Origin] => [requireSourceFile(program, module.virtualFile), { module, extracted: module.generated }]));
   const convert = createConverter(ts, root, program, origins);
 
   // The design phase checked the compiler setup with the designs alone; with the project's files as roots
   // there can be more, such as a file the tsconfig lists and the disk does not have.
-  const setupProblems = [...program.getOptionsDiagnostics(), ...program.getGlobalDiagnostics()];
+  const setupProblems = span("global-diagnostics", () => [...program.getOptionsDiagnostics(), ...program.getGlobalDiagnostics()]);
   if (setupProblems.length > 0) {
     diagnostics.push(...environmentDiagnostics(convert, tsconfig, setupProblems));
     diagnostics.sort(compareDiagnostics);
@@ -179,13 +182,13 @@ export function checkImplementationPhase(options: ImplementationPhaseOptions): I
   // A file the harness makes a claim about must itself be sound: a type error in it makes its types unreliable.
   for (const { fileName } of implementationFiles) {
     const sourceFile = requireSourceFile(program, fileName);
-    diagnostics.push(...[...program.getSyntacticDiagnostics(sourceFile), ...program.getSemanticDiagnostics(sourceFile)].map((diagnostic) => convert("E_TYPESCRIPT", diagnostic)));
+    diagnostics.push(...span("ts.implementation-diagnostics", () => [...program.getSyntacticDiagnostics(sourceFile), ...program.getSemanticDiagnostics(sourceFile)], fileName).map((diagnostic) => convert("E_TYPESCRIPT", diagnostic)));
   }
 
   const checker = program.getTypeChecker();
   const packageInstances = packageInstanceChecker(ts, checker, packageDeclarationFiles(root, index));
   const shapeBindings: ShapeBinding[] = [];
-  const implementations = checks.map(({ implementation, contract, fileName }): Implementation => {
+  const implementations = span("compare-implementations", () => checks.map(({ implementation, contract, fileName }): Implementation => span("compare-implementation", () => {
     const sourceFile = requireSourceFile(program, fileName);
     const [, , declaration, question] = sourceFile.statements;
     // `value` must have the type of the implementation and be compared with the contract: if either name did not
@@ -194,7 +197,7 @@ export function checkImplementationPhase(options: ImplementationPhaseOptions): I
     if (names.some((name) => !name || !checker.getSymbolAtLocation(name))) {
       throw new Error(`Cannot compare ${implementation.name} in ${implementation.location.file} with contract ${contract.name}: the comparison did not resolve.`);
     }
-    const mismatches = program.getSemanticDiagnostics(sourceFile).filter((diagnostic) => diagnostic.start !== undefined && diagnostic.start >= question.getStart(sourceFile));
+    const mismatches = span("ts.comparison-diagnostics", () => program.getSemanticDiagnostics(sourceFile), fileName).filter((diagnostic) => diagnostic.start !== undefined && diagnostic.start >= question.getStart(sourceFile));
     const checkFile = toProjectPath(root, fileName);
     for (const mismatch of mismatches) {
       const converted = convert("E_TYPE_MISMATCH", mismatch);
@@ -224,11 +227,11 @@ export function checkImplementationPhase(options: ImplementationPhaseOptions): I
     }
     shapeBindings.push({ implementation: result, contract, actual: checker.getTypeFromTypeNode(declaration.declarationList.declarations[0].type), expected: checker.getTypeFromTypeNode(question.expression.type), node: declaration, declaration: classNode, packageInstance });
     return result;
-  });
+  }, `${contract.name}\0${implementation.location.file}#${implementation.name}`)));
 
-  diagnostics.push(...checkContractSurfaces(ts, checker, shapeBindings, packageInstances));
+  diagnostics.push(...span("contract-surfaces", () => checkContractSurfaces(ts, checker, shapeBindings, packageInstances)));
 
-  const { tests, rejected } = readTests(ts, program, overlay, root, convert, options.testAdapter, testFiles, new Map([...contracts].filter(([, contract]) => !contract.family)), index.invariants.filter((invariant) => !contracts.get(invariant.contract)?.family), diagnostics);
+  const { tests, rejected } = span("read-tests", () => readTests(ts, program, overlay, root, convert, options.testAdapter, testFiles, new Map([...contracts].filter(([, contract]) => !contract.family)), index.invariants.filter((invariant) => !contracts.get(invariant.contract)?.family), diagnostics));
 
   for (const contract of contracts.values()) {
     // A rejected `@implements`, or one in a file that could not be read, is already reported; "no implementation" would be its consequence.
@@ -285,7 +288,7 @@ export function checkImplementationPhase(options: ImplementationPhaseOptions): I
     });
   }
 
-  diagnostics.push(...checkExampleLinks(index, tests, rejected, options.examples ?? "warn"));
+  diagnostics.push(...span("example-links", () => checkExampleLinks(index, tests, rejected, options.examples ?? "warn")));
 
   for (const { test, invariants } of warned.values()) {
     diagnostics.push({
@@ -471,7 +474,7 @@ function findImplementations(
   /** Contracts named by an `@implements` that was rejected or is in a file that could not be read. */
   const attempted = new Set<string>();
 
-  const { program } = createOverlayProgram(ts, syntaxOnlyOptions, new Map(files.map(({ fileName, text }) => [fileName, text])));
+  const { program } = span("program.implementation-syntax", () => createOverlayProgram(ts, syntaxOnlyOptions, new Map(files.map(({ fileName, text }) => [fileName, text]))));
   const convert = createConverter(ts, root, program, new Map());
   for (const tagged of files) {
     const sourceFile = requireSourceFile(program, tagged.fileName);
@@ -578,10 +581,10 @@ function readTests(
       for (const contract of namesAfterTag(text, "tests")) rejected.push({ contract, invariants: "all" });
       continue;
     }
-    const read = readTestDeclarations(ts, checker, sourceFile, file, adapter);
+    const read = span("read-test-declarations", () => readTestDeclarations(ts, checker, sourceFile, file, adapter), file);
     diagnostics.push(...read.diagnostics);
     // A file with a broken import cannot be relied on to run any of its tests, whatever each one's own text says.
-    const broken = read.tests.length > 0 ? brokenImport(ts, program, checker, overlay, root, sourceFile, file, adapter) : undefined;
+    const broken = read.tests.length > 0 ? span("broken-imports", () => brokenImport(ts, program, checker, overlay, root, sourceFile, file, adapter), file) : undefined;
     rejected.push(...read.rejected);
     // An unknown contract is reported once, at its `@tests`; what the tests under it cover is then not looked at.
     for (const context of read.contexts) for (const name of context.contracts) if (!contracts.has(name)) diagnostics.push(unknownContract("tests", name, context.location));

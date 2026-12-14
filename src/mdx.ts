@@ -5,6 +5,7 @@ import { unified } from "unified";
 import type { Diagnostic } from "./diagnostic.ts";
 import { parseGherkin, type GherkinDesign } from "./gherkin.ts";
 import { lineStarts, positionAt, splitLines, type Position } from "./location.ts";
+import { contentKey, span } from "./profile.ts";
 
 export interface BlockLine {
   /** Line content without its line ending. */
@@ -35,6 +36,10 @@ const processor = unified().use(remarkParse).use(remarkMdx);
 
 /** `source` is the document text without a byte order mark. */
 export function parseDesignMdx(source: string, file: string, onTree?: (tree: Root) => void): ParsedDesign {
+  return span("mdx.parse", () => parseDocument(source, file, onTree), () => `${file}\0${contentKey(source)}`);
+}
+
+function parseDocument(source: string, file: string, onTree?: (tree: Root) => void): ParsedDesign {
   const starts = lineStarts(source);
   const error = (code: string, message: string, at?: number | Position): Diagnostic => ({
     code,

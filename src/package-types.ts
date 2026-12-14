@@ -5,6 +5,7 @@ import type ts from "typescript";
 import type { DesignIndex, PackageImport, PackageTypesFile } from "./design-model.ts";
 import { compareText } from "./diagnostic.ts";
 import { isCompilerLibrary, selectPackageDependencies, type PackageSelection } from "./package-dependencies.ts";
+import { count, span } from "./profile.ts";
 import { createPackageDiagnostics } from "./package-diagnostics.ts";
 import { toProjectPath } from "./location.ts";
 import type { Overlay, TypeScript } from "./typescript.ts";
@@ -303,6 +304,7 @@ export function createPackageTypesResolver(
     const key = `${allowProject}\n${fileName}`;
     const known = nodes.get(key);
     if (known !== undefined) return known;
+    count("package-types.file-node", fileName);
     const real = realpath(fileName);
     const local = allowProject && within(realRoot, real) && !real.split(path.sep).includes("node_modules");
     const installed = local ? project : installedAt(real);
@@ -315,7 +317,7 @@ export function createPackageTypesResolver(
       if (!local && !isDeclarationFile(real)) node = `${id}, which is not a declaration file: a design takes a package's types from its declarations, never its source or JavaScript`;
       else if (!sourceFile) node = `${id}, which the compiler did not load`;
       else {
-        node = { file: { id, file: shown(real), digest: declarationDigest(ts, sourceFile), text: sourceFile.text.replace(/\r\n?/g, "\n"), routing: [] }, installed };
+        node = { file: { id, file: shown(real), digest: span("package-types.declaration-digest", () => declarationDigest(ts, sourceFile), fileName), text: sourceFile.text.replace(/\r\n?/g, "\n"), routing: [] }, installed };
         ids.set(fileName, id);
         ids.set(real, id);
       }
@@ -469,20 +471,23 @@ export function createPackageTypesResolver(
         }
       }
       const selectionKey = JSON.stringify([sourceFile.fileName, isProject, names]);
+      count("package-types.selection-request", selectionKey);
+      count("package-types.selection-entry", sourceFile.fileName);
       let selection = selections.get(selectionKey);
       if (!selection) {
-        selection = selectPackageDependencies(
+        selection = span("package-types.select-dependencies", () => selectPackageDependencies(
           ts, program.getTypeChecker(), program, sourceFile, names,
           (module, from, usageMode) => overlay.resolveModuleFull(module, from, usageMode)?.resolvedFileName,
           (name, from, usageMode) => overlay.resolveTypeReference(name, from, usageMode)?.resolvedFileName,
           isProject,
           isProjectFile,
-        );
+        ), selectionKey);
         selections.set(selectionKey, selection);
       }
-      const files = closure(rootFile, entered, selection, isProject);
+      const chosen = selection;
+      const files = span("package-types.closure", () => closure(rootFile, entered, chosen, isProject), selectionKey);
       if (typeof files === "string") return { problem: `is not supported: its declarations reach ${files}` };
-      const invalid = diagnostics.diagnosticsFor(selection)[0];
+      const invalid = span("package-types.diagnostics", () => diagnostics.diagnosticsFor(chosen), selectionKey)[0];
       if (invalid) {
         const location = invalid.file && invalid.start !== undefined ? invalid.file.getLineAndCharacterOfPosition(invalid.start) : undefined;
         const where = invalid.file ? `${shown(realpath(invalid.file.fileName))}${location ? `:${location.line + 1}:${location.character + 1}` : ""}` : "a package declaration";

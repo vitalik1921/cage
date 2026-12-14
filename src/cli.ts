@@ -2,6 +2,7 @@
 import fs from "node:fs";
 import tty from "node:tty";
 import { runCli } from "./main.ts";
+import { span, startProfile, writeProfile } from "./profile.ts";
 
 /** The hook's input, when something is piped in. */
 function readStdin(): string | undefined {
@@ -57,10 +58,13 @@ function terminalQuestions(): ((question: string) => string | null) | undefined 
   };
 }
 
-process.exitCode = runCli(process.argv.slice(2), {
+// An internal measurement, off unless asked for in the environment; it changes nothing of what the command does.
+startProfile(process.env.CAGE_PROFILE);
+process.exitCode = span("cli", () => runCli(process.argv.slice(2), {
   cwd: process.cwd(),
   stdin: process.argv[2] === "gate" ? readStdin() : undefined,
   stdout: (text) => process.stdout.write(text),
   stderr: (text) => process.stderr.write(text),
   ask: process.argv[2] === "init" ? terminalQuestions() : undefined,
-});
+}));
+writeProfile(process.argv.slice(2));
