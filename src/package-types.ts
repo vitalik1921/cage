@@ -4,7 +4,7 @@ import path from "node:path";
 import type ts from "typescript";
 import type { DesignIndex, PackageImport, PackageTypesFile } from "./design-model.ts";
 import { compareText } from "./diagnostic.ts";
-import { isCompilerLibrary, selectPackageDependencies, type PackageSelection } from "./package-dependencies.ts";
+import { createPackageTraversal, isCompilerLibrary, packageTraversalSharing, selectPackageDependencies, type PackageSelection, type PackageTraversal } from "./package-dependencies.ts";
 import { count, span } from "./profile.ts";
 import { createPackageDiagnostics } from "./package-diagnostics.ts";
 import { toProjectPath } from "./location.ts";
@@ -134,6 +134,10 @@ export function createPackageTypesResolver(
   // Selection is immutable for this compiler program; provenance, allowlists,
   // diagnostics and the final file limits are still checked for each import.
   const selections = new Map<string, PackageSelection>();
+  // Different names and entries still reach the same declarations: their expansions are shared, each selection keeps
+  // its own visited sets and result.
+  const sharing = packageTraversalSharing.enabled;
+  let traversal: PackageTraversal | undefined;
 
   /** The package.json of a directory, read once: an installed package by its name and version, or why it is none. */
   const manifestAt = (directory: string, folder?: string): Installed | string => {
@@ -481,6 +485,7 @@ export function createPackageTypesResolver(
           (name, from, usageMode) => overlay.resolveTypeReference(name, from, usageMode)?.resolvedFileName,
           isProject,
           isProjectFile,
+          sharing ? (traversal ??= createPackageTraversal(program.getTypeChecker())) : undefined,
         ), selectionKey);
         selections.set(selectionKey, selection);
       }

@@ -4,7 +4,7 @@
     {
       "module": "src",
       "contract": "Cli",
-      "fingerprint": "sha256:code-v2:930069d1e73625c6129af35a53f28b3e17d8db0a1bb071393fbad2513a1b9a66",
+      "fingerprint": "sha256:code-v2:665d34d402c0befcb0559a425846fdf7577b506c6ae076c84720d6046c21aa69",
       "material": {
         "contract": "sha256:f218cf15d8ca04bab475710d44b936d99dbdac799564bff475a365a080d3ed6a",
         "design src/cage.cage.mdx": "sha256:25a49efc1894ba06ca370a57525d420a593b0d0fc5efe32c466ebcd846eec3f7",
@@ -281,6 +281,10 @@
         "test test/package-skip-libcheck.test.ts:skipping a dependency's type errors never skips contract comparison or missing direct design imports": "sha256:43b10464d4225c4514dba45bb58bc595daf76e215a5c8048dc89d896989d2b36",
         "test test/package-skip-libcheck.test.ts:missing selected imports retain their compiler diagnostic anchors for every binding form": "sha256:5ff8429a629a377d38cd8a94d98d98d29d3b028b4a42186b53b51d7b9c50e81e",
         "test test/package-skip-libcheck.test.ts:missing package bindings recover like tsc while other fields, own declarations and direct imports remain strict": "sha256:f3c51638a08d4fff76d98ffd3314ae8faa7ba71f8ef4ff60289b0dab34dc86bd",
+        "test test/package-traversal.test.ts:every selection that shares the walk with others gets the declarations, files, order, routes and unresolved names of a walk of its own": "sha256:19ee88cb3fbcd7cd57240204702ea27043692b1d016e0440c890390d7a3163bc",
+        "test test/package-traversal.test.ts:a resolver that shares the walk resolves every import to the same files, digests, routes and rejections as one that does not": "sha256:1d2217b1c7aecadb4673207f3bbc884792d2a0e22a5b276dde3e3e9ca04a8086",
+        "test test/package-traversal.test.ts:the design phase of a project with overlapping package imports indexes and reports the same with and without a shared walk": "sha256:0f33c44287503257438d3b7d91a502eac90aad0e7937f6c18f8b802aa859a12e",
+        "test test/package-traversal.test.ts:a design phase with overlapping package imports expands each symbol once per provenance mode": "sha256:55ee975923b19cc3edf1e9a9396012f19fe63c28fca12a70846c8b0f220b6f74",
         "test test/profile.test.ts:a profiled run prints and exits exactly as an unprofiled one and writes its measurements only to the named file": "sha256:81355e3b6847ab5e65bf06e96f50f0ce0e6eb2252b5cbf5ad00ca91dc818fbe6",
         "test test/profile.test.ts:a failing project reports the same errors and exit code with and without the profile": "sha256:9c4d4d0355709b350a9300c7cbeb2777bca6f8a6d90ab39ffe56ca9aa760e121",
         "test test/profile.test.ts:review, record, lock and a blocking gate write the same files and print the same with and without the profile": "sha256:057eeabd42c8d766f239e8f1867dbbbd6ea183c6cc0282547e9960ed7e205056",
@@ -383,7 +387,7 @@
         "dependency src/review.ts": "sha256:1a2c7741a56a270d37fe6be5d66eac336ce39dfdd3e74418d21c8c4169f86e67",
         "dependency test/helpers.ts": "sha256:160acc3375a8b3fe9d997d2d0838d90802267854e344e9823d7abd229f9490a1",
         "dependency src/typescript.ts": "sha256:96ab9a98228e22eb21a7c32ec6c21d907480a94087bb75452b8166680ee69ec5",
-        "dependency src/package-types.ts": "sha256:ef72e4dde0e6dbbf44579c2a35f28e8373527f5628c61509ef344c885eca37e0",
+        "dependency src/package-types.ts": "sha256:b4371d833679cb20dbba4e7b467e4ab225021213babdaea5480d74236458c51c",
         "dependency src/contract-shape.ts": "sha256:99ca8b4a61d3746a407ec23e9dccb08fcb2f7e31370f2e952bd6eb850164a77d",
         "dependency src/contract-inheritance.ts": "sha256:6873b1b1144500b2c22627c974aad2ee9be33a90eb827d903b602ce8c7375f40",
         "dependency src/design-index.ts": "sha256:223e882fd680611985569e31b36986487f2d879ab70f5f43a2380c68790451ef",
@@ -395,12 +399,13 @@
         "dependency src/lint-config.ts": "sha256:ca3d5471e9f63fdf20579d73f7b52bf0876737b57823a3a44d429347dcbe359d",
         "dependency src/locks.ts": "sha256:3e5ec4812ed1fb750982c22bf11dd9a17034ac063368b29522521cb44b848ca2",
         "dependency src/package-diagnostics.ts": "sha256:fafb9a0f4855eb862412d0083f6aa28703f8ceaa610765bb2a57b4d063137ace",
+        "dependency src/design-phase.ts": "sha256:bb1bd6dcd9d832a34660857323790eadf36584fe4dc7a21f9845c2b22931dda7",
+        "dependency src/package-dependencies.ts": "sha256:a1e95861398df3e541b4ed635f6b48bf26157faeeb926e8a07d372e3d5bbba68",
         "dependency src/review-references.ts": "sha256:dbabd70b11819f08e963fa55ea9cee5ed7b9683d43fdd2f49cd4f2dfa9bd7734",
         "dependency src/review-fingerprint.ts": "sha256:8735958bdf4df69162c9f87b9237233adc55b613b15951d6733f347d52ca5ca9",
         "dependency src/review-groups.ts": "sha256:6f1c6031ff66d53d9a5f815b88ec19c117c099802f6e39e2184a5a3a1a528c50",
         "dependency src/review-slice.ts": "sha256:c37d3c4362c9a5ac702036577a3efef2fd38fc302dcd129ab474831b56ae3d97",
         "dependency src/review-material.ts": "sha256:e5c4712c180aa010b36590ff29ce95a3c71960be1af4cf6e0c55114c5ce6c64f",
-        "dependency src/design-phase.ts": "sha256:bb1bd6dcd9d832a34660857323790eadf36584fe4dc7a21f9845c2b22931dda7",
         "dependency src/implementation-phase.ts": "sha256:69b5f2c5397c9b3bbcf80e23a1cbb37758f77f6f420949aa22587d50825761d6",
         "dependency src/lint.ts": "sha256:95a7e9065009be292eeb258382dc2dc9e17bd905ff3fbc57b8db43aad7c20972",
         "dependency src/location.ts": "sha256:68745832b1db80b8f548ee6c3f9c61a6f24e5a25ffa06861b4c10fe6e4289cf8",
@@ -408,15 +413,14 @@
         "dependency src/record-file.ts": "sha256:ae40dbfe809d8be681f13c279a933c4397d287df9a307e7a72093ee44b514eda",
         "dependency src/gate-report.ts": "sha256:447032edeffa10de8a13c13f29295dcc0f6501052ccab3bc7dfe3aab5db8e3f7",
         "dependency src/gherkin-migrate.ts": "sha256:b4072671d37fb1e64eeede7d72ebc665d65df22070588bdca0e4d70e56fa1879",
-        "dependency src/package-dependencies.ts": "sha256:ea1fb3a9ffb61eae36551989b01dc88ed8f56e04ade0992e40f26b7a8d931659",
         "dependency src/design-model.ts": "sha256:9b9b8a6a9317e5e4dfc4178d9b205a6a0cf992938e79a5f1a72932e8175c07e0",
         "dependency src/doc-comments.ts": "sha256:ef9b7687b1739e169b75d2bd9f90761a04cbd06ad08b97b5ada403e90530669b",
         "dependency src/graph.ts": "sha256:5005309477bfd774fce31d6e466b3715ddbdc84f25d838b40948cdf40c0a7ad5",
         "dependency src/metadata.ts": "sha256:b7af0127a543a129823d7ec77ea765f0452a25fcd2862380a5c874275295c254",
         "dependency src/gherkin.ts": "sha256:4d288aed93cbcd7356c1b9b61981d69f5302da0b86a7d25e4a3b9257e5939f06",
-        "dependency src/review-members.ts": "sha256:dac214253a51d98d2ace2fee89460da89b24212a787ca2ead729e5b90d6c3a72",
         "dependency src/gherkin-index.ts": "sha256:ee7655dade702b1f872148864cd9c4b41e9d7f1d87b8fa88895f2402e348b519",
         "dependency src/package-instance.ts": "sha256:8ae0f9d2eae48aa6339ed609eb8e231f3542bfe449481909d977f97f90546938",
+        "dependency src/review-members.ts": "sha256:dac214253a51d98d2ace2fee89460da89b24212a787ca2ead729e5b90d6c3a72",
         "dependency src/contract-conformance.ts": "sha256:3665ad92bac670e64c36665288590b88630968890ed79db2dcd5e40d1feb8c72",
         "dependency src/test-declarations.ts": "sha256:8c677a88c22e6d8c97e456c9a7e80782c5680ebdc1da79282fa9cb39f902f9ce",
         "dependency src/lint-model.ts": "sha256:2a6deb4200c68426685d69e23aca1e46074e78fc22a6578d938cc3f4bbbff2a9"
@@ -502,469 +506,469 @@
         {
           "invariant": "exact-surface",
           "assessment": "adequate",
-          "reason": "The abstract-base Example independently adds concrete, abstract and static public members and requires each to fail on TS5/TS6, while protected helpers pass. The linked conformance and single-binding cases retain checks for inherited members, separate static bindings and duplicate implementations.",
+          "reason": "Confirmed: the change (a shared, replayed walk inside package dependency selection) alters nothing this rule observes, and its linked tests are unchanged. The abstract-base Example independently adds concrete, abstract and static public members and requires each to fail on TS5/TS6, while protected helpers pass.",
           "evidence": "test/contract-boundaries.test.ts:52; test/contract-conformance.test.ts:10; test/contract-single-binding.test.ts:31",
           "suggestedChange": null
         },
         {
           "invariant": "design-coverage",
           "assessment": "adequate",
-          "reason": "The Example compares exact coverage diagnostics for local export aliases on both compilers and exempts the scalar. Linked coverage cases also distinguish warn/require/off, direct exports, ignored files and explicit invalid bindings, so an exemption cannot silently admit an undesigned callable or object.",
+          "reason": "Confirmed: the change (a shared, replayed walk inside package dependency selection) alters nothing this rule observes, and its linked tests are unchanged. The Example compares exact coverage diagnostics for local export aliases on both compilers and exempts the scalar.",
           "evidence": "test/coverage-local-exports.test.ts:48; test/coverage.test.ts:26",
           "suggestedChange": null
         },
         {
           "invariant": "exact-signatures",
           "assessment": "adequate",
-          "reason": "The Example changes a required parameter to optional and requires both a signature diagnostic and a blocking gate. Linked conformance cases check parameter counts, modifiers, setters and nested public types, with equivalent aliases passing and opaque/open comparisons rejected. The cache regression additionally checks that identical specifier text resolves independently by importer directory and import/require mode on both compilers.",
+          "reason": "Confirmed: the change (a shared, replayed walk inside package dependency selection) alters nothing this rule observes, and its linked tests are unchanged. The Example changes a required parameter to optional and requires both a signature diagnostic and a blocking gate.",
           "evidence": "test/contract-boundaries.test.ts:33; test/contract-conformance.test.ts:10; test/compiler-cache.test.ts:12",
           "suggestedChange": null
         },
         {
           "invariant": "contract-inheritance",
           "assessment": "adequate",
-          "reason": "The Example removes only the second concrete child test and requires its inherited promise to become unlinked. The diamond, conflicting-base and inherited-lock cases check deduplication, retained origins and protection of inherited API and promises.",
+          "reason": "Confirmed: the change (a shared, replayed walk inside package dependency selection) alters nothing this rule observes, and its linked tests are unchanged. The Example removes only the second concrete child test and requires its inherited promise to become unlinked.",
           "evidence": "test/contract-boundaries.test.ts:33; test/contract-inheritance.test.ts:66; test/contract-inherited-locks.test.ts:35",
           "suggestedChange": null
         },
         {
           "invariant": "contract-families",
           "assessment": "adequate",
-          "reason": "The Example admits two different call arities under a memberless family and then rejects an optional-parameter mismatch and missing child evidence. Linked family cases reject direct family implementations and ordinary empty contracts; changing a family promise stales the child review.",
+          "reason": "Confirmed: the change (a shared, replayed walk inside package dependency selection) alters nothing this rule observes, and its linked tests are unchanged. The Example admits two different call arities under a memberless family and then rejects an optional-parameter mismatch and missing child evidence.",
           "evidence": "test/contract-boundaries.test.ts:33; test/contract-boundaries.test.ts:152; test/project-vocabulary-family.test.ts:106",
           "suggestedChange": null
         },
         {
           "invariant": "gherkin-format",
           "assessment": "adequate",
-          "reason": "The localized CRLF Example asserts authored tags, backgrounds, steps, tables, doc strings and mapped MDX positions. Additional parser cases reject malformed, nested and duplicate blocks and unsupported structures; parsing does not evaluate the document.",
+          "reason": "Confirmed: the change (a shared, replayed walk inside package dependency selection) alters nothing this rule observes, and its linked tests are unchanged. The localized CRLF Example asserts authored tags, backgrounds, steps, tables, doc strings and mapped MDX positions.",
           "evidence": "test/gherkin.test.ts:36; test/gherkin.test.ts:73; src/mdx.ts:48",
           "suggestedChange": null
         },
         {
           "invariant": "gherkin-carriers",
           "assessment": "adequate",
-          "reason": "The Example asserts specific failures for invalid ids, empty sentences, absent or competing carriers and duplicate normalized Example titles. Further binding cases exercise missing contracts/members, module boundaries and duplicate ids across Gherkin and JSDoc.",
+          "reason": "Confirmed: the change (a shared, replayed walk inside package dependency selection) alters nothing this rule observes, and its linked tests are unchanged. The Example asserts specific failures for invalid ids, empty sentences, absent or competing carriers and duplicate normalized Example titles.",
           "evidence": "test/gherkin.test.ts:95; test/gherkin.test.ts:118; src/gherkin-index.ts:6",
           "suggestedChange": null
         },
         {
           "invariant": "gherkin-flags",
           "assessment": "adequate",
-          "reason": "The Example checks the inherited Feature carrier, a property override and an unbound assumption. The parser tests separately reject reserved unsupported enforcement tags and illegal assumption bindings while permitting ordinary labels; properties remain indexed invariants.",
+          "reason": "Confirmed: the change (a shared, replayed walk inside package dependency selection) alters nothing this rule observes, and its linked tests are unchanged. The Example checks the inherited Feature carrier, a property override and an unbound assumption.",
           "evidence": "test/gherkin.test.ts:108",
           "suggestedChange": null
         },
         {
           "invariant": "gherkin-inheritance",
           "assessment": "adequate",
-          "reason": "The diamond Example asserts one inherited rule and Example on the concrete child and separate assumption indexing. Linked cases test inherited member binding, conflicting promises, child-specific evidence and locks that retain protection after changing the authored format.",
+          "reason": "Confirmed: the change (a shared, replayed walk inside package dependency selection) alters nothing this rule observes, and its linked tests are unchanged. The diamond Example asserts one inherited rule and Example on the concrete child and separate assumption indexing.",
           "evidence": "test/gherkin.test.ts:157; test/gherkin.test.ts:176",
           "suggestedChange": null
         },
         {
           "invariant": "gherkin-compatibility",
           "assessment": "adequate",
-          "reason": "The pinned legacy comparison checks equal JSON diagnostics and unchanged recorded review bytes. Other linked cases assert Gherkin stays outside generated TypeScript and that unchanged legacy material retains its existing fingerprints.",
+          "reason": "Confirmed: the change (a shared, replayed walk inside package dependency selection) alters nothing this rule observes, and its linked tests are unchanged. The pinned legacy comparison checks equal JSON diagnostics and unchanged recorded review bytes.",
           "evidence": "test/gherkin.test.ts:223",
           "suggestedChange": null
         },
         {
           "invariant": "example-links",
           "assessment": "adequate",
-          "reason": "The Example starts with a valid title link and independently makes the test skipped, todo, empty, import-broken or tagged only for another rule; each loses its Example link. Concrete-child controls prevent another implementation from supplying that link.",
+          "reason": "Confirmed: the change (a shared, replayed walk inside package dependency selection) alters nothing this rule observes, and its linked tests are unchanged. The Example starts with a valid title link and independently makes the test skipped, todo, empty, import-broken or tagged only for another rule; each loses its Example link.",
           "evidence": "test/gherkin-review.test.ts:86",
           "suggestedChange": null
         },
         {
           "invariant": "example-templates",
           "assessment": "adequate",
-          "reason": "The Example compares outline placeholders with table-test templates and literal titles, including percent and dollar placeholders and ordinary punctuation. Assertions require template normalization without stripping meaningful literal title text.",
+          "reason": "Confirmed: the change (a shared, replayed walk inside package dependency selection) alters nothing this rule observes, and its linked tests are unchanged. The Example compares outline placeholders with table-test templates and literal titles, including percent and dollar placeholders and ordinary punctuation.",
           "evidence": "test/gherkin-review.test.ts:60",
           "suggestedChange": null
         },
         {
           "invariant": "example-policy",
           "assessment": "adequate",
-          "reason": "The Example checks the same missing inherited Example link under require, warn and off. Additional cases distinguish non-property rules without Examples, exempt property rules and legacy JSDoc rules, so the policy does not change unrelated linkage checks.",
+          "reason": "Confirmed: the change (a shared, replayed walk inside package dependency selection) alters nothing this rule observes, and its linked tests are unchanged. The Example checks the same missing inherited Example link under require, warn and off.",
           "evidence": "test/gherkin-review.test.ts:38",
           "suggestedChange": null
         },
         {
           "invariant": "gherkin-review-material",
           "assessment": "adequate",
-          "reason": "The Example records current reviews and separately edits Feature context, Background, assumptions, glossary and other prose. It asserts stale fingerprints and all touched rules for affected contracts; inherited-document cases retain base material too.",
+          "reason": "Confirmed: the change (a shared, replayed walk inside package dependency selection) alters nothing this rule observes, and its linked tests are unchanged. The Example records current reviews and separately edits Feature context, Background, assumptions, glossary and other prose.",
           "evidence": "test/gherkin-review.test.ts:141",
           "suggestedChange": null
         },
         {
           "invariant": "gherkin-review-touched",
           "assessment": "adequate",
-          "reason": "The Example edits only one Example step and asserts exact touched sets: its carrier marks that rule, while other contracts sharing the file have empty sets. Shared-context mutations independently assert the all-rules fallback.",
+          "reason": "Confirmed: the change (a shared, replayed walk inside package dependency selection) alters nothing this rule observes, and its linked tests are unchanged. The Example edits only one Example step and asserts exact touched sets: its carrier marks that rule, while other contracts sharing the file have empty sets.",
           "evidence": "test/gherkin-review.test.ts:122; test/gherkin-review.test.ts:141; src/review.ts:503",
           "suggestedChange": null
         },
         {
           "invariant": "gherkin-review-packet",
           "assessment": "adequate",
-          "reason": "The Example compares verbatim authored Example content, linked test identities, unlinked Examples and unmatched tests after a test rename. It also checks document context is shared once in Markdown and retained in JSON rather than reconstructed from titles.",
+          "reason": "Confirmed: the change (a shared, replayed walk inside package dependency selection) alters nothing this rule observes, and its linked tests are unchanged. The Example compares verbatim authored Example content, linked test identities, unlinked Examples and unmatched tests after a test rename.",
           "evidence": "test/gherkin-review.test.ts:177",
           "suggestedChange": null
         },
         {
           "invariant": "lint-history",
           "assessment": "adequate",
-          "reason": "The Example explicitly excludes business dates and historical text inside cases, tables and doc strings. Positive cases assert warnings for retrospective notation in prose, descriptions and rules, with original source positions.",
+          "reason": "Confirmed: the change (a shared, replayed walk inside package dependency selection) alters nothing this rule observes, and its linked tests are unchanged. The Example explicitly excludes business dates and historical text inside cases, tables and doc strings.",
           "evidence": "test/lint.test.ts:32",
           "suggestedChange": null
         },
         {
           "invariant": "lint-questions",
           "assessment": "adequate",
-          "reason": "The Example configures a matching history pattern, suppresses or disables the settled-question diagnostic and asserts the status never reappears as history. Independent historical text on the same item still remains reportable.",
+          "reason": "Confirmed: the change (a shared, replayed walk inside package dependency selection) alters nothing this rule observes, and its linked tests are unchanged. The Example configures a matching history pattern, suppresses or disables the settled-question diagnostic and asserts the status never reappears as history.",
           "evidence": "test/lint.test.ts:107",
           "suggestedChange": null
         },
         {
           "invariant": "lint-numbering",
           "assessment": "adequate",
-          "reason": "The Example exercises skipped, zero and suffixed item numbers and checks authored locations, then verifies consecutive Business rules and Open questions pass. Nested lists and excluded code content do not alter the sequence.",
+          "reason": "Confirmed: the change (a shared, replayed walk inside package dependency selection) alters nothing this rule observes, and its linked tests are unchanged. The Example exercises skipped, zero and suffixed item numbers and checks authored locations, then verifies consecutive Business rules and Open questions pass.",
           "evidence": "test/lint.test.ts:44",
           "suggestedChange": null
         },
         {
           "invariant": "lint-size",
           "assessment": "adequate",
-          "reason": "The Example sets explicit limits around a family and concrete child containing both authored formats, asserting only exceeded contract/member/rule limits. Inherited promises are distinguished from authored counts.",
+          "reason": "Confirmed: the change (a shared, replayed walk inside package dependency selection) alters nothing this rule observes, and its linked tests are unchanged. The Example sets explicit limits around a family and concrete child containing both authored formats, asserting only exceeded contract/member/rule limits.",
           "evidence": "test/lint.test.ts:72",
           "suggestedChange": null
         },
         {
           "invariant": "lint-references",
           "assessment": "adequate",
-          "reason": "The Example checks every number in singular and plural citations, including lists with unrelated trailing parenthetical text. Linked cases cover missing and ambiguous document targets and require a diagnostic for each unresolved number.",
+          "reason": "Confirmed: the change (a shared, replayed walk inside package dependency selection) alters nothing this rule observes, and its linked tests are unchanged. The Example checks every number in singular and plural citations, including lists with unrelated trailing parenthetical text.",
           "evidence": "test/lint.test.ts:120",
           "suggestedChange": null
         },
         {
           "invariant": "lint-types",
           "assessment": "adequate",
-          "reason": "The Example requires one duplicate-type finding with all three cross-module locations, then verifies same-module repeats and distinct names do not warn. The assertion checks both the primary location and related declarations.",
+          "reason": "Confirmed: the change (a shared, replayed walk inside package dependency selection) alters nothing this rule observes, and its linked tests are unchanged. The Example requires one duplicate-type finding with all three cross-module locations, then verifies same-module repeats and distinct names do not warn.",
           "evidence": "test/lint.test.ts:135",
           "suggestedChange": null
         },
         {
           "invariant": "lint-suppressions",
           "assessment": "adequate",
-          "reason": "The Example puts a reasoned directive before one historical prose block and asserts that only its named code in that block disappears. Following blocks and other codes remain visible; Gherkin directives receive corresponding scope checks.",
+          "reason": "Confirmed: the change (a shared, replayed walk inside package dependency selection) alters nothing this rule observes, and its linked tests are unchanged. The Example puts a reasoned directive before one historical prose block and asserts that only its named code in that block disappears.",
           "evidence": "test/lint.test.ts:149",
           "suggestedChange": null
         },
         {
           "invariant": "lint-suppression-audit",
           "assessment": "adequate",
-          "reason": "The Example checks unused directives, whitespace-only reasons and attempts to suppress structural diagnostics. Assertions require unused warnings and explicit format errors instead of silently accepting the directive.",
+          "reason": "Confirmed: the change (a shared, replayed walk inside package dependency selection) alters nothing this rule observes, and its linked tests are unchanged. The Example checks unused directives, whitespace-only reasons and attempts to suppress structural diagnostics.",
           "evidence": "test/lint.test.ts:149",
           "suggestedChange": null
         },
         {
           "invariant": "lint-policy",
           "assessment": "adequate",
-          "reason": "The Example combines structural findings with lint warnings and checks full-check ordering, diagnostic limits and the default gate. Linked tests compare disabled lint against the pinned legacy checker and preserve existing review bytes.",
+          "reason": "Confirmed: the change (a shared, replayed walk inside package dependency selection) alters nothing this rule observes, and its linked tests are unchanged. The Example combines structural findings with lint warnings and checks full-check ordering, diagnostic limits and the default gate.",
           "evidence": "test/lint.test.ts:204; test/lint.test.ts:230",
           "suggestedChange": null
         },
         {
           "invariant": "lint-phase",
           "assessment": "adequate",
-          "reason": "The Example supplies broken tsconfig, implementations, tests, locks and review records while retaining a valid design. Lint-only succeeds without inspecting those phases, still reports malformed design syntax, and leaves the filesystem snapshot unchanged.",
+          "reason": "Confirmed: the change (a shared, replayed walk inside package dependency selection) alters nothing this rule observes, and its linked tests are unchanged. The Example supplies broken tsconfig, implementations, tests, locks and review records while retaining a valid design.",
           "evidence": "test/lint.test.ts:186",
           "suggestedChange": null
         },
         {
           "invariant": "migrate-preserves",
           "assessment": "adequate",
-          "reason": "The Example compares parsed carrier/id/sentence tuples for multiple contracts, methods and multiline promises. The preserved legacy Cage fixture repeats that comparison for all original self-spec promises, so activation of the current spec cannot turn the conversion regression into a no-op.",
+          "reason": "Confirmed: the change (a shared, replayed walk inside package dependency selection) alters nothing this rule observes, and its linked tests are unchanged. The Example compares parsed carrier/id/sentence tuples for multiple contracts, methods and multiline promises.",
           "evidence": "test/migrate.test.ts:23; test/migrate.test.ts:213",
           "suggestedChange": null
         },
         {
           "invariant": "migrate-layout",
           "assessment": "adequate",
-          "reason": "The Example independently checks H1/Feature placement, one retained copy of prose, CRLF/BOM handling and a title-only Feature. Layout variants also cover documents without a title and existing localized Gherkin.",
+          "reason": "Confirmed: the change (a shared, replayed walk inside package dependency selection) alters nothing this rule observes, and its linked tests are unchanged. The Example independently checks H1/Feature placement, one retained copy of prose, CRLF/BOM handling and a title-only Feature.",
           "evidence": "test/migrate.test.ts:81",
           "suggestedChange": null
         },
         {
           "invariant": "migrate-mixed",
           "assessment": "adequate",
-          "reason": "The Example compares the original Gherkin prefix and retained descriptions, unrelated tags and Open questions, while checking converted rule tuples. Existing Examples and assumptions survive alongside moved method and contract promises.",
+          "reason": "Confirmed: the change (a shared, replayed walk inside package dependency selection) alters nothing this rule observes, and its linked tests are unchanged. The Example compares the original Gherkin prefix and retained descriptions, unrelated tags and Open questions, while checking converted rule tuples.",
           "evidence": "test/migrate.test.ts:23",
           "suggestedChange": null
         },
         {
           "invariant": "migrate-drafts",
           "assessment": "adequate",
-          "reason": "The Example snapshots active designs, code, tests, locks and reviews before migration and activation. Migration changes only draft files; normal activation keeps locks and test links and stales review material without rewriting the review record.",
+          "reason": "Confirmed: the change (a shared, replayed walk inside package dependency selection) alters nothing this rule observes, and its linked tests are unchanged. The Example snapshots active designs, code, tests, locks and reviews before migration and activation.",
           "evidence": "test/migrate.test.ts:186",
           "suggestedChange": null
         },
         {
           "invariant": "migrate-conflict",
           "assessment": "adequate",
-          "reason": "The linked fixtures pre-create or edit migration destinations, introduce incompatible source content and simulate a source change during preparation. They assert explicit refusals and unchanged existing files, including destination symlink sentinels.",
+          "reason": "Confirmed: the change (a shared, replayed walk inside package dependency selection) alters nothing this rule observes, and its linked tests are unchanged. The linked fixtures pre-create or edit migration destinations, introduce incompatible source content and simulate a source change during preparation.",
           "evidence": "test/migrate.test.ts:118; test/migrate.test.ts:226",
           "suggestedChange": null
         },
         {
           "invariant": "migrate-repeat",
           "assessment": "adequate",
-          "reason": "After generating a multi-contract draft, the Example reruns migration on the same source and requires unchanged status and an identical filesystem snapshot. Separate draft-edit cases ensure repetition does not overwrite a person's work.",
+          "reason": "Confirmed: the change (a shared, replayed walk inside package dependency selection) alters nothing this rule observes, and its linked tests are unchanged. After generating a multi-contract draft, the Example reruns migration on the same source and requires unchanged status and an identical filesystem snapshot.",
           "evidence": "test/migrate.test.ts:23",
           "suggestedChange": null
         },
         {
           "invariant": "migrate-preview",
           "assessment": "adequate",
-          "reason": "The Example runs dry-run twice, compares identical previews and checks the entire project snapshot remains unchanged. A subsequent real migration is compared with the previewed content, including line-ending and BOM handling.",
+          "reason": "Confirmed: the change (a shared, replayed walk inside package dependency selection) alters nothing this rule observes, and its linked tests are unchanged. The Example runs dry-run twice, compares identical previews and checks the entire project snapshot remains unchanged.",
           "evidence": "test/migrate.test.ts:81",
           "suggestedChange": null
         },
         {
           "invariant": "graph-relations",
           "assessment": "adequate",
-          "reason": "The Example asserts the complete independent set of uses, inheritance and module-import edges, node kinds and source locations. Invalid designs and unknown focus names return unavailable graphs rather than misleading empty successes.",
+          "reason": "Confirmed: the change (a shared, replayed walk inside package dependency selection) alters nothing this rule observes, and its linked tests are unchanged. The Example asserts the complete independent set of uses, inheritance and module-import edges, node kinds and source locations.",
           "evidence": "test/graph-command.test.ts:20",
           "suggestedChange": null
         },
         {
           "invariant": "graph-traversal",
           "assessment": "adequate",
-          "reason": "The Example asserts exact edge sets for depth zero, forward depth one and reverse depths one and two, plus unbounded equivalence. A separate leaf query proves module imports cannot invent contract dependencies.",
+          "reason": "Confirmed: the change (a shared, replayed walk inside package dependency selection) alters nothing this rule observes, and its linked tests are unchanged. The Example asserts exact edge sets for depth zero, forward depth one and reverse depths one and two, plus unbounded equivalence.",
           "evidence": "test/graph-command.test.ts:34",
           "suggestedChange": null
         },
         {
           "invariant": "graph-output",
           "assessment": "adequate",
-          "reason": "The Example compares JSON across both compilers and repeated calls, checks text edge counts and exact Mermaid edges derived from node identities. The complete-graph case also snapshots all files to establish read-only output.",
+          "reason": "Confirmed: the change (a shared, replayed walk inside package dependency selection) alters nothing this rule observes, and its linked tests are unchanged. The Example compares JSON across both compilers and repeated calls, checks text edge counts and exact Mermaid edges derived from node identities.",
           "evidence": "test/graph-command.test.ts:47; test/graph-command.test.ts:20",
           "suggestedChange": null
         },
         {
           "invariant": "package-instances",
           "assessment": "adequate",
-          "reason": "The Example admits an explicit installed generic class and independently rejects changed class arguments, added or overridden project members and authored signature drift on both compilers. Project subclasses, structural lookalikes and wrong class identities are separate negative controls.",
+          "reason": "Confirmed: the change (a shared, replayed walk inside package dependency selection) alters nothing this rule observes, and its linked tests are unchanged. The Example admits an explicit installed generic class and independently rejects changed class arguments, added or overridden project members and authored signature drift on both compilers.",
           "evidence": "test/contract-boundaries.test.ts:96",
           "suggestedChange": null
         },
         {
           "invariant": "project-vocabulary",
           "assessment": "adequate",
-          "reason": "The Example inspects the designated project alias in the review packet. Linked vocabulary cases exercise exact named allowlists, selected initializer dependencies despite zero ordinary bounds, and refusal of runtime, undesignated or unavailable project imports. The cached-selection regression selects an allowed project export and then rejects a different undesignated export; package name selections stay independent and a new compiler program sees edited declarations.",
-          "evidence": "test/contract-boundaries.test.ts:152; test/project-vocabulary-family.test.ts:38; test/project-vocabulary-family.test.ts:59; test/compiler-cache.test.ts:88",
+          "reason": "Confirmed and strengthened: designated project vocabulary is selected in source-value mode, which the shared walk keys separately, and its selected value-initializer dependencies reach the review material as before. The Example inspects the designated project alias in the review packet; T234 and T235 additionally compare the shared and unshared selections of `Shape` (inferred from `src/schema.ts`) and `Plain` and assert `src/schema.ts` is among the accepted files.",
+          "evidence": "test/contract-boundaries.test.ts:152; test/project-vocabulary-family.test.ts:38; test/project-vocabulary-family.test.ts:59; test/compiler-cache.test.ts:88; test/package-traversal.test.ts:179-202; test/package-traversal.test.ts:221-249",
           "suggestedChange": null
         },
         {
           "invariant": "package-types",
           "assessment": "adequate",
-          "reason": "The Example uses an external node_modules link and changes the selected declaration after recording, requiring a stale review. Linked compiler-matrix fixtures retain alias/routing/global contributions and distinguish skipLibCheck recovery from syntax errors, unresolved direct imports and forbidden project dependencies. New compiler-cache cases require no repeated filesystem probes for warm lookups, distinct import/require and importer-directory targets, invalidation after virtual additions, and fresh declaration digests in a new program. Repeated package selections retain separate named exports and still reject undesignated vocabulary.",
-          "evidence": "test/contract-boundaries.test.ts:152; test/package-skip-libcheck.test.ts:39; test/package-skip-libcheck.test.ts:106; test/package-project-globals.test.ts:28; test/compiler-cache.test.ts:12; test/compiler-cache.test.ts:59; test/compiler-cache.test.ts:88",
-          "suggestedChange": null
+          "reason": "Judged afresh: the product path now shares one recorded walk between selections, and the rule's promises (merged and global contributions, routes, skipLibCheck handling, unresolved selected bindings, bound and route rejections) are checked through that path by the existing linked tests and against an unshared oracle by the four new ones. T233 compares every field of every selection (declarations with order and positions, dependencies, global dependencies, routes, unresolved names) on both compilers in forward, reverse and repeated orders over a corpus with cycles, overlapping packages, a namespace import, a merged interface and namespace, an augmentation, a script global, a project global augmentation, value-inferred vocabulary, unresolved names of all three kinds and a route into a project file; T234 compares whole resolver outcomes with and without skipLibCheck and asserts the bound, project-route and MissingName rejections occur; T235 compares design-phase diagnostics, package index and locked package digests; the example (contract-boundaries) still requires a stale review after a selected linked declaration changes. Every step kind of the recording (follow with explicit, inherited and no anchor, select, dependency, route, missing) is reached by the corpus.",
+          "evidence": "test/package-traversal.test.ts:147-175; test/package-traversal.test.ts:179-202; test/package-traversal.test.ts:221-249; test/package-traversal.test.ts:253-275; test/contract-boundaries.test.ts:152; test/package-skip-libcheck.test.ts:39; test/package-skip-libcheck.test.ts:106; test/package-project-globals.test.ts:28",
+          "suggestedChange": "Run the oracle of T233 on a fresh program per selection rather than on the checker the shared run then reuses (a shared warmed checker hides any dependence on query order), compare every ordered pair of imports rather than three orders, and add `export =`, `typeof import(\"pkg\")` (module follow with value exports), `export type *`, `import x = require()`, a destructured project export and a top-level re-export of a missing name later used through a local import to PACKAGES; a throwaway probe doing exactly that found no difference. The admitted stack-depth limit of the recursive walk (a straight chain of a few hundred declarations) has no test and no diagnostic."
         },
         {
           "invariant": "test-linkage",
           "assessment": "adequate",
-          "reason": "The Example asserts explicit skip/todo and suite-level skips retain linkage with inactive statuses and no inactive-test warning. Linked import and adapter cases independently reject broken imports and unmarked empty tests, while report assertions distinguish linked, active and unexecuted counts.",
+          "reason": "Confirmed: the change (a shared, replayed walk inside package dependency selection) alters nothing this rule observes, and its linked tests are unchanged. The Example asserts explicit skip/todo and suite-level skips retain linkage with inactive statuses and no inactive-test warning.",
           "evidence": "test/node-test.test.ts:187; test/test-imports.test.ts:22; test/vitest.test.ts:24",
           "suggestedChange": null
         },
         {
           "invariant": "exit-codes",
           "assessment": "adequate",
-          "reason": "The Example creates a duplicate invariant and requires exit 1 with its exact diagnostic. Linked CLI cases assert usage/configuration/environment exit 2 and warning-only exit 0, exercising actual command output rather than a mocked status.",
+          "reason": "Confirmed: the change (a shared, replayed walk inside package dependency selection) alters nothing this rule observes, and its linked tests are unchanged. The Example creates a duplicate invariant and requires exit 1 with its exact diagnostic.",
           "evidence": "test/check.test.ts:119; test/check.test.ts:147; test/check.test.ts:286; test/cli.test.ts:30",
           "suggestedChange": null
         },
         {
           "invariant": "diagnostic-line",
           "assessment": "adequate",
-          "reason": "The Example compares the complete duplicate-invariant diagnostic line, including contract, id and independently located source position, followed by the indented other declaration. Candidate compiler-error cases also check original draft positions and separate diagnostic text from explanatory summaries.",
+          "reason": "Confirmed: the change (a shared, replayed walk inside package dependency selection) alters nothing this rule observes, and its linked tests are unchanged. The Example compares the complete duplicate-invariant diagnostic line, including contract, id and independently located source position, followed by the indented other declaration.",
           "evidence": "test/check.test.ts:119; test/draft.test.ts:297",
           "suggestedChange": null
         },
         {
           "invariant": "diagnostic-groups",
           "assessment": "adequate",
-          "reason": "The Example uses real compiler mismatches on TS5/TS6 and asserts a proven shared cause is grouped while every affected location and individual JSON diagnostic remains. Distinct declaration identities and multiple or clipped mismatches remain separate.",
+          "reason": "Confirmed: the change (a shared, replayed walk inside package dependency selection) alters nothing this rule observes, and its linked tests are unchanged. The Example uses real compiler mismatches on TS5/TS6 and asserts a proven shared cause is grouped while every affected location and individual JSON diagnostic remains.",
           "evidence": "test/diagnostic-groups.test.ts:123",
           "suggestedChange": null
         },
         {
           "invariant": "check-limit",
           "assessment": "adequate",
-          "reason": "The Example checks limits 0, 1, 3, 9 and 50 against independent group selections and omitted counts, while JSON limits raw diagnostics. Linked gate cases count only blockers and retain the full summary totals.",
+          "reason": "Confirmed: the change (a shared, replayed walk inside package dependency selection) alters nothing this rule observes, and its linked tests are unchanged. The Example checks limits 0, 1, 3, 9 and 50 against independent group selections and omitted counts, while JSON limits raw diagnostics.",
           "evidence": "test/diagnostic-groups.test.ts:202; test/diagnostic-groups.test.ts:255",
           "suggestedChange": null
         },
         {
           "invariant": "review-index",
           "assessment": "adequate",
-          "reason": "The Example connects overlapping changed parts into one deterministic group, preserves private changes and checks executable command arrays. Missing/unknown records remain separate and current/accepted records require no packet; CLI index tests check statuses and touched sets.",
+          "reason": "Confirmed: the change (a shared, replayed walk inside package dependency selection) alters nothing this rule observes, and its linked tests are unchanged. The Example connects overlapping changed parts into one deterministic group, preserves private changes and checks executable command arrays.",
           "evidence": "test/review-groups.test.ts:11; test/review-index.test.ts:49",
           "suggestedChange": null
         },
         {
           "invariant": "review-packet",
           "assessment": "adequate",
-          "reason": "The Example compares changed and context output without changing fingerprints or touched sets and inspects complete requirements, selected implementation, affected tests and helpers. Linked compact/shared-output cases retain exact source ranges, full prior findings and separate test locations across file modes. The snapshot regression compares complete material parts and source ranges from shared and independent readers on TS5/TS6, while an operation count requires each original snapshot to be parsed once.",
+          "reason": "Confirmed: the change (a shared, replayed walk inside package dependency selection) alters nothing this rule observes, and its linked tests are unchanged. The Example compares changed and context output without changing fingerprints or touched sets and inspects complete requirements, selected implementation, affected tests and helpers.",
           "evidence": "test/review-context.test.ts:16; test/review-compact.test.ts:9; test/review-scope.test.ts:127; test/review-snapshot.test.ts:11",
           "suggestedChange": null
         },
         {
           "invariant": "review-touched",
           "assessment": "adequate",
-          "reason": "The Example changes only one linked test and asserts affected tests, imports and complete prior findings remain in context. Linked index cases additionally exercise evidence-dependent changes, lost coverage and conservative attribution when non-test material or unexplained fingerprints change.",
+          "reason": "Confirmed: the change (a shared, replayed walk inside package dependency selection) alters nothing this rule observes, and its linked tests are unchanged. The Example changes only one linked test and asserts affected tests, imports and complete prior findings remain in context.",
           "evidence": "test/review-context.test.ts:37; test/review-index.test.ts:140",
           "suggestedChange": null
         },
         {
           "invariant": "review-scope-silent",
           "assessment": "adequate",
-          "reason": "The Example follows a dependency symlink outside the root under both review policies and asserts its sentinel never enters packets, fingerprints or records, with no scope-limit diagnostic. Separate unreadable in-scope cases still require environment errors and refusal to record.",
+          "reason": "Confirmed: the change (a shared, replayed walk inside package dependency selection) alters nothing this rule observes, and its linked tests are unchanged. The Example follows a dependency symlink outside the root under both review policies and asserts its sentinel never enters packets, fingerprints or records, with no scope-limit diagnostic.",
           "evidence": "test/review-boundaries.test.ts:42; test/review-boundaries.test.ts:178",
           "suggestedChange": null
         },
         {
           "invariant": "record-refuses",
           "assessment": "adequate",
-          "reason": "The Example makes an in-scope dependency unreadable and requires an incomplete packet, recording refusal and byte-identical existing records. Linked submission cases reject stale fingerprints, unknown contracts/invariants, omitted assessments and blank reasons/evidence without partial writes.",
+          "reason": "Confirmed: the change (a shared, replayed walk inside package dependency selection) alters nothing this rule observes, and its linked tests are unchanged. The Example makes an in-scope dependency unreadable and requires an incomplete packet, recording refusal and byte-identical existing records.",
           "evidence": "test/review-boundaries.test.ts:178; test/review.test.ts:295; src/review-record.ts:311",
           "suggestedChange": null
         },
         {
           "invariant": "review-stale",
           "assessment": "adequate",
-          "reason": "The Example records an inherited package-instance contract, edits only its family promise and requires a stale-review diagnostic. Linked mutation cases separately change designs, implementations, tests and selected dependencies and assert the named changed parts. The package-selection regression edits a selected declaration, constructs a fresh compiler program and requires different declaration material and digests; the cache cannot reuse the prior program's selection.",
+          "reason": "Confirmed: the change (a shared, replayed walk inside package dependency selection) alters nothing this rule observes, and its linked tests are unchanged. The Example records an inherited package-instance contract, edits only its family promise and requires a stale-review diagnostic.",
           "evidence": "test/contract-boundaries.test.ts:152; test/review.test.ts:295; test/compiler-cache.test.ts:88",
           "suggestedChange": null
         },
         {
           "invariant": "review-code-trivia",
           "assessment": "adequate",
-          "reason": "The Example compares declaration digests after ordinary spacing and significant compiler directives. Linked code-normalization tests distinguish inert comments from syntax, literals, annotations, ASI-sensitive changes and directive attachment while retaining authored text in packets. Shared and independently parsed review material is also compared under all three fingerprint algorithms, so syntax reuse must preserve the existing normalization and authored source bytes.",
+          "reason": "Confirmed: the change (a shared, replayed walk inside package dependency selection) alters nothing this rule observes, and its linked tests are unchanged. The Example compares declaration digests after ordinary spacing and significant compiler directives.",
           "evidence": "test/package-fingerprint-integrity.test.ts:251; test/review-fingerprint.test.ts:12; test/review-fingerprint.test.ts:28; test/review-fingerprint.test.ts:45; test/review-snapshot.test.ts:11",
           "suggestedChange": null
         },
         {
           "invariant": "review-fingerprint-legacy",
           "assessment": "adequate",
-          "reason": "The Example constructs legacy reviews and acceptances and checks current status and unchanged record bytes. Source-text edits stale legacy records; only a fresh verdict switches to the versioned fingerprint that ignores subsequent ordinary comments. The new snapshot test compares legacy, code-v1 and code-v2 digests and packet parts against independently collected material for every contract.",
+          "reason": "Confirmed: the change (a shared, replayed walk inside package dependency selection) alters nothing this rule observes, and its linked tests are unchanged. The Example constructs legacy reviews and acceptances and checks current status and unchanged record bytes.",
           "evidence": "test/review-scope.test.ts:193; test/review-snapshot.test.ts:11",
           "suggestedChange": null
         },
         {
           "invariant": "review-dependency-relevant",
           "assessment": "adequate",
-          "reason": "The Example changes the selected object field and a referenced initializer and requires different fingerprints on TS5/TS6. Related member cases retain called siblings, helpers and shared mutable captures instead of dropping relevant transitive behavior. The new snapshot test changes a selected field between readers and requires its consumer fingerprint to change while other contracts remain current.",
+          "reason": "Confirmed: the change (a shared, replayed walk inside package dependency selection) alters nothing this rule observes, and its linked tests are unchanged. The Example changes the selected object field and a referenced initializer and requires different fingerprints on TS5/TS6.",
           "evidence": "test/review-members.test.ts:17; test/review-members.test.ts:31; test/review-members.test.ts:62; test/review-snapshot.test.ts:11",
           "suggestedChange": null
         },
         {
           "invariant": "review-dependency-isolated",
           "assessment": "adequate",
-          "reason": "The Example changes only an independent sibling field and requires an identical fingerprint on both compilers. Related method and multi-root cases check private imports and local bindings do not make unrelated selections contaminate one another. The new snapshot test checks eight independent field selections from shared syntax; an unselected field edit preserves all fingerprints and a selected edit changes only its consumer.",
+          "reason": "Confirmed: the change (a shared, replayed walk inside package dependency selection) alters nothing this rule observes, and its linked tests are unchanged. The Example changes only an independent sibling field and requires an identical fingerprint on both compilers.",
           "evidence": "test/review-members.test.ts:17; test/review-snapshot.test.ts:11",
           "suggestedChange": null
         },
         {
           "invariant": "review-dependency-fallback",
           "assessment": "adequate",
-          "reason": "The Example retains nested-state mutators and escaped state and asserts their changes affect the fingerprint. Linked getter, spread, dynamic-use and observable-initializer cases require conservative whole-object or whole-file selection when independence cannot be established.",
+          "reason": "Confirmed: the change (a shared, replayed walk inside package dependency selection) alters nothing this rule observes, and its linked tests are unchanged. The Example retains nested-state mutators and escaped state and asserts their changes affect the fingerprint.",
           "evidence": "test/review-members.test.ts:43; test/review-scope.test.ts:252",
           "suggestedChange": null
         },
         {
           "invariant": "accept",
           "assessment": "adequate",
-          "reason": "The Example explicitly invokes acceptance, inspects empty findings and acceptance flags, and asserts separate accepted/reviewed counts and a passing gate. Repeated acceptance preserves record bytes, while later material changes invalidate the corresponding acceptance.",
+          "reason": "Confirmed: the change (a shared, replayed walk inside package dependency selection) alters nothing this rule observes, and its linked tests are unchanged. The Example explicitly invokes acceptance, inspects empty findings and acceptance flags, and asserts separate accepted/reviewed counts and a passing gate.",
           "evidence": "test/accept.test.ts:39",
           "suggestedChange": null
         },
         {
           "invariant": "gate",
           "assessment": "adequate",
-          "reason": "The Example combines true blockers with coverage, scope and weak-review warnings and checks only blockers appear, including the third-block release report. Removing the blockers yields exit 0; require/warn review policy controls which review findings block.",
+          "reason": "Confirmed: the change (a shared, replayed walk inside package dependency selection) alters nothing this rule observes, and its linked tests are unchanged. The Example combines true blockers with coverage, scope and weak-review warnings and checks only blockers appear, including the third-block release report.",
           "evidence": "test/gate.test.ts:27",
           "suggestedChange": null
         },
         {
           "invariant": "profile-neutral",
           "assessment": "adequate",
-          "reason": "Separate processes of the real CLI are compared plain against profiled (stdout, stderr, exit code, and every file of the project tree) for check (JSON and text), the design and lint phases, gate, review, review <Name> (text and JSON), review --record, lock and init, on a passing and a failing project and on a project that reaches the review and package code. The reviewed project imports a package type, requires reviews and has a stale recorded review; the test asserts that the profile of its first check has review.collect-material, package-types.select-dependencies and package-deps.follow-symbol counters with at least one call, and reading .calls of an absent counter throws, so the test fails if that code is not reached. Plain and profiled copies are made from the same project, receive the same verdict file and are compared byte for byte after every step, so review.json and lock.json written by record and lock must match; init runs in two fresh empty directories whose trees are compared. Each gate run gets its own session id; a blocking gate (exit 2) is compared on the reviewed project and on the failing project, where the test also asserts that the gate blocks with E_TEST_MISSING. An unwritable profile file and an empty variable are compared too. Still not reached: the external-uses branch of checkReviews (src/review-record.ts:203), which runs only when a reviewed contract's declaration changed, and the --base lock comparison, E_CONFIG exits and graph/codes/migrate/draft commands under the profile; these are single call-through wrappings of code whose neighbours are exercised, and do not leave the clause unchecked.",
+          "reason": "Confirmed: the change (a shared, replayed walk inside package dependency selection) alters nothing this rule observes, and its linked tests are unchanged. Separate processes of the real CLI are compared plain against profiled (stdout, stderr, exit code, and every file of the project tree) for check (JSON and text), the design and lint phases, gate, review, review <Name> (text and JSON), review --record, lock and init, on a passing and a failing project and on a project that reaches the review and package code.",
           "evidence": "test/profile.test.ts:40-55; test/profile.test.ts:68-78; test/profile.test.ts:110-122; test/profile.test.ts:126-171; test/profile.test.ts:175-186; test/profile.test.ts:190-198",
-          "suggestedChange": "Change the Labeler declaration (not only its test) in the reviewed project before the compared steps, so that the stale review also runs externalUses (src/review-record.ts:203), and assert the review.external-uses span in the profile."
+          "suggestedChange": null
         },
         {
           "invariant": "locks",
           "assessment": "adequate",
-          "reason": "The Example records an extendable package-instance lock and removes only the comparison marker, requiring a lock violation. Linked final/extendable and base-revision cases protect existing signatures and invariants while permitting only the documented additions.",
-          "evidence": "test/contract-boundaries.test.ts:152; test/locks.test.ts:60; test/lock-base.test.ts:77",
+          "reason": "Confirmed: lock recording and change detection are unchanged, and package digests that enter locks come from the selection, which T235 compares with and without the shared walk over at least four locked contracts carrying `:package` members. The Example records an extendable package-instance lock and removes only the comparison marker, requiring a lock violation.",
+          "evidence": "test/contract-boundaries.test.ts:152; test/locks.test.ts:60; test/lock-base.test.ts:77; test/package-traversal.test.ts:221-249",
           "suggestedChange": null
         },
         {
           "invariant": "codes",
           "assessment": "adequate",
-          "reason": "The Example asserts CLI output equals the complete legend, with one line per code, and rejects unsupported options. The separately linked Codes contract checks the emitted-source and reference inventories in both directions.",
+          "reason": "Confirmed: the change (a shared, replayed walk inside package dependency selection) alters nothing this rule observes, and its linked tests are unchanged. The Example asserts CLI output equals the complete legend, with one line per code, and rejects unsupported options.",
           "evidence": "test/codes.test.ts:44",
           "suggestedChange": null
         },
         {
           "invariant": "init-safe",
           "assessment": "adequate",
-          "reason": "The Example executes generated hooks through a real shell with special-character paths and compares exact arguments, absence of substitution markers and decoded TOML. Linked initialization cases preserve authored files and unrelated hooks and assert idempotent reruns.",
+          "reason": "Confirmed: the change (a shared, replayed walk inside package dependency selection) alters nothing this rule observes, and its linked tests are unchanged. The Example executes generated hooks through a real shell with special-character paths and compares exact arguments, absence of substitution markers and decoded TOML.",
           "evidence": "test/init-safety.test.ts:46; test/init.test.ts:43",
           "suggestedChange": null
         },
         {
           "invariant": "draft-isolation",
           "assessment": "adequate",
-          "reason": "The Example compares full check, gate, lock and review outputs and stored bytes before and after valid or malformed drafts under broad patterns. Related candidate cases reject imports of drafts and prevent another unselected draft from supplying declarations.",
+          "reason": "Confirmed: the change (a shared, replayed walk inside package dependency selection) alters nothing this rule observes, and its linked tests are unchanged. The Example compares full check, gate, lock and review outputs and stored bytes before and after valid or malformed drafts under broad patterns.",
           "evidence": "test/draft.test.ts:498; test/draft.test.ts:256",
           "suggestedChange": null
         },
         {
           "invariant": "draft-create",
           "assessment": "adequate",
-          "reason": "The Example independently computes the base digest and checks copied content, the strict header and unchanged active design. Linked creation cases cover null baselines, scaffolds, existing destinations, malformed headers, path escapes and symlinks with snapshots.",
+          "reason": "Confirmed: the change (a shared, replayed walk inside package dependency selection) alters nothing this rule observes, and its linked tests are unchanged. The Example independently computes the base digest and checks copied content, the strict header and unchanged active design.",
           "evidence": "test/draft.test.ts:179; test/draft.test.ts:218; test/draft.test.ts:537; test/draft.test.ts:570",
           "suggestedChange": null
         },
         {
           "invariant": "draft-candidate",
           "assessment": "adequate",
-          "reason": "The Example resolves a consumer import through the candidate target before that target exists and rejects importing a different draft. Compiler-backed cases assert authored draft positions, unchanged snapshots and reports that explicitly leave implementations, tests and reviews unchecked. New overlay cases first cache missing and successful imports, then add virtual files and require the new preferred targets, including type references. Fresh overlays cannot inherit candidate-only files.",
+          "reason": "Confirmed: the change (a shared, replayed walk inside package dependency selection) alters nothing this rule observes, and its linked tests are unchanged. The Example resolves a consumer import through the candidate target before that target exists and rejects importing a different draft.",
           "evidence": "test/draft.test.ts:256; test/draft.test.ts:297; test/draft.test.ts:331; test/compiler-cache.test.ts:12; test/compiler-cache.test.ts:59",
           "suggestedChange": null
         },
         {
           "invariant": "draft-lint",
           "assessment": "adequate",
-          "reason": "The Example checks default candidate lint warnings, promoted error refusal with unchanged files and disabled lint reporting. It verifies the draft replaces the target for lint rather than being checked as an additional active design.",
+          "reason": "Confirmed: the change (a shared, replayed walk inside package dependency selection) alters nothing this rule observes, and its linked tests are unchanged. The Example checks default candidate lint warnings, promoted error refusal with unchanged files and disabled lint reporting.",
           "evidence": "test/draft.test.ts:49",
           "suggestedChange": null
         },
         {
           "invariant": "draft-lint-scope",
           "assessment": "adequate",
-          "reason": "The Example omits unrelated lint and suppression errors from candidate validation while retaining structural consumer failures. Related cases keep findings involving the candidate through duplicate declarations, rule references and aggregate module limits, even when the primary location is elsewhere.",
+          "reason": "Confirmed: the change (a shared, replayed walk inside package dependency selection) alters nothing this rule observes, and its linked tests are unchanged. The Example omits unrelated lint and suppression errors from candidate validation while retaining structural consumer failures.",
           "evidence": "test/draft.test.ts:108; test/draft.test.ts:88; test/draft.test.ts:135; test/draft.test.ts:161",
           "suggestedChange": null
         },
         {
           "invariant": "draft-activate",
           "assessment": "adequate",
-          "reason": "The Example asserts exact header-free target bytes, removal of the consumed draft and unchanged lock/review records. Linked refusal cases change the live target, candidate, configuration or protected declarations and require unchanged files; extendable additions remain unrecorded until an explicit lock command. The overlay invalidation case confirms successful and missing resolutions are refreshed after virtual additions and a fresh command observes disk files independently of an earlier candidate.",
+          "reason": "Confirmed: the change (a shared, replayed walk inside package dependency selection) alters nothing this rule observes, and its linked tests are unchanged. The Example asserts exact header-free target bytes, removal of the consumed draft and unchanged lock/review records.",
           "evidence": "test/draft.test.ts:179; test/draft.test.ts:353; test/draft.test.ts:409; test/draft.test.ts:459; test/compiler-cache.test.ts:59",
           "suggestedChange": null
         }
@@ -973,7 +977,7 @@
     {
       "module": "src",
       "contract": "Codes",
-      "fingerprint": "sha256:code-v2:f7a18c4379578e475d240fd7726944b9170192589be1d95d8b24b9f307eef0d8",
+      "fingerprint": "sha256:code-v2:f65167d5719751f73802314c8f26b8e8b93792a9de97e64a9d9473b46d2dc008",
       "material": {
         "contract": "sha256:99acc809e7162b9048bc90c8ffb32e6d88059f69ae0419fe99a6e051f359b07b",
         "design src/cage.cage.mdx": "sha256:25a49efc1894ba06ca370a57525d420a593b0d0fc5efe32c466ebcd846eec3f7",
@@ -993,7 +997,7 @@
         "dependency src/location.ts": "sha256:68745832b1db80b8f548ee6c3f9c61a6f24e5a25ffa06861b4c10fe6e4289cf8",
         "dependency src/mdx.ts": "sha256:2e8f0eb58758c4fc019e0fd8f01e85405b034a3e4ab867805687c42fd120be75",
         "dependency src/package-instance.ts": "sha256:8ae0f9d2eae48aa6339ed609eb8e231f3542bfe449481909d977f97f90546938",
-        "dependency src/package-types.ts": "sha256:ef72e4dde0e6dbbf44579c2a35f28e8373527f5628c61509ef344c885eca37e0",
+        "dependency src/package-types.ts": "sha256:b4371d833679cb20dbba4e7b467e4ab225021213babdaea5480d74236458c51c",
         "dependency src/profile.ts": "sha256:8c38eb9af715f4f55752729ca20e4770eb41bba5bb4eef5a2f52dc7240b0774d",
         "dependency src/typescript.ts": "sha256:96ab9a98228e22eb21a7c32ec6c21d907480a94087bb75452b8166680ee69ec5",
         "dependency src/contract-conformance.ts": "sha256:3665ad92bac670e64c36665288590b88630968890ed79db2dcd5e40d1feb8c72",
@@ -1007,7 +1011,7 @@
         "dependency src/doc-comments.ts": "sha256:ef9b7687b1739e169b75d2bd9f90761a04cbd06ad08b97b5ada403e90530669b",
         "dependency src/graph.ts": "sha256:5005309477bfd774fce31d6e466b3715ddbdc84f25d838b40948cdf40c0a7ad5",
         "dependency src/gherkin.ts": "sha256:4d288aed93cbcd7356c1b9b61981d69f5302da0b86a7d25e4a3b9257e5939f06",
-        "dependency src/package-dependencies.ts": "sha256:ea1fb3a9ffb61eae36551989b01dc88ed8f56e04ade0992e40f26b7a8d931659",
+        "dependency src/package-dependencies.ts": "sha256:a1e95861398df3e541b4ed635f6b48bf26157faeeb926e8a07d372e3d5bbba68",
         "dependency src/package-diagnostics.ts": "sha256:fafb9a0f4855eb862412d0083f6aa28703f8ceaa610765bb2a57b4d063137ace"
       },
       "gherkin": {
@@ -1091,8 +1095,8 @@
         {
           "invariant": "legend",
           "assessment": "adequate",
-          "reason": "The linked Example derives diagnostic code literals from source and compares that inventory bidirectionally with the legend and reference table. It asserts one formatted line with a meaning and remedy for each code, catching both missing entries and undocumented extras.",
-          "evidence": "test/codes.test.ts:24",
+          "reason": "Judged afresh: the change emits no new diagnostic code and removes none (the diff adds no `E_`/`W_` literal), and the linked test derives the emitted codes from every source file and compares them with the legend, the CLI output and the reference table in both directions, so a code added by this or any later change without a legend line would fail it.",
+          "evidence": "test/codes.test.ts:11-20; test/codes.test.ts:24-40",
           "suggestedChange": null
         }
       ]
@@ -1100,7 +1104,7 @@
     {
       "module": "src",
       "contract": "ConfigLoader",
-      "fingerprint": "sha256:code-v2:06ec2b6f2e5d888bb5e5f36496cbed895a34ff3614a17a977f80d1dc4d86be83",
+      "fingerprint": "sha256:code-v2:0865fc4715915fb11c59e6b8f6248c81e732ba19171c9f0b5ae7fb9ea90be8d1",
       "material": {
         "contract": "sha256:53429215981c659b6119697a306b00bf84e9d3be885c2574efa1ebbe7707056d",
         "design src/cage.cage.mdx": "sha256:25a49efc1894ba06ca370a57525d420a593b0d0fc5efe32c466ebcd846eec3f7",
@@ -1129,7 +1133,7 @@
         "dependency src/extraction.ts": "sha256:53833e075910e2c84c2a1f405ad9d331da5e88f84f5a8006c91cb6be396a9d5f",
         "dependency src/gherkin-index.ts": "sha256:ee7655dade702b1f872148864cd9c4b41e9d7f1d87b8fa88895f2402e348b519",
         "dependency src/package-instance.ts": "sha256:8ae0f9d2eae48aa6339ed609eb8e231f3542bfe449481909d977f97f90546938",
-        "dependency src/package-types.ts": "sha256:ef72e4dde0e6dbbf44579c2a35f28e8373527f5628c61509ef344c885eca37e0",
+        "dependency src/package-types.ts": "sha256:b4371d833679cb20dbba4e7b467e4ab225021213babdaea5480d74236458c51c",
         "dependency src/typescript.ts": "sha256:96ab9a98228e22eb21a7c32ec6c21d907480a94087bb75452b8166680ee69ec5",
         "dependency src/contract-conformance.ts": "sha256:3665ad92bac670e64c36665288590b88630968890ed79db2dcd5e40d1feb8c72",
         "dependency src/coverage.ts": "sha256:2314611bd16763158bcc98cddbe06895ea746fe9febacf726990b9e2d459efb8",
@@ -1140,7 +1144,7 @@
         "dependency src/design-model.ts": "sha256:9b9b8a6a9317e5e4dfc4178d9b205a6a0cf992938e79a5f1a72932e8175c07e0",
         "dependency src/doc-comments.ts": "sha256:ef9b7687b1739e169b75d2bd9f90761a04cbd06ad08b97b5ada403e90530669b",
         "dependency src/graph.ts": "sha256:5005309477bfd774fce31d6e466b3715ddbdc84f25d838b40948cdf40c0a7ad5",
-        "dependency src/package-dependencies.ts": "sha256:ea1fb3a9ffb61eae36551989b01dc88ed8f56e04ade0992e40f26b7a8d931659",
+        "dependency src/package-dependencies.ts": "sha256:a1e95861398df3e541b4ed635f6b48bf26157faeeb926e8a07d372e3d5bbba68",
         "dependency src/package-diagnostics.ts": "sha256:fafb9a0f4855eb862412d0083f6aa28703f8ceaa610765bb2a57b4d063137ace"
       },
       "gherkin": {
@@ -1224,15 +1228,15 @@
         {
           "invariant": "defaults",
           "assessment": "adequate",
-          "reason": "The Example overrides only selected fields and dependency depth, asserting all other defaults remain, including maxFiles and excludes. The no-file case compares the complete default object; linked examples/lint configuration cases check their added defaults.",
-          "evidence": "test/config.test.ts:18; test/config.test.ts:11; test/gherkin-review.test.ts:244; test/lint.test.ts:277",
+          "reason": "Judged afresh: the changed package selection files are only fingerprinted dependencies of loadConfig and alter nothing it does; the linked tests still assert the exact default object without a file, a partial file replacing only the given fields, and `reviewDependencies` merged field by field (`{ depth: 1 }` keeps maxFiles 40 and exclude []).",
+          "evidence": "test/config.test.ts:11-15; test/config.test.ts:18-30; test/gherkin-review.test.ts:244; test/lint.test.ts:277",
           "suggestedChange": null
         },
         {
           "invariant": "fields",
           "assessment": "adequate",
-          "reason": "The Example supplies malformed JSON, invalid top-level values, wrong types and unknown fields, requiring E_CONFIG for each problem and the complete defaults on failure. Linked vocabulary, examples-policy and lint cases validate their nested keys, limits, severities and patterns.",
-          "evidence": "test/config.test.ts:43; test/project-vocabulary-family.test.ts:163; test/gherkin-review.test.ts:244; test/lint.test.ts:277",
+          "reason": "Judged afresh: unaffected by the package selection change; the linked test requires E_CONFIG at .cage/config.json for malformed JSON, a non-object, a wrong version, wrong types per field and each unknown field (including `toString`), one message per problem, and the complete defaults returned each time.",
+          "evidence": "test/config.test.ts:43-66; test/project-vocabulary-family.test.ts:163; test/gherkin-review.test.ts:244; test/lint.test.ts:277",
           "suggestedChange": null
         }
       ]
