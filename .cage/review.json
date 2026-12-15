@@ -4,11 +4,11 @@
     {
       "module": "src",
       "contract": "Cli",
-      "fingerprint": "sha256:code-v2:4aedf5e809f8c2c004620c3bfa9abe7a26aa31fed524def1158b1eceadf1445e",
+      "fingerprint": "sha256:code-v2:058ff8710b3f03cf77c37a0e95a21121dcb5a2a2aea9b779b657d36ed33ff40b",
       "material": {
         "contract": "sha256:f218cf15d8ca04bab475710d44b936d99dbdac799564bff475a365a080d3ed6a",
-        "design src/cage.cage.mdx": "sha256:8b32dac1427601e6d21a8c4dd9cf5e6f5241bccaef8dfe9f29cd1df587775d01",
-        "implementation src/main.ts#runCli": "sha256:238a2774598a3c1347228019c5ef0519b18fe7c28a077a22cc589d818d789c4b",
+        "design src/cage.cage.mdx": "sha256:7843e9b8300105cc057e288287d07099e2dc26032b534112fdd72ffea27d7289",
+        "implementation src/main.ts#runCli": "sha256:9a1e8bd54da8d18e7ad0a1ca195c714228e75cdbd0e06da0a8a23ceb446d38b5",
         "test test/accept.test.ts:review --accept records every contract in need of a review as accepted without a verdict, and check asks for none": "sha256:d5efcc289a48a38a8431f800255b2839e43e44cad1041dc8410490c9975add47",
         "test test/accept.test.ts:a change makes an acceptance outdated like a review; --accept without names renews only those, and keeps a verdict": "sha256:16309df019d309b72cecd5c2b5d576a7d4370a6c3da2630ca5fcd08524eec94c",
         "test test/base-comparison-property.test.ts:on random projects and edits, the stated losses and what is withheld are exactly the guarantees and test links lost": "sha256:f4c9d83b02d22c171f7361331c035d18cd6f6e20fe1f575bb77f23e85ae0baae",
@@ -59,7 +59,7 @@
         "test test/compat.test.ts:a lock file written by either version is the same bytes, and check and check --base of each read the other's alike": "sha256:1074468b3c3e5e0d23035d9ec3443ab72d4f7638ec64a973fe98938d444f3e7b",
         "test test/compat.test.ts:every documented configuration key is read alike, and an unknown key is E_CONFIG for both": "sha256:d78b6e05e523575457726cd1ad1d6048e9b3afba1d5e5c6f11480cea2be7dd33",
         "test test/compat.test.ts:the JSON of check, review, graph and codes and every exit code are 1.0.1's, and check --base adds only its own key and lines": "sha256:a9a82e9037664d6aeb860769d2bcbe4f18f71dececd261bf7d25a6f714140e71",
-        "test test/compat.test.ts:the hooks 1.0.1's init wrote run this build's gate with the same exit code and feedback, and this build's init adds only the SessionStart entry": "sha256:d3652c5ab541136bd64e52eee18fb473e8fc12108ad891d7fbdac4bf284fe6bb",
+        "test test/compat.test.ts:the hooks 1.0.1's init wrote run this build's gate with the same exit code and feedback, and this build's init adds only the SessionStart entry": "sha256:db81da18840f61e5818c3c072dce1aed77a5bd6e9cf50f8e6a8d2659f7e28f68",
         "test test/compat.test.ts:the gate's block counter of a session is one file that either version reads and carries on": "sha256:04fa81a708875c49554c4552373d27d855ca337804c16bf63ba314d05522d26c",
         "test test/compat.test.ts:after a design error in a project of Gherkin rules, 1.0.1 says their contracts have no invariants and counts none, and this build does neither": "sha256:573bac874f36520b18947051d470474e56f517ac33c99d687fcaa6e40b3b5724",
         "test test/compat.test.ts:for a changed project file that package types reach, 1.0.1 names a package declaration file and this build a project source or declaration file": "sha256:a9bef63f339d49b472cc68cb742720168b372fb50ab11a9cfe90db5f1a8d3b64",
@@ -218,26 +218,36 @@
         "test test/draft.test.ts:never writes or removes a temporary file it did not create, its own included in the names it picks": "sha256:b5b4815e3059e23c47b276bf945f60f814037231eb0d565089c041d5b25091e6",
         "test test/draft.test.ts:refuses with both files as they were when a write fails before its commit, and leaves no temporary file": "sha256:e48d2d3ad69290f05adf1e15b2067b75d67e2ee8f4ec17b893cdce6ac171a0a5",
         "test test/draft.test.ts:reports a write as done once it is committed, with the cleanup that failed after it": "sha256:fc401015350b182c5ce3c20e7be19d780f65db099f431210c69883755e2c2cc9",
-        "test test/gate-session.test.ts:a session that changed nothing stops without a check, with the errors of its start counted": "sha256:324b92eaae95203c0622810305df07773a626d659557390ee2f2f45fd0c4056d",
-        "test test/gate-session.test.ts:only errors the session brought in block; those there at its start are counted, and fixed ones too": "sha256:2791338e3f8c1f1abe8c836c0ae227ba677390e75b2b2fea9faaff168a381215",
-        "test test/gate-session.test.ts:an error of the start that was fixed is gone; one whose material the session changed changed and blocks, and is never counted gone": "sha256:47b02ad326a72af9876ac088edfd608939bd9dfe2a4fc664ae5acadd74bf56f6",
-        "test test/gate-session.test.ts:a diagnostic keeps its identity when lines move; equal diagnostics count apart; a review's identity is its material": "sha256:3cd4813e01e2ebec74544138a344952bfd3889d8107d35a3cbdc1619d20d2f79",
-        "test test/gate-session.test.ts:a stale review blocks once the session touches its contract's material": "sha256:2d58f4eff00f90d4dcc2c1823b6b93274f5837d79fdc9646e64cb3f245a4d2da",
-        "test test/gate-session.test.ts:a violation a merge brings in blocks, and the counter releases after three blocks of new errors": "sha256:3b5a3650952a2777ea0a5fe93fc523d9931d141850c300deaaefc86f9b59941d",
-        "test test/gate-session.test.ts:a record is written only when a session starts or is cleared, prints nothing, and is kept and marked used, never made by a Stop": "sha256:a2ef80ee76a60f920617f5863db247f33c188634151b29df038a650544f88ee0",
-        "test test/gate-session.test.ts:a record the gate cannot trust, or of another version, configuration or base, makes the gate strict and says why": "sha256:2acbd5ff3005238d03080dadc316238304429cdc47517e706c6f8397d080fb86",
-        "test test/gate-session.test.ts:a baseline computed while the project changed, or not ready in time, makes the gate strict": "sha256:339c25e62d2a4e4c923ef8bd8e624115a7d31e04b5ef243643101d40fd7e1fa6",
-        "test test/gate-session.test.ts:a session starting at a known state takes its baseline from the cache without a check": "sha256:206dc9d2a6637b50a570d1e07edccf72927217d1729d692c65897018ebdd8a8a",
-        "test test/gate-state.test.ts:every kind of change makes the Stop run the check, through the snapshot or through the inputs the start's check read": "sha256:8e7e3129f5fbf6edc092a1281c54913b0258e70db1af9f08753ebe5997d366e2",
-        "test test/gate-state.test.ts:a run during which the project moved is neither a baseline nor a cached state, even when it moved back": "sha256:988ec1a37fce45de608c70660ce822e6c5826ee0da496fad1c67c39770e2a533",
-        "test test/gate-state.test.ts:a cached state is used only with the same configuration and while every input it read is as it was": "sha256:09cc621d954762bcf2cad3c4580d0afc8a427ec763babbe5b254f69c2598328b",
-        "test test/gate-state.test.ts:only the worker the start launched computes a baseline, once, and never a run with hook input": "sha256:24dabb15e2420353e3a77b01672e3ac8e052550067b2815f3ce7f7de796ee69a",
-        "test test/gate-state.test.ts:a Stop is strict at once when its worker is gone, never started, queued or past its bound, and waits no longer than its cap": "sha256:fe1472fe2f1488e1bff879c630cc62c408b8f22eb7a57907e4f7fde390d4fc8e",
-        "test test/gate-state.test.ts:a Stop that finds the baseline still being computed checks first: a clean check passes at once, errors wait for the baseline within the budget": "sha256:bb6c6755fe3fe1b9c01f8d0a8bc2f98b46c2fd171fc8a5c7452396fe25d15953",
-        "test test/gate-state.test.ts:at most as many workers compute at once as allowed; a slot whose holder is gone or that is past the bound is taken over and swept": "sha256:1db3abb1749f67aa58faa93e8424392f6d2111a27fa2bf6d8785ef6edf2571d5",
-        "test test/gate-state.test.ts:a locked declaration changed again, or an erroring line edited, is a new error; a moved or re-indented line is not": "sha256:acb7ccdb666c06d2a7c3ff088605c8582304717c5fd05ddc8ae0abe1c622ebd8",
-        "test test/gate-state.test.ts:a recursive listing is followed directory by directory, as the compiler lists it, and a listing that cannot be followed is not trusted": "sha256:5b669c0c3d9ee6b0f1abf07768b486a85762b16f766582fcbead2436903124fc",
-        "test test/gate-state.test.ts:a run saw one state only when no input changed after it first read it and none was written after the run began": "sha256:03b29078287536f1f4a018faa0c406ad1d10e63889155b81f3c1e788f0b6111d",
+        "test test/gate-session.test.ts:a session that changed nothing stops without a check, with the errors of its start counted": "sha256:f3f483de880977e2685766a16d2bf4b87950da1b5d83ec30d694a7f00d676e01",
+        "test test/gate-session.test.ts:only errors the session brought in block; those there at its start are counted, and fixed ones too": "sha256:4d6868169f0612c74824172af2a8bec4261c0cd3b20351ac1d14aa0d263f02b6",
+        "test test/gate-session.test.ts:an error of the start that was fixed is gone; one whose material the session changed changed and blocks, and is never counted gone": "sha256:c56642dea526b78c8629a04b4436bb496711f6d5f9b6b55831af98fa962f27a9",
+        "test test/gate-session.test.ts:an error of the start fixed while one of its code appears on another contract is gone, and the new one blocks": "sha256:62e71ec7e4c403676a826711b80c2dd34b6984cd3dff6375f4f84ece7c11c863",
+        "test test/gate-session.test.ts:an error of no contract pairs with a current one only of the same TypeScript code in the same file": "sha256:966afdd76871c4c33d052bed38cdf87e23cfd52b688819ca2045d002f42f8e61",
+        "test test/gate-session.test.ts:a diagnostic keeps its identity when lines move; equal diagnostics count apart; a review's identity is its material": "sha256:dcc4d974115312f693d033d7a3956f0075a4bb5620f453db6696c2c54453ba64",
+        "test test/gate-session.test.ts:a stale review blocks once the session touches its contract's material": "sha256:49a2dc56fed43469e51c5c6cb0e74f1d808de3198c6763eef4cbb7f977f77bad",
+        "test test/gate-session.test.ts:a violation a merge brings in blocks, and the counter releases after three blocks of new errors": "sha256:ec31ba6d115143b6ea1d7aa8c80083ddaae1d426e728203cbfd8a83416b4f910",
+        "test test/gate-session.test.ts:a record is written only when a session starts or is cleared, prints nothing, and is kept and marked used, never made by a Stop": "sha256:7b7740aef0db9718792b6aac03ce5743317a1b0bd78cdfd6a4d6657630db7f74",
+        "test test/gate-session.test.ts:a record the gate cannot trust, or of another version, configuration or base, makes the gate strict and says why": "sha256:4f327fef3b9a04d5d166cbbd1384f1fc1007ee79847215f8fa540ff5da5a6ee6",
+        "test test/gate-session.test.ts:a baseline computed while the project changed, or not ready in time, makes the gate strict": "sha256:de36363a26808d8671b055ddcbaef8919de365f374fc27459e8d67f9b12fe40d",
+        "test test/gate-session.test.ts:a record, a baseline and a states file of the previous format are never answered from: the Stop is strict, a start checks, and old states are replaced or swept": "sha256:a8ee8de5d7e4da067dc01da2a22b1185a17e5212380fb96adcd347b4b1eee037",
+        "test test/gate-session.test.ts:a session starting at a known state takes its baseline from a checked state without a check": "sha256:5153824f9c35afd966a051e3f695c52b4699a50b68758242a98e6207bb833e27",
+        "test test/gate-state.test.ts:every change to what the start's check read makes the Stop run the check; a change to nothing it read does not": "sha256:8065b7d7cce98735ca76dbd5bb7eeafb8d30a19f3551b9b4056baf98b8082b29",
+        "test test/gate-state.test.ts:a file the check only found and never read is an input: deleted or replaced by a directory, neither an unchanged start nor a checked state answers": "sha256:efbe6f2f5267e8018be618c33e3a26d4badad43e81aed9468bdffa1f6617a106",
+        "test test/gate-state.test.ts:a run during which what it read moved is neither a baseline nor a checked state, even when it moved back": "sha256:25f45938b1959425278a275c8091c01ac39db95a853ded1495c8a37f5f5bb5cc",
+        "test test/gate-state.test.ts:a checked state is used only with the same configuration and base and while every input it read is as it was": "sha256:8deb2689376c9e89039c42ce582e5de59fce38b720603c4b025b9c69dc87dca3",
+        "test test/gate-state.test.ts:only the worker the start launched computes a baseline, once, and never a run with hook input": "sha256:93c67301b35788f4bf2023ccfd2690a477dd8dce55900d9147b5b504ea0c44a9",
+        "test test/gate-state.test.ts:a Stop is strict at once when its worker is gone, never started, queued or past its bound, and waits no longer than its cap": "sha256:ac6dad637b51c60f208f778536bc3c90ce6a696c92f3515a09d06d3c62f4db45",
+        "test test/gate-state.test.ts:a Stop that finds the baseline still being computed checks first: a clean check passes at once, errors wait for the baseline within the budget": "sha256:5bf4b6f75b874af29250b37f17d4fce6f647d7d66be8ae733e409cf2f2a0734a",
+        "test test/gate-state.test.ts:at most as many workers compute at once as allowed; a slot whose holder is gone or that is past the bound is taken over and swept": "sha256:5d170d37734eb73bb792828578d9c20279e59026548fd885b9cd6350203061c6",
+        "test test/gate-state.test.ts:a locked declaration changed again, or an erroring line edited, is a new error; a moved or re-indented line is not": "sha256:53b548344f10c6f9c46ede4013adc502ecb51739a03d4a00011b34881f4faa84",
+        "test test/gate-state.test.ts:a recursive listing is followed directory by directory, as the compiler lists it, and a listing that cannot be followed is not trusted": "sha256:88c5f53e881b014c37e9626aba9cbf77ac2e51c34be7cbc085a35173db075e09",
+        "test test/gate-state.test.ts:what reads the disk unrecorded is not offered to a recorded run, and a recorded check calls none of it": "sha256:8b3efc7a790bd3bbf57ae23589677ff5dac1d551efe4b46dab3bbb67c255ab05",
+        "test test/gate-state.test.ts:a lookup without following a link, and where each link of a listing leads, are inputs: a change to either is one": "sha256:03a38164cbfb5651a4d0d52d32d123b913b9ac1e46bb1302a78a6395aba41b9d",
+        "test test/gate-state.test.ts:a run saw one state only when no input changed after it first read it and none was written after the run began": "sha256:2e84534ff986a846874d2224015177e78fdb3845ac6fbdadb45a4c3497dcf9b7",
+        "test test/gate-state.test.ts:what an input holds is kept only when it did not move while it was read, and a result with an environment error is not kept": "sha256:151a8e3a2ec64a01bfd493fd234115fcaee9fd889f353ecbe79812dd456635c6",
+        "test test/gate-state.test.ts:bytes inside node_modules are never matched, a file a link leads there from outside is; the states kept are the most recently used": "sha256:91a931310d4ee15ff0d2b42ca31bfe99f6525d1a51a8a03df8a7b9d7f594b522",
+        "test test/gate-state.test.ts:two versions of cage never share a states file or a state": "sha256:39610f1513db89630fbff6656280e3a14e66dd30fcf4b9e21c725030bec2572a",
+        "test test/gate-states-property.test.ts:on random edits of a monorepo, every answer from a checked state or an unchanged start is what a full check gives, and the gate answers as without checked states": "sha256:92abfea3bec7b9c27dd8e4800e37123f2840251c474a4531022a3509480079e5",
         "test test/gate.test.ts:gate feedback contains only blockers, even with bounded scope, coverage and weak-review warnings": "sha256:e0dd624376e647a221c9857d4bb61038989358bf451795727706d604bdf08d7a",
         "test test/gate.test.ts:the gate blocks on errors and on missing reviews only when required": "sha256:2afdfc47fdf7e009530c8cc58d61a87e6927649ea33971799b8b7e8fe99c356a",
         "test test/gate.test.ts:weak and stale reviews block the gate only when required": "sha256:345a7e83f8d63cc32fa9e434557a7cce0aaa459754d66124213410c5ab698f91",
@@ -431,11 +441,11 @@
         "test test/review-performance.test.ts:multiple roots share one module setup scan while preserving each root's material": "sha256:59b9d574bd6285a1bf6457fab3a84b7df271a67803f7e7415097979195f9cbe7",
         "test test/review-performance.test.ts:distinct test roots reuse shared setup and references without leaking private imports or changing root order": "sha256:10b247f8280d4890f57ec5cc99a4c67e2d9ff2d933de72ece58bbf7a036389f0",
         "test test/review-performance.test.ts:import-resolution caching keeps the declaring file in its identity": "sha256:06346751c215b12715deec615a80af5b65b8944fdd52147b465120f5debca831",
-        "test test/review-resolution-sharing.test.ts:shared package scopes and resolutions give every contract of the fixtures the material and fingerprints of an unshared run": "sha256:7e1baeb2b2ed4f084d1baf19ff8a4ffc24ccb30382bd0dccdf83343771b2189a",
-        "test test/review-resolution-sharing.test.ts:across module formats and in every order of review, a contract's material does not depend on what was resolved before it": "sha256:84c81f5ac8b205b1c221e04a680b00e2d0d5f1cc3bc43baf79b6ceda46492806",
-        "test test/review-resolution-sharing.test.ts:an overlay's package scopes are its own view's: the disk and the index each decide a file's module format on TS5/6": "sha256:cb9c8611a2a4afb9696ce0744bdbd0f5ed28668f4a22af85b2ae6fa6e60ad4f1",
-        "test test/review-resolution-sharing.test.ts:collecting review material reads each compiler input a bounded number of times, whatever the number of contracts": "sha256:cc12d6dcc9d39f851fea551dae565b19d1dc67ee2d84c9c72ba2d10270d5e506",
-        "test test/review-resolution-sharing.test.ts:the shared package scopes and resolutions leave out only repeated lookups: a session start records the same inputs with and without them": "sha256:c7b37f55f4d1eca769d21bf9ab04afa6ba99a53fbfd92d4baa459f28d946e810",
+        "test test/review-resolution-sharing.test.ts:shared package scopes and resolutions give every contract of the fixtures the material and fingerprints of an unshared run": "sha256:bdc9d69676d1c56587a0da54d91dd62501abceb51e48fee5ccc293760e0699a2",
+        "test test/review-resolution-sharing.test.ts:across module formats and in every order of review, a contract's material does not depend on what was resolved before it": "sha256:3fe8760311064a5c3baa5883bbf93db3c576aeff4610a899b6c9d06bf882d979",
+        "test test/review-resolution-sharing.test.ts:an overlay's package scopes are its own view's: the disk and the index each decide a file's module format on TS5/6": "sha256:8a919101a6417472fd4ea0990e578ad41240f4bdd61a3975ecfff36ea0e32434",
+        "test test/review-resolution-sharing.test.ts:collecting review material reads each compiler input a bounded number of times, whatever the number of contracts": "sha256:80a19478c39743ffcf19079fe82de9046f67bbc99d0a2850fb7ac52d37175e2f",
+        "test test/review-resolution-sharing.test.ts:the shared package scopes and resolutions leave out only repeated lookups: a session start records the same inputs with and without them": "sha256:1941a452d8fa7ba232feb4a74e6d282652793f0787055433caef14623b59262f",
         "test test/review-scope.test.ts:comments in implementations, test setup, sliced config and whole-file helpers keep reviews current and stay in packets": "sha256:0415be37e141c0151abcb511a9137aa8179c1049e1af7c89e7558dc0010f38d9",
         "test test/review-scope.test.ts:annotation spacing keeps a recorded review current while Node coverage exclusions invalidate it": "sha256:634464f261b0e99cf444f6acd8d0624006d7d317772799946dcc54424c2f9432",
         "test test/review-scope.test.ts:file directives outside selected declarations invalidate reviews and appear in default excerpts": "sha256:50fe6fa57feb1923bcdc96208868e88fcfa6034aaf672ac583e0f939de4b9f2b",
@@ -471,7 +481,7 @@
         "test test/staged.test.ts:the configuration, the review and lock files, .cageignore and tsconfig with its extends are read from the index": "sha256:32cded28169bfbb6dc06668ace2503345ea2309e989bcc645d6d3a1c655549b8",
         "test test/staged.test.ts:in a monorepo a sibling package's staged change reaches the app, and ignored build output is read from disk": "sha256:100499cbf1e1ec0dae26a953557feee7d3b21d012cb0ee4c90331141c565285c",
         "test test/staged.test.ts:renames, mode changes, links, unusual names, line-ending conversion and submodules read as a checkout of the index": "sha256:bffc0b76da5470a25fede12225fe0d0db3a30bdbd352c11aab6ab8c29bd0e73b",
-        "test test/staged.test.ts:an unmerged index and a root outside a Git work tree are refused, and an intent-to-add file is not in the index": "sha256:375e055a1aba9c32a2b47f51f6c6f40facfa242438c42d0e90a99c63898f6e96",
+        "test test/staged.test.ts:an unmerged index, a root outside a Git work tree and a root the index holds nothing under are refused, and an intent-to-add file is not in the index": "sha256:9bca630e8df96a07672836ba28d5faa9ee1a14598aafdbae384854bff8c46641",
         "test test/staged.test.ts:--staged combines with --base, --phase design, --phase lint, --format json and --max-diagnostics": "sha256:0cb604d47ec0d8dea3ac5689f1d2f37b7b9fcefd05ec08bf8408b78b5def7bf5",
         "test test/staged.test.ts:check --staged writes nothing: not the index, not the working files, not .git": "sha256:af75d69b5964d5867962e25106765e1782c9caff47e962e247f5d35ef1394bf0",
         "test test/staged.test.ts:a pre-commit hook checks the index of the commit it guards: commit, commit -a, commit with paths and --amend, from the top and after cd, also in a linked worktree": "sha256:746e6220271cb151aafd52488c2d6792cb863f92a5ea455c03da97e380e2c927",
@@ -490,9 +500,9 @@
         "dependency src/discovery.ts": "sha256:af199cccac3a256f69ad1c8f0be8af882b0866a1adb5c5dcc5e733ebe961c312",
         "dependency src/draft-file.ts": "sha256:f867c88015aca19b7e9a9220aad1181bb6dd1311aad0067f1bc66ac1574774b4",
         "dependency src/draft.ts": "sha256:5249f7855ac1e0272b4d8d8511876bd49d547b25c08be424268d3459492c98f7",
-        "dependency src/file-view.ts": "sha256:da120c44248920fe475121609e5e5cfb2d58826b1f527609aaa3b1aafeaba7a7",
-        "dependency src/gate-session.ts": "sha256:351358065f8dd328bbb42346589f36df4d62834238b176b5dceacb0ba65ab897",
-        "dependency src/gate.ts": "sha256:3334f21c18893601030255d84dcb112aa1b1eab8030135195d40251c52304908",
+        "dependency src/file-view.ts": "sha256:47ad876fd8a25f4236116125a5114e295dc48d8588dc828ac8395a9c95eebced",
+        "dependency src/gate-session.ts": "sha256:66f2d5a02a2dd0f8ebf7dda35242563f1dc00bfb84e5bbbf7098ace420ecb4f6",
+        "dependency src/gate.ts": "sha256:cd50208ebb8c3c5fa0c1cc471dda93dae767cfe37f11c3ca481723613bbd6787",
         "dependency src/graph-command.ts": "sha256:0c5f24c1dd3a6b8b899208dd291383e1ca90fd21033087411adcccf85fab5056",
         "dependency src/init.ts": "sha256:fed824cb3a37c830a1f7789bba43ea37da832dfb242cebedb670100e06d87b32",
         "dependency src/lock-command.ts": "sha256:2dfa872cef2b06d837dc1c058bbac69915e6f3aadf99c88988c2a58f9afa7a17",
@@ -515,8 +525,9 @@
         "dependency src/design-index.ts": "sha256:223e882fd680611985569e31b36986487f2d879ab70f5f43a2380c68790451ef",
         "dependency src/implementations.ts": "sha256:c63eb2744441276ecee5a2553100d7f58a9cff5e9cbf445e9beccb122bdf51b4",
         "dependency src/coverage.ts": "sha256:8fbfea549ad7ea7a08576045f70eaf33fda55a8a5db05049ce6234f5af994c50",
-        "dependency test/gate-helpers.ts": "sha256:e987cbea1a52ee28313ea10ede399da169ab04c70e517baeca3d058a385482aa",
-        "dependency src/gate-snapshot.ts": "sha256:4134b51815ddfca186160485ce23122c79fd69677e00af2bd7bf69425c80c1eb",
+        "dependency test/gate-helpers.ts": "sha256:4d6b2751aebfd3b6364cd2a6e4360f475c654bf45973e5c7e7ada888e72a321a",
+        "dependency src/gate-snapshot.ts": "sha256:fd06a2df679657482c8750803050b92c27786d31c61c4f87ad2d1daec43c4638",
+        "dependency src/gate-report.ts": "sha256:5f54281be13198ffb07562cf52a052323a890eec8e5c71f0216bb645d4a72991",
         "dependency src/example-links.ts": "sha256:62f7386ce9e4ce793d42fe38a0939e9d034eed40470efad69c9887057d43778c",
         "dependency src/gherkin-review.ts": "sha256:a2a8117a7ed49a8eb57af3bb66464c9ca0606700053bbee6c207ab63c5e26055",
         "dependency src/mdx.ts": "sha256:2e8f0eb58758c4fc019e0fd8f01e85405b034a3e4ab867805687c42fd120be75",
@@ -536,7 +547,6 @@
         "dependency src/record-file.ts": "sha256:bf7dad55eb0c06a94addfb7d7ae6419a2f0ec6b98e041440c08c14741605d143",
         "dependency src/tsconfig-matcher.ts": "sha256:1714c6a33c877ae5086650a4821937dcd14864cf039d51eaed5591a4392a9473",
         "dependency src/project-source.ts": "sha256:dc2be45c1f1907b9621137c8d162c5fd0686a6ccb02b76ec29970a1566d1d9a2",
-        "dependency src/gate-report.ts": "sha256:5f54281be13198ffb07562cf52a052323a890eec8e5c71f0216bb645d4a72991",
         "dependency src/gherkin-migrate.ts": "sha256:b4072671d37fb1e64eeede7d72ebc665d65df22070588bdca0e4d70e56fa1879",
         "dependency src/gherkin.ts": "sha256:4d288aed93cbcd7356c1b9b61981d69f5302da0b86a7d25e4a3b9257e5939f06",
         "dependency src/metadata.ts": "sha256:b7af0127a543a129823d7ec77ea765f0452a25fcd2862380a5c874275295c254",
@@ -546,7 +556,7 @@
       },
       "gherkin": {
         "design src/cage.cage.mdx": {
-          "context": "sha256:cd49312c51eeecb364a3e116e6f1ed286e8bff82361d8f642ec4715172007880",
+          "context": "sha256:1a3242b3ea180378a6c9e6b86bf41e8285319913c469508f21310d6cb119df57",
           "rules": {
             "Cli.exact-surface": "sha256:49673ca6c02e55720716ac6fbc0993f033e9326dc50fa2ab04d60a0783141c4c",
             "Cli.design-coverage": "sha256:d367e52f75fe87e3ef7c1b843aca47a1053b34b1ecd18bb237f8e09f3aeba0d4",
@@ -607,14 +617,15 @@
             "Cli.accept": "sha256:a6673f5dedb94d0e659d90de3e590bcbfba320e6c09a8910edfa75a06567fb03",
             "Cli.gate": "sha256:6d7b9e3f9116cb9f465486acddc0709818304e05a4473d51622d361033bf9908",
             "Cli.compatible-1-0": "sha256:4cbf0ccba4b108ba0e3b419c9b43c5a3a4ea4f983b32d3235165aabcb8aa83f4",
-            "Cli.gate-session-record": "sha256:85d2788555c5d401a0030a1bd071b1e272e37658f66d38d2b22858540d806914",
-            "Cli.gate-new-errors": "sha256:176f016d69ec26fce7a0050b47c4190e3970ac69378b90444cc151e0754951ca",
-            "Cli.gate-unchanged": "sha256:565db93cd1f4e063f5b61566fc22875ce580afba6e0725c8bf5dce4e7f20a86f",
+            "Cli.gate-session-record": "sha256:0c1b823ba5eec8f5d7b54c6aa502fa97f3ec187efaf412087344e21c24b6f783",
+            "Cli.gate-new-errors": "sha256:2d48c478a38c78c805462bed7093f5cf3c16b0b0f87151a36aba7a95cc309d99",
+            "Cli.gate-unchanged": "sha256:44a7d10ac666de346d78744dc9069fa79c6a900418cc5b548457c81b9aba173f",
+            "Cli.gate-checked-states": "sha256:c9d20945439d8c7d522565a2f4406be7ca6dc01a7f489ab5e90e091260cf9142",
             "Cli.diagnostic-identity": "sha256:a8f61aacdc6fb72bc4a3468edae47a39281fec2b9b58d504528fc469ce4c3c07",
             "Cli.profile-neutral": "sha256:087ab2fedbe1ba92ce33bd94607b53449cc1bb6f883cacda22f36b5d2f18796f",
             "Cli.locks": "sha256:447b087c55a4c370146229352192048bdcd27431a874f3bfa7729cad7b9f3541",
             "Cli.base-losses": "sha256:20ad845dd50459e350c88246b161c00e78cabfa3fefa5c37fea7b478659188ca",
-            "Cli.staged": "sha256:c477552d6b3eb24feda90a43c73a4fa4dc126e8f7ab5cd76c3c0d18c0ca12779",
+            "Cli.staged": "sha256:d7c6ed23b50ff7eca8052354a55670409be70b27ce144a3a8343f33b4e7e39e7",
             "Cli.codes": "sha256:c958b754511fe5a46e1a76ff795e480ab20ebc61362e19f884074c5406c4ed9d",
             "Cli.init-safe": "sha256:25aca380c4e60309b81a6d8f45cb481f17364ec61051788591d2cb1dd71cc6ce",
             "Cli.draft-isolation": "sha256:d643b0cd3ef447fc02b087b901118f20a3071d9d809b1e59ac38f3aa19695e38",
@@ -633,572 +644,565 @@
         {
           "invariant": "exact-surface",
           "assessment": "adequate",
-          "reason": "Confirmed at 80e5346: 80e5346 changes only which top-level names of a design count as declarations the index does not hold when a design error leaves the invariant count open (src/design-phase.ts), adds one not-examined test and the qualification to the not-examined rule; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The abstract-base Example independently adds concrete, abstract and static public members and requires each to fail on TS5/TS6, while protected helpers pass.",
+          "reason": "Confirmed at 4207163: c1d3d09..4207163 changes the gate (checked states in src/gate-session.ts, src/gate.ts and src/gate-snapshot.ts, the recording in src/file-view.ts, a test seam in src/main.ts), the gate's tests and the design prose of the gate rules; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The abstract-base Example independently adds concrete, abstract and static public members and requires each to fail on TS5/TS6, while protected helpers pass.",
           "evidence": "test/contract-boundaries.test.ts:52; test/contract-conformance.test.ts:10; test/contract-single-binding.test.ts:31",
           "suggestedChange": null
         },
         {
           "invariant": "design-coverage",
           "assessment": "adequate",
-          "reason": "Confirmed at 80e5346: 80e5346 changes only which top-level names of a design count as declarations the index does not hold when a design error leaves the invariant count open (src/design-phase.ts), adds one not-examined test and the qualification to the not-examined rule; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example compares exact coverage diagnostics for local export aliases on both compilers and exempts the scalar.",
+          "reason": "Confirmed at 4207163: c1d3d09..4207163 changes the gate (checked states in src/gate-session.ts, src/gate.ts and src/gate-snapshot.ts, the recording in src/file-view.ts, a test seam in src/main.ts), the gate's tests and the design prose of the gate rules; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example compares exact coverage diagnostics for local export aliases on both compilers and exempts the scalar.",
           "evidence": "test/coverage-local-exports.test.ts:48; test/coverage.test.ts:26",
           "suggestedChange": null
         },
         {
           "invariant": "exact-signatures",
           "assessment": "adequate",
-          "reason": "Confirmed at 80e5346: 80e5346 changes only which top-level names of a design count as declarations the index does not hold when a design error leaves the invariant count open (src/design-phase.ts), adds one not-examined test and the qualification to the not-examined rule; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example changes a required parameter to optional and requires both a signature diagnostic and a blocking gate.",
+          "reason": "Confirmed at 4207163: c1d3d09..4207163 changes the gate (checked states in src/gate-session.ts, src/gate.ts and src/gate-snapshot.ts, the recording in src/file-view.ts, a test seam in src/main.ts), the gate's tests and the design prose of the gate rules; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example changes a required parameter to optional and requires both a signature diagnostic and a blocking gate.",
           "evidence": "test/contract-boundaries.test.ts:33; test/contract-conformance.test.ts:10; test/compiler-cache.test.ts:12",
           "suggestedChange": null
         },
         {
           "invariant": "contract-inheritance",
           "assessment": "adequate",
-          "reason": "Confirmed at 80e5346: 80e5346 changes only which top-level names of a design count as declarations the index does not hold when a design error leaves the invariant count open (src/design-phase.ts), adds one not-examined test and the qualification to the not-examined rule; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example removes only the second concrete child test and requires its inherited promise to become unlinked.",
+          "reason": "Confirmed at 4207163: c1d3d09..4207163 changes the gate (checked states in src/gate-session.ts, src/gate.ts and src/gate-snapshot.ts, the recording in src/file-view.ts, a test seam in src/main.ts), the gate's tests and the design prose of the gate rules; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example removes only the second concrete child test and requires its inherited promise to become unlinked.",
           "evidence": "test/contract-boundaries.test.ts:33; test/contract-inheritance.test.ts:66; test/contract-inherited-locks.test.ts:35",
           "suggestedChange": null
         },
         {
           "invariant": "contract-families",
           "assessment": "adequate",
-          "reason": "Confirmed at 80e5346: 80e5346 changes only which top-level names of a design count as declarations the index does not hold when a design error leaves the invariant count open (src/design-phase.ts), adds one not-examined test and the qualification to the not-examined rule; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example admits two different call arities under a memberless family and then rejects an optional-parameter mismatch and missing child evidence.",
+          "reason": "Confirmed at 4207163: c1d3d09..4207163 changes the gate (checked states in src/gate-session.ts, src/gate.ts and src/gate-snapshot.ts, the recording in src/file-view.ts, a test seam in src/main.ts), the gate's tests and the design prose of the gate rules; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example admits two different call arities under a memberless family and then rejects an optional-parameter mismatch and missing child evidence.",
           "evidence": "test/contract-boundaries.test.ts:33; test/contract-boundaries.test.ts:152; test/project-vocabulary-family.test.ts:106",
           "suggestedChange": null
         },
         {
           "invariant": "gherkin-format",
           "assessment": "adequate",
-          "reason": "Confirmed at 80e5346: 80e5346 changes only which top-level names of a design count as declarations the index does not hold when a design error leaves the invariant count open (src/design-phase.ts), adds one not-examined test and the qualification to the not-examined rule; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The localized CRLF Example asserts authored tags, backgrounds, steps, tables, doc strings and mapped MDX positions.",
+          "reason": "Confirmed at 4207163: c1d3d09..4207163 changes the gate (checked states in src/gate-session.ts, src/gate.ts and src/gate-snapshot.ts, the recording in src/file-view.ts, a test seam in src/main.ts), the gate's tests and the design prose of the gate rules; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The localized CRLF Example asserts authored tags, backgrounds, steps, tables, doc strings and mapped MDX positions.",
           "evidence": "test/gherkin.test.ts:36; test/gherkin.test.ts:73; src/mdx.ts:48",
           "suggestedChange": null
         },
         {
           "invariant": "gherkin-carriers",
           "assessment": "adequate",
-          "reason": "Confirmed at 80e5346: 80e5346 changes only which top-level names of a design count as declarations the index does not hold when a design error leaves the invariant count open (src/design-phase.ts), adds one not-examined test and the qualification to the not-examined rule; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example asserts specific failures for invalid ids, empty sentences, absent or competing carriers and duplicate normalized Example titles.",
+          "reason": "Confirmed at 4207163: c1d3d09..4207163 changes the gate (checked states in src/gate-session.ts, src/gate.ts and src/gate-snapshot.ts, the recording in src/file-view.ts, a test seam in src/main.ts), the gate's tests and the design prose of the gate rules; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example asserts specific failures for invalid ids, empty sentences, absent or competing carriers and duplicate normalized Example titles.",
           "evidence": "test/gherkin.test.ts:95; test/gherkin.test.ts:118; src/gherkin-index.ts:6",
           "suggestedChange": null
         },
         {
           "invariant": "gherkin-flags",
           "assessment": "adequate",
-          "reason": "Confirmed at 80e5346: 80e5346 changes only which top-level names of a design count as declarations the index does not hold when a design error leaves the invariant count open (src/design-phase.ts), adds one not-examined test and the qualification to the not-examined rule; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example checks the inherited Feature carrier, a property override and an unbound assumption.",
+          "reason": "Confirmed at 4207163: c1d3d09..4207163 changes the gate (checked states in src/gate-session.ts, src/gate.ts and src/gate-snapshot.ts, the recording in src/file-view.ts, a test seam in src/main.ts), the gate's tests and the design prose of the gate rules; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example checks the inherited Feature carrier, a property override and an unbound assumption.",
           "evidence": "test/gherkin.test.ts:108",
           "suggestedChange": null
         },
         {
           "invariant": "gherkin-inheritance",
           "assessment": "adequate",
-          "reason": "Confirmed at 80e5346: 80e5346 changes only which top-level names of a design count as declarations the index does not hold when a design error leaves the invariant count open (src/design-phase.ts), adds one not-examined test and the qualification to the not-examined rule; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The diamond Example asserts one inherited rule and Example on the concrete child and separate assumption indexing.",
+          "reason": "Confirmed at 4207163: c1d3d09..4207163 changes the gate (checked states in src/gate-session.ts, src/gate.ts and src/gate-snapshot.ts, the recording in src/file-view.ts, a test seam in src/main.ts), the gate's tests and the design prose of the gate rules; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The diamond Example asserts one inherited rule and Example on the concrete child and separate assumption indexing.",
           "evidence": "test/gherkin.test.ts:157; test/gherkin.test.ts:176",
           "suggestedChange": null
         },
         {
           "invariant": "gherkin-compatibility",
           "assessment": "adequate",
-          "reason": "Confirmed at 80e5346: 80e5346 changes only which top-level names of a design count as declarations the index does not hold when a design error leaves the invariant count open (src/design-phase.ts), adds one not-examined test and the qualification to the not-examined rule; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The pinned legacy comparison checks equal JSON diagnostics and unchanged recorded review bytes.",
+          "reason": "Confirmed at 4207163: c1d3d09..4207163 changes the gate (checked states in src/gate-session.ts, src/gate.ts and src/gate-snapshot.ts, the recording in src/file-view.ts, a test seam in src/main.ts), the gate's tests and the design prose of the gate rules; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The pinned legacy comparison checks equal JSON diagnostics and unchanged recorded review bytes.",
           "evidence": "test/gherkin.test.ts:223",
           "suggestedChange": null
         },
         {
           "invariant": "example-links",
           "assessment": "adequate",
-          "reason": "Confirmed at 80e5346: 80e5346 changes only which top-level names of a design count as declarations the index does not hold when a design error leaves the invariant count open (src/design-phase.ts), adds one not-examined test and the qualification to the not-examined rule; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example starts with a valid title link and independently makes the test skipped, todo, empty, import-broken or tagged only for another rule; each loses its Example link.",
+          "reason": "Confirmed at 4207163: c1d3d09..4207163 changes the gate (checked states in src/gate-session.ts, src/gate.ts and src/gate-snapshot.ts, the recording in src/file-view.ts, a test seam in src/main.ts), the gate's tests and the design prose of the gate rules; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example starts with a valid title link and independently makes the test skipped, todo, empty, import-broken or tagged only for another rule; each loses its Example link.",
           "evidence": "test/gherkin-review.test.ts:86",
           "suggestedChange": null
         },
         {
           "invariant": "example-templates",
           "assessment": "adequate",
-          "reason": "Confirmed at 80e5346: 80e5346 changes only which top-level names of a design count as declarations the index does not hold when a design error leaves the invariant count open (src/design-phase.ts), adds one not-examined test and the qualification to the not-examined rule; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example compares outline placeholders with table-test templates and literal titles, including percent and dollar placeholders and ordinary punctuation.",
+          "reason": "Confirmed at 4207163: c1d3d09..4207163 changes the gate (checked states in src/gate-session.ts, src/gate.ts and src/gate-snapshot.ts, the recording in src/file-view.ts, a test seam in src/main.ts), the gate's tests and the design prose of the gate rules; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example compares outline placeholders with table-test templates and literal titles, including percent and dollar placeholders and ordinary punctuation.",
           "evidence": "test/gherkin-review.test.ts:60",
           "suggestedChange": null
         },
         {
           "invariant": "example-policy",
           "assessment": "adequate",
-          "reason": "Confirmed at 80e5346: 80e5346 changes only which top-level names of a design count as declarations the index does not hold when a design error leaves the invariant count open (src/design-phase.ts), adds one not-examined test and the qualification to the not-examined rule; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example checks the same missing inherited Example link under require, warn and off.",
+          "reason": "Confirmed at 4207163: c1d3d09..4207163 changes the gate (checked states in src/gate-session.ts, src/gate.ts and src/gate-snapshot.ts, the recording in src/file-view.ts, a test seam in src/main.ts), the gate's tests and the design prose of the gate rules; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example checks the same missing inherited Example link under require, warn and off.",
           "evidence": "test/gherkin-review.test.ts:38",
           "suggestedChange": null
         },
         {
           "invariant": "gherkin-review-material",
           "assessment": "adequate",
-          "reason": "Confirmed at 80e5346: 80e5346 changes only which top-level names of a design count as declarations the index does not hold when a design error leaves the invariant count open (src/design-phase.ts), adds one not-examined test and the qualification to the not-examined rule; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example records current reviews and separately edits Feature context, Background, assumptions, glossary and other prose.",
+          "reason": "Confirmed at 4207163: c1d3d09..4207163 changes the gate (checked states in src/gate-session.ts, src/gate.ts and src/gate-snapshot.ts, the recording in src/file-view.ts, a test seam in src/main.ts), the gate's tests and the design prose of the gate rules; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example records current reviews and separately edits Feature context, Background, assumptions, glossary and other prose.",
           "evidence": "test/gherkin-review.test.ts:141",
           "suggestedChange": null
         },
         {
           "invariant": "gherkin-review-touched",
           "assessment": "adequate",
-          "reason": "Confirmed at 80e5346: 80e5346 changes only which top-level names of a design count as declarations the index does not hold when a design error leaves the invariant count open (src/design-phase.ts), adds one not-examined test and the qualification to the not-examined rule; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example edits only one Example step and asserts exact touched sets: its carrier marks that rule, while other contracts sharing the file have empty sets.",
+          "reason": "Confirmed at 4207163: c1d3d09..4207163 changes the gate (checked states in src/gate-session.ts, src/gate.ts and src/gate-snapshot.ts, the recording in src/file-view.ts, a test seam in src/main.ts), the gate's tests and the design prose of the gate rules; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example edits only one Example step and asserts exact touched sets: its carrier marks that rule, while other contracts sharing the file have empty sets.",
           "evidence": "test/gherkin-review.test.ts:122; test/gherkin-review.test.ts:141; src/review.ts:503",
           "suggestedChange": null
         },
         {
           "invariant": "gherkin-review-packet",
           "assessment": "adequate",
-          "reason": "Confirmed at 80e5346: 80e5346 changes only which top-level names of a design count as declarations the index does not hold when a design error leaves the invariant count open (src/design-phase.ts), adds one not-examined test and the qualification to the not-examined rule; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example compares verbatim authored Example content, linked test identities, unlinked Examples and unmatched tests after a test rename.",
+          "reason": "Confirmed at 4207163: c1d3d09..4207163 changes the gate (checked states in src/gate-session.ts, src/gate.ts and src/gate-snapshot.ts, the recording in src/file-view.ts, a test seam in src/main.ts), the gate's tests and the design prose of the gate rules; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example compares verbatim authored Example content, linked test identities, unlinked Examples and unmatched tests after a test rename.",
           "evidence": "test/gherkin-review.test.ts:177",
           "suggestedChange": null
         },
         {
           "invariant": "lint-history",
           "assessment": "adequate",
-          "reason": "Confirmed at 80e5346: 80e5346 changes only which top-level names of a design count as declarations the index does not hold when a design error leaves the invariant count open (src/design-phase.ts), adds one not-examined test and the qualification to the not-examined rule; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example explicitly excludes business dates and historical text inside cases, tables and doc strings.",
+          "reason": "Confirmed at 4207163: c1d3d09..4207163 changes the gate (checked states in src/gate-session.ts, src/gate.ts and src/gate-snapshot.ts, the recording in src/file-view.ts, a test seam in src/main.ts), the gate's tests and the design prose of the gate rules; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example explicitly excludes business dates and historical text inside cases, tables and doc strings.",
           "evidence": "test/lint.test.ts:32",
           "suggestedChange": null
         },
         {
           "invariant": "lint-questions",
           "assessment": "adequate",
-          "reason": "Confirmed at 80e5346: 80e5346 changes only which top-level names of a design count as declarations the index does not hold when a design error leaves the invariant count open (src/design-phase.ts), adds one not-examined test and the qualification to the not-examined rule; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example configures a matching history pattern, suppresses or disables the settled-question diagnostic and asserts the status never reappears as history.",
+          "reason": "Confirmed at 4207163: c1d3d09..4207163 changes the gate (checked states in src/gate-session.ts, src/gate.ts and src/gate-snapshot.ts, the recording in src/file-view.ts, a test seam in src/main.ts), the gate's tests and the design prose of the gate rules; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example configures a matching history pattern, suppresses or disables the settled-question diagnostic and asserts the status never reappears as history.",
           "evidence": "test/lint.test.ts:107",
           "suggestedChange": null
         },
         {
           "invariant": "lint-numbering",
           "assessment": "adequate",
-          "reason": "Confirmed at 80e5346: 80e5346 changes only which top-level names of a design count as declarations the index does not hold when a design error leaves the invariant count open (src/design-phase.ts), adds one not-examined test and the qualification to the not-examined rule; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example exercises skipped, zero and suffixed item numbers and checks authored locations, then verifies consecutive Business rules and Open questions pass.",
+          "reason": "Confirmed at 4207163: c1d3d09..4207163 changes the gate (checked states in src/gate-session.ts, src/gate.ts and src/gate-snapshot.ts, the recording in src/file-view.ts, a test seam in src/main.ts), the gate's tests and the design prose of the gate rules; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example exercises skipped, zero and suffixed item numbers and checks authored locations, then verifies consecutive Business rules and Open questions pass.",
           "evidence": "test/lint.test.ts:44",
           "suggestedChange": null
         },
         {
           "invariant": "lint-size",
           "assessment": "adequate",
-          "reason": "Confirmed at 80e5346: 80e5346 changes only which top-level names of a design count as declarations the index does not hold when a design error leaves the invariant count open (src/design-phase.ts), adds one not-examined test and the qualification to the not-examined rule; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example sets explicit limits around a family and concrete child containing both authored formats, asserting only exceeded contract/member/rule limits.",
+          "reason": "Confirmed at 4207163: c1d3d09..4207163 changes the gate (checked states in src/gate-session.ts, src/gate.ts and src/gate-snapshot.ts, the recording in src/file-view.ts, a test seam in src/main.ts), the gate's tests and the design prose of the gate rules; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example sets explicit limits around a family and concrete child containing both authored formats, asserting only exceeded contract/member/rule limits.",
           "evidence": "test/lint.test.ts:72",
           "suggestedChange": null
         },
         {
           "invariant": "lint-references",
           "assessment": "adequate",
-          "reason": "Confirmed at 80e5346: 80e5346 changes only which top-level names of a design count as declarations the index does not hold when a design error leaves the invariant count open (src/design-phase.ts), adds one not-examined test and the qualification to the not-examined rule; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example checks every number in singular and plural citations, including lists with unrelated trailing parenthetical text.",
+          "reason": "Confirmed at 4207163: c1d3d09..4207163 changes the gate (checked states in src/gate-session.ts, src/gate.ts and src/gate-snapshot.ts, the recording in src/file-view.ts, a test seam in src/main.ts), the gate's tests and the design prose of the gate rules; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example checks every number in singular and plural citations, including lists with unrelated trailing parenthetical text.",
           "evidence": "test/lint.test.ts:120",
           "suggestedChange": null
         },
         {
           "invariant": "lint-types",
           "assessment": "adequate",
-          "reason": "Confirmed at 80e5346: 80e5346 changes only which top-level names of a design count as declarations the index does not hold when a design error leaves the invariant count open (src/design-phase.ts), adds one not-examined test and the qualification to the not-examined rule; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example requires one duplicate-type finding with all three cross-module locations, then verifies same-module repeats and distinct names do not warn.",
+          "reason": "Confirmed at 4207163: c1d3d09..4207163 changes the gate (checked states in src/gate-session.ts, src/gate.ts and src/gate-snapshot.ts, the recording in src/file-view.ts, a test seam in src/main.ts), the gate's tests and the design prose of the gate rules; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example requires one duplicate-type finding with all three cross-module locations, then verifies same-module repeats and distinct names do not warn.",
           "evidence": "test/lint.test.ts:135",
           "suggestedChange": null
         },
         {
           "invariant": "lint-suppressions",
           "assessment": "adequate",
-          "reason": "Confirmed at 80e5346: 80e5346 changes only which top-level names of a design count as declarations the index does not hold when a design error leaves the invariant count open (src/design-phase.ts), adds one not-examined test and the qualification to the not-examined rule; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example puts a reasoned directive before one historical prose block and asserts that only its named code in that block disappears.",
+          "reason": "Confirmed at 4207163: c1d3d09..4207163 changes the gate (checked states in src/gate-session.ts, src/gate.ts and src/gate-snapshot.ts, the recording in src/file-view.ts, a test seam in src/main.ts), the gate's tests and the design prose of the gate rules; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example puts a reasoned directive before one historical prose block and asserts that only its named code in that block disappears.",
           "evidence": "test/lint.test.ts:149",
           "suggestedChange": null
         },
         {
           "invariant": "lint-suppression-audit",
           "assessment": "adequate",
-          "reason": "Confirmed at 80e5346: 80e5346 changes only which top-level names of a design count as declarations the index does not hold when a design error leaves the invariant count open (src/design-phase.ts), adds one not-examined test and the qualification to the not-examined rule; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example checks unused directives, whitespace-only reasons and attempts to suppress structural diagnostics.",
+          "reason": "Confirmed at 4207163: c1d3d09..4207163 changes the gate (checked states in src/gate-session.ts, src/gate.ts and src/gate-snapshot.ts, the recording in src/file-view.ts, a test seam in src/main.ts), the gate's tests and the design prose of the gate rules; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example checks unused directives, whitespace-only reasons and attempts to suppress structural diagnostics.",
           "evidence": "test/lint.test.ts:149",
           "suggestedChange": null
         },
         {
           "invariant": "lint-policy",
           "assessment": "adequate",
-          "reason": "Confirmed at 80e5346: 80e5346 changes only which top-level names of a design count as declarations the index does not hold when a design error leaves the invariant count open (src/design-phase.ts), adds one not-examined test and the qualification to the not-examined rule; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example combines structural findings with lint warnings and checks full-check ordering, diagnostic limits and the default gate.",
+          "reason": "Confirmed at 4207163: c1d3d09..4207163 changes the gate (checked states in src/gate-session.ts, src/gate.ts and src/gate-snapshot.ts, the recording in src/file-view.ts, a test seam in src/main.ts), the gate's tests and the design prose of the gate rules; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example combines structural findings with lint warnings and checks full-check ordering, diagnostic limits and the default gate.",
           "evidence": "test/lint.test.ts:204; test/lint.test.ts:230",
           "suggestedChange": null
         },
         {
           "invariant": "lint-phase",
           "assessment": "adequate",
-          "reason": "Confirmed at 80e5346: 80e5346 changes only which top-level names of a design count as declarations the index does not hold when a design error leaves the invariant count open (src/design-phase.ts), adds one not-examined test and the qualification to the not-examined rule; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example supplies broken tsconfig, implementations, tests, locks and review records while retaining a valid design.",
+          "reason": "Confirmed at 4207163: c1d3d09..4207163 changes the gate (checked states in src/gate-session.ts, src/gate.ts and src/gate-snapshot.ts, the recording in src/file-view.ts, a test seam in src/main.ts), the gate's tests and the design prose of the gate rules; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example supplies broken tsconfig, implementations, tests, locks and review records while retaining a valid design.",
           "evidence": "test/lint.test.ts:186",
           "suggestedChange": null
         },
         {
           "invariant": "migrate-preserves",
           "assessment": "adequate",
-          "reason": "Confirmed at 80e5346: 80e5346 changes only which top-level names of a design count as declarations the index does not hold when a design error leaves the invariant count open (src/design-phase.ts), adds one not-examined test and the qualification to the not-examined rule; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example compares parsed carrier/id/sentence tuples for multiple contracts, methods and multiline promises.",
+          "reason": "Confirmed at 4207163: c1d3d09..4207163 changes the gate (checked states in src/gate-session.ts, src/gate.ts and src/gate-snapshot.ts, the recording in src/file-view.ts, a test seam in src/main.ts), the gate's tests and the design prose of the gate rules; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example compares parsed carrier/id/sentence tuples for multiple contracts, methods and multiline promises.",
           "evidence": "test/migrate.test.ts:23; test/migrate.test.ts:213",
           "suggestedChange": null
         },
         {
           "invariant": "migrate-layout",
           "assessment": "adequate",
-          "reason": "Confirmed at 80e5346: 80e5346 changes only which top-level names of a design count as declarations the index does not hold when a design error leaves the invariant count open (src/design-phase.ts), adds one not-examined test and the qualification to the not-examined rule; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example independently checks H1/Feature placement, one retained copy of prose, CRLF/BOM handling and a title-only Feature.",
+          "reason": "Confirmed at 4207163: c1d3d09..4207163 changes the gate (checked states in src/gate-session.ts, src/gate.ts and src/gate-snapshot.ts, the recording in src/file-view.ts, a test seam in src/main.ts), the gate's tests and the design prose of the gate rules; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example independently checks H1/Feature placement, one retained copy of prose, CRLF/BOM handling and a title-only Feature.",
           "evidence": "test/migrate.test.ts:81",
           "suggestedChange": null
         },
         {
           "invariant": "migrate-mixed",
           "assessment": "adequate",
-          "reason": "Confirmed at 80e5346: 80e5346 changes only which top-level names of a design count as declarations the index does not hold when a design error leaves the invariant count open (src/design-phase.ts), adds one not-examined test and the qualification to the not-examined rule; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example compares the original Gherkin prefix and retained descriptions, unrelated tags and Open questions, while checking converted rule tuples.",
+          "reason": "Confirmed at 4207163: c1d3d09..4207163 changes the gate (checked states in src/gate-session.ts, src/gate.ts and src/gate-snapshot.ts, the recording in src/file-view.ts, a test seam in src/main.ts), the gate's tests and the design prose of the gate rules; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example compares the original Gherkin prefix and retained descriptions, unrelated tags and Open questions, while checking converted rule tuples.",
           "evidence": "test/migrate.test.ts:23",
           "suggestedChange": null
         },
         {
           "invariant": "migrate-drafts",
           "assessment": "adequate",
-          "reason": "Confirmed at 80e5346: 80e5346 changes only which top-level names of a design count as declarations the index does not hold when a design error leaves the invariant count open (src/design-phase.ts), adds one not-examined test and the qualification to the not-examined rule; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example snapshots active designs, code, tests, locks and reviews before migration and activation.",
+          "reason": "Confirmed at 4207163: c1d3d09..4207163 changes the gate (checked states in src/gate-session.ts, src/gate.ts and src/gate-snapshot.ts, the recording in src/file-view.ts, a test seam in src/main.ts), the gate's tests and the design prose of the gate rules; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example snapshots active designs, code, tests, locks and reviews before migration and activation.",
           "evidence": "test/migrate.test.ts:186",
           "suggestedChange": null
         },
         {
           "invariant": "migrate-conflict",
           "assessment": "adequate",
-          "reason": "Confirmed at 80e5346: 80e5346 changes only which top-level names of a design count as declarations the index does not hold when a design error leaves the invariant count open (src/design-phase.ts), adds one not-examined test and the qualification to the not-examined rule; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The linked fixtures pre-create or edit migration destinations, introduce incompatible source content and simulate a source change during preparation.",
+          "reason": "Confirmed at 4207163: c1d3d09..4207163 changes the gate (checked states in src/gate-session.ts, src/gate.ts and src/gate-snapshot.ts, the recording in src/file-view.ts, a test seam in src/main.ts), the gate's tests and the design prose of the gate rules; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The linked fixtures pre-create or edit migration destinations, introduce incompatible source content and simulate a source change during preparation.",
           "evidence": "test/migrate.test.ts:118; test/migrate.test.ts:226",
           "suggestedChange": null
         },
         {
           "invariant": "migrate-repeat",
           "assessment": "adequate",
-          "reason": "Confirmed at 80e5346: 80e5346 changes only which top-level names of a design count as declarations the index does not hold when a design error leaves the invariant count open (src/design-phase.ts), adds one not-examined test and the qualification to the not-examined rule; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: After generating a multi-contract draft, the Example reruns migration on the same source and requires unchanged status and an identical filesystem snapshot.",
+          "reason": "Confirmed at 4207163: c1d3d09..4207163 changes the gate (checked states in src/gate-session.ts, src/gate.ts and src/gate-snapshot.ts, the recording in src/file-view.ts, a test seam in src/main.ts), the gate's tests and the design prose of the gate rules; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: After generating a multi-contract draft, the Example reruns migration on the same source and requires unchanged status and an identical filesystem snapshot.",
           "evidence": "test/migrate.test.ts:23",
           "suggestedChange": null
         },
         {
           "invariant": "migrate-preview",
           "assessment": "adequate",
-          "reason": "Confirmed at 80e5346: 80e5346 changes only which top-level names of a design count as declarations the index does not hold when a design error leaves the invariant count open (src/design-phase.ts), adds one not-examined test and the qualification to the not-examined rule; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example runs dry-run twice, compares identical previews and checks the entire project snapshot remains unchanged.",
+          "reason": "Confirmed at 4207163: c1d3d09..4207163 changes the gate (checked states in src/gate-session.ts, src/gate.ts and src/gate-snapshot.ts, the recording in src/file-view.ts, a test seam in src/main.ts), the gate's tests and the design prose of the gate rules; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example runs dry-run twice, compares identical previews and checks the entire project snapshot remains unchanged.",
           "evidence": "test/migrate.test.ts:81",
           "suggestedChange": null
         },
         {
           "invariant": "graph-relations",
           "assessment": "adequate",
-          "reason": "Confirmed at 80e5346: 80e5346 changes only which top-level names of a design count as declarations the index does not hold when a design error leaves the invariant count open (src/design-phase.ts), adds one not-examined test and the qualification to the not-examined rule; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example asserts the complete independent set of uses, inheritance and module-import edges, node kinds and source locations.",
+          "reason": "Confirmed at 4207163: c1d3d09..4207163 changes the gate (checked states in src/gate-session.ts, src/gate.ts and src/gate-snapshot.ts, the recording in src/file-view.ts, a test seam in src/main.ts), the gate's tests and the design prose of the gate rules; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example asserts the complete independent set of uses, inheritance and module-import edges, node kinds and source locations.",
           "evidence": "test/graph-command.test.ts:20",
           "suggestedChange": null
         },
         {
           "invariant": "graph-traversal",
           "assessment": "adequate",
-          "reason": "Confirmed at 80e5346: 80e5346 changes only which top-level names of a design count as declarations the index does not hold when a design error leaves the invariant count open (src/design-phase.ts), adds one not-examined test and the qualification to the not-examined rule; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example asserts exact edge sets for depth zero, forward depth one and reverse depths one and two, plus unbounded equivalence.",
+          "reason": "Confirmed at 4207163: c1d3d09..4207163 changes the gate (checked states in src/gate-session.ts, src/gate.ts and src/gate-snapshot.ts, the recording in src/file-view.ts, a test seam in src/main.ts), the gate's tests and the design prose of the gate rules; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example asserts exact edge sets for depth zero, forward depth one and reverse depths one and two, plus unbounded equivalence.",
           "evidence": "test/graph-command.test.ts:34",
           "suggestedChange": null
         },
         {
           "invariant": "graph-output",
           "assessment": "adequate",
-          "reason": "Confirmed at 80e5346: 80e5346 changes only which top-level names of a design count as declarations the index does not hold when a design error leaves the invariant count open (src/design-phase.ts), adds one not-examined test and the qualification to the not-examined rule; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example compares JSON across both compilers and repeated calls, checks text edge counts and exact Mermaid edges derived from node identities.",
+          "reason": "Confirmed at 4207163: c1d3d09..4207163 changes the gate (checked states in src/gate-session.ts, src/gate.ts and src/gate-snapshot.ts, the recording in src/file-view.ts, a test seam in src/main.ts), the gate's tests and the design prose of the gate rules; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example compares JSON across both compilers and repeated calls, checks text edge counts and exact Mermaid edges derived from node identities.",
           "evidence": "test/graph-command.test.ts:47; test/graph-command.test.ts:20",
           "suggestedChange": null
         },
         {
           "invariant": "package-instances",
           "assessment": "adequate",
-          "reason": "Confirmed at 80e5346: 80e5346 changes only which top-level names of a design count as declarations the index does not hold when a design error leaves the invariant count open (src/design-phase.ts), adds one not-examined test and the qualification to the not-examined rule; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example admits an explicit installed generic class and independently rejects changed class arguments, added or overridden project members and authored signature drift on both compilers.",
+          "reason": "Confirmed at 4207163: c1d3d09..4207163 changes the gate (checked states in src/gate-session.ts, src/gate.ts and src/gate-snapshot.ts, the recording in src/file-view.ts, a test seam in src/main.ts), the gate's tests and the design prose of the gate rules; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example admits an explicit installed generic class and independently rejects changed class arguments, added or overridden project members and authored signature drift on both compilers.",
           "evidence": "test/contract-boundaries.test.ts:96",
           "suggestedChange": null
         },
         {
           "invariant": "project-vocabulary",
           "assessment": "adequate",
-          "reason": "Confirmed at 80e5346: 80e5346 changes only which top-level names of a design count as declarations the index does not hold when a design error leaves the invariant count open (src/design-phase.ts), adds one not-examined test and the qualification to the not-examined rule; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: this change does not alter vocabulary selection; designated project vocabulary is selected in source-value mode, which the shared walk keys separately, and its value-initializer dependencies reach the review material as before. The Example inspects the designated project alias in the review packet; the resolver and design-phase tests of test/package-traversal.test.ts (line numbers moved by the new tests) still compare shared and unshared selections of `Shape` (inferred from src/schema.ts) and `Plain` and assert src/schema.ts among the accepted files, and the new constructs corpus adds destructured project exports whose types come from value initializers (src/destr.ts) compared…",
+          "reason": "Confirmed at 4207163: c1d3d09..4207163 changes the gate (checked states in src/gate-session.ts, src/gate.ts and src/gate-snapshot.ts, the recording in src/file-view.ts, a test seam in src/main.ts), the gate's tests and the design prose of the gate rules; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: this change does not alter vocabulary selection; designated project vocabulary is selected in source-value mode, which the shared walk keys separately, and its value-initializer dependencies reach the review material as before. The Example inspects the designated project alias in the review packet; the resolver and design-phase tests of test/package-traversal.test.ts (line numbers moved by the new tests) still compare shared and unshared selections of `Shape` (inferred from src/schema.ts) and `Plain` and assert src/schema.ts among the accepted files, and the new constructs corpus adds destructured project exports whose types come from value initializers (src/destr.ts) compared…",
           "evidence": "test/contract-boundaries.test.ts:152; test/project-vocabulary-family.test.ts:38; test/project-vocabulary-family.test.ts:59; test/compiler-cache.test.ts:88; test/package-traversal.test.ts:363-387; test/package-traversal.test.ts:406-434; test/package-traversal.test.ts:299-328",
           "suggestedChange": null
         },
         {
           "invariant": "package-types",
           "assessment": "adequate",
-          "reason": "Confirmed at 80e5346: 80e5346 changes only which top-level names of a design count as declarations the index does not hold when a design error leaves the invariant count open (src/design-phase.ts), adds one not-examined test and the qualification to the not-examined rule; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: Judged afresh: the previous finding's suggestion is now carried out — the shared walk is compared with an oracle that runs every selection on a fresh program of its own (own overlay, source files, resolution caches and checker; nothing shared with the shared run), over every ordered pair of selections and over a second corpus of constructs, so a dependence on the order of earlier queries or on a branch the first corpus missed would show. The first test compares every field of every selection (declarations with order and positions, files, global files, routes, unresolved names) on TS 6 and TS 5 in forward, reverse and repeated orders and now asserts, through maps that observe the lists…",
+          "reason": "Confirmed at 4207163: c1d3d09..4207163 changes the gate (checked states in src/gate-session.ts, src/gate.ts and src/gate-snapshot.ts, the recording in src/file-view.ts, a test seam in src/main.ts), the gate's tests and the design prose of the gate rules; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: Judged afresh: the previous finding's suggestion is now carried out — the shared walk is compared with an oracle that runs every selection on a fresh program of its own (own overlay, source files, resolution caches and checker; nothing shared with the shared run), over every ordered pair of selections and over a second corpus of constructs, so a dependence on the order of earlier queries or on a branch the first corpus missed would show. The first test compares every field of every selection (declarations with order and positions, files, global files, routes, unresolved names) on TS 6 and TS 5 in forward, reverse and repeated orders and now asserts, through maps that observe the lists…",
           "evidence": "test/package-traversal.test.ts:273-295; test/package-traversal.test.ts:299-328; test/package-traversal.test.ts:332-359; test/package-traversal.test.ts:363-387; test/package-traversal.test.ts:406-434; test/package-traversal.test.ts:438-460; test/contract-boundaries.test.ts:152; test/package-skip-libcheck.test.ts:39; test/package-skip-libcheck.test.ts:106; test/package-project-globals.test.ts:28",
           "suggestedChange": "The admitted stack-depth limit (a straight chain of several hundred declarations overflows the recursive walk and the CLI exits 2 with an internal error, docs/reference.md Implementation notes) still has no diagnostic of its own and no test at the failing depth; the chain test pins 150 links only. In the pairs test the checker is shared by all pairs (only the traversal maps are per pair), which the fresh-program oracle compensates for; a comment saying so would help the next reader."
         },
         {
           "invariant": "test-linkage",
           "assessment": "adequate",
-          "reason": "Confirmed at 80e5346: 80e5346 changes only which top-level names of a design count as declarations the index does not hold when a design error leaves the invariant count open (src/design-phase.ts), adds one not-examined test and the qualification to the not-examined rule; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example asserts explicit skip/todo and suite-level skips retain linkage with inactive statuses and no inactive-test warning.",
+          "reason": "Confirmed at 4207163: c1d3d09..4207163 changes the gate (checked states in src/gate-session.ts, src/gate.ts and src/gate-snapshot.ts, the recording in src/file-view.ts, a test seam in src/main.ts), the gate's tests and the design prose of the gate rules; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example asserts explicit skip/todo and suite-level skips retain linkage with inactive statuses and no inactive-test warning.",
           "evidence": "test/node-test.test.ts:187; test/test-imports.test.ts:22; test/vitest.test.ts:24",
           "suggestedChange": null
         },
         {
           "invariant": "exit-codes",
           "assessment": "adequate",
-          "reason": "Confirmed at 80e5346: 80e5346 changes only which top-level names of a design count as declarations the index does not hold when a design error leaves the invariant count open (src/design-phase.ts), adds one not-examined test and the qualification to the not-examined rule; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: the linked tests in test/check.test.ts changed only in the file's imports (assertSameOutput for the new not-examined tests); their bodies are as reviewed and still assert exit 1 with ok false for a design error, 0 with warnings only, and 2 for configuration and environment problems. Neither the report order nor the narrowed null count touches the exit code: the new cells assert code 1 for E_DESIGN_CYCLE and E_RULE_UNBOUND (check.test.ts:463, 480) and equal status with 1.0.1 under the reorder (max-diagnostics.test.ts:233, compat sameButReviewOrder).",
+          "reason": "Confirmed at 4207163: c1d3d09..4207163 changes the gate (checked states in src/gate-session.ts, src/gate.ts and src/gate-snapshot.ts, the recording in src/file-view.ts, a test seam in src/main.ts), the gate's tests and the design prose of the gate rules; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: the linked tests in test/check.test.ts changed only in the file's imports (assertSameOutput for the new not-examined tests); their bodies are as reviewed and still assert exit 1 with ok false for a design error, 0 with warnings only, and 2 for configuration and environment problems. Neither the report order nor the narrowed null count touches the exit code: the new cells assert code 1 for E_DESIGN_CYCLE and E_RULE_UNBOUND (check.test.ts:463, 480) and equal status with 1.0.1 under the reorder (max-diagnostics.test.ts:233, compat sameButReviewOrder).",
           "evidence": "test/check.test.ts:119-143; test/check.test.ts:147-162; test/check.test.ts:286; test/cli.test.ts:30",
           "suggestedChange": null
         },
         {
           "invariant": "diagnostic-line",
           "assessment": "adequate",
-          "reason": "Confirmed at 80e5346: 80e5346 changes only which top-level names of a design count as declarations the index does not hold when a design error leaves the invariant count open (src/design-phase.ts), adds one not-examined test and the qualification to the not-examined rule; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: the format of a diagnostic line did not change; only its place in the list did. test/check.test.ts:119 still asserts the exact `CODE: what (file:line:column)` line with its indented related line, and the new text-order assertions (max-diagnostics.test.ts:133, 185, 233) compare whole lines, so a format change would also fail them.",
+          "reason": "Confirmed at 4207163: c1d3d09..4207163 changes the gate (checked states in src/gate-session.ts, src/gate.ts and src/gate-snapshot.ts, the recording in src/file-view.ts, a test seam in src/main.ts), the gate's tests and the design prose of the gate rules; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: the format of a diagnostic line did not change; only its place in the list did. test/check.test.ts:119 still asserts the exact `CODE: what (file:line:column)` line with its indented related line, and the new text-order assertions (max-diagnostics.test.ts:133, 185, 233) compare whole lines, so a format change would also fail them.",
           "evidence": "test/check.test.ts:135-141; test/diagnostic-groups.test.ts:202-230; test/draft.test.ts:297",
           "suggestedChange": null
         },
         {
           "invariant": "diagnostic-groups",
           "assessment": "adequate",
-          "reason": "Confirmed at 80e5346: 80e5346 changes only which top-level names of a design count as declarations the index does not hold when a design error leaves the invariant count open (src/design-phase.ts), adds one not-examined test and the qualification to the not-examined rule; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: grouping (src/report.ts groupDiagnostics) is unchanged; the two linked tests that changed did so only through the shared rank model (review errors now rank after other errors), and still assert one head line per proven-cause group with every member's subject and contract place, separate review blockers with their own blocks, JSON keeping individual diagnostics, and groups only of one code, severity and cause id (test/diagnostic-groups.test.ts:303). A group therefore has one code and its rank is its code's.",
+          "reason": "Confirmed at 4207163: c1d3d09..4207163 changes the gate (checked states in src/gate-session.ts, src/gate.ts and src/gate-snapshot.ts, the recording in src/file-view.ts, a test seam in src/main.ts), the gate's tests and the design prose of the gate rules; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: grouping (src/report.ts groupDiagnostics) is unchanged; the two linked tests that changed did so only through the shared rank model (review errors now rank after other errors), and still assert one head line per proven-cause group with every member's subject and contract place, separate review blockers with their own blocks, JSON keeping individual diagnostics, and groups only of one code, severity and cause id (test/diagnostic-groups.test.ts:303). A group therefore has one code and its rank is its code's.",
           "evidence": "test/diagnostic-groups.test.ts:202-245; test/diagnostic-groups.test.ts:256-292; test/diagnostic-groups.test.ts:303-315",
           "suggestedChange": null
         },
         {
           "invariant": "check-limit",
           "assessment": "adequate",
-          "reason": "Confirmed at 80e5346: 80e5346 changes only which top-level names of a design count as declarations the index does not hold when a design error leaves the invariant count open (src/design-phase.ts), adds one not-examined test and the qualification to the not-examined rule; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: Judged afresh: the order and every limit are pinned and the comparisons with 1.0.1 are now bytes. test/max-diagnostics.test.ts:133 and :185 assert the full order and each limit as its prefix in text, JSON and the gate; :203 the weak finding under a limit of one; :233 compares with jsonWithReviewErrorsAfterOthers (re-serialisation of 1.0.1 proven byte-exact first) and asserts something moved; :250 a synthetic report with warnings among and after the reviews at every limit. Mutations moving a warning, moving the reviews to the very end, keeping the old order, or changing JSON key order or indentation each fail.",
+          "reason": "Confirmed at 4207163: c1d3d09..4207163 changes the gate (checked states in src/gate-session.ts, src/gate.ts and src/gate-snapshot.ts, the recording in src/file-view.ts, a test seam in src/main.ts), the gate's tests and the design prose of the gate rules; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: Judged afresh: the order and every limit are pinned and the comparisons with 1.0.1 are now bytes. test/max-diagnostics.test.ts:133 and :185 assert the full order and each limit as its prefix in text, JSON and the gate; :203 the weak finding under a limit of one; :233 compares with jsonWithReviewErrorsAfterOthers (re-serialisation of 1.0.1 proven byte-exact first) and asserts something moved; :250 a synthetic report with warnings among and after the reviews at every limit. Mutations moving a warning, moving the reviews to the very end, keeping the old order, or changing JSON key order or indentation each fail.",
           "evidence": "test/max-diagnostics.test.ts:133-166; test/max-diagnostics.test.ts:185-201; test/max-diagnostics.test.ts:203-231; test/max-diagnostics.test.ts:233-248; test/max-diagnostics.test.ts:250-275",
           "suggestedChange": null
         },
         {
           "invariant": "not-examined",
           "assessment": "adequate",
-          "reason": "Judged afresh, the previous weak clause is closed: test/check.test.ts:504 puts a class with an invariant, a declared class and an enum a Gherkin rule names, a declared function with an invariant and a declared variable a rule names beside a contract with one invariant, asserts the count null and `invariants not checked` in text and JSON and the design phase, and 2 once each is an interface; reverting the declarations to interfaces and aliases only fails it. The earlier clauses stay pinned by :469 (no marker, two markers, a rule naming an unmarked interface, invariants of its own, the plain unmarked case equal to 1.0.1) and :539 (the @data chain, the unresolvable base), each with a mutation that fails. The rule now carries the qualification for an invariant rejected with its own diagnostic. Left out on purpose and documented: `export default` and `export =`; an anonymous `export default class` with @contract and an @invariant still prints 1 where naming it as an interface gives 2.",
+          "reason": "Confirmed at 4207163: c1d3d09..4207163 changes the gate (checked states in src/gate-session.ts, src/gate.ts and src/gate-snapshot.ts, the recording in src/file-view.ts, a test seam in src/main.ts), the gate's tests and the design prose of the gate rules; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: Judged afresh, the previous weak clause is closed: test/check.test.ts:504 puts a class with an invariant, a declared class and an enum a Gherkin rule names, a declared function with an invariant and a declared variable a rule names beside a contract with one invariant, asserts the count null and `invariants not checked` in text and JSON and the design phase, and 2 once each is an interface; reverting the declarations to interfaces and aliases only fails it. The earlier clauses stay pinned by :469 (no marker, two markers, a rule naming an unmarked interface, invariants of its own, the plain unmarked case equal to 1.0.1) and :539 (the @data chain, the unresolvable base), each with a mutation that fails. The rule now carries the qualification for an invariant rejected with its own diagnostic. Left out on purpose and documented: `export default` and `export =`; an anonymous `export default class` with @contract and an @invariant still prints 1 where naming it as an interface gives 2.",
           "evidence": "test/check.test.ts:469-500; test/check.test.ts:504-537; src/design-phase.ts:211-232",
           "suggestedChange": "Optionally treat `@invariant` in the text of an anonymous default-exported declaration as open too."
         },
         {
           "invariant": "review-index",
           "assessment": "adequate",
-          "reason": "Confirmed at 80e5346: 80e5346 changes only which top-level names of a design count as declarations the index does not hold when a design error leaves the invariant count open (src/design-phase.ts), adds one not-examined test and the qualification to the not-examined rule; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example connects overlapping changed parts into one deterministic group, preserves private changes and checks executable command arrays.",
+          "reason": "Confirmed at 4207163: c1d3d09..4207163 changes the gate (checked states in src/gate-session.ts, src/gate.ts and src/gate-snapshot.ts, the recording in src/file-view.ts, a test seam in src/main.ts), the gate's tests and the design prose of the gate rules; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example connects overlapping changed parts into one deterministic group, preserves private changes and checks executable command arrays.",
           "evidence": "test/review-groups.test.ts:11; test/review-index.test.ts:49",
           "suggestedChange": null
         },
         {
           "invariant": "review-packet",
           "assessment": "adequate",
-          "reason": "Confirmed at 80e5346: 80e5346 changes only which top-level names of a design count as declarations the index does not hold when a design error leaves the invariant count open (src/design-phase.ts), adds one not-examined test and the qualification to the not-examined rule; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example compares changed and context output without changing fingerprints or touched sets and inspects complete requirements, selected implementation, affected tests and helpers.",
-          "evidence": "test/review-resolution-sharing.test.ts:82-91; test/review-resolution-sharing.test.ts:95-112; test/review-context.test.ts:16; test/review-compact.test.ts:9; test/review-scope.test.ts:127; test/review-snapshot.test.ts:11",
-          "suggestedChange": "Add to formatsProject a .cts (or .mts) file in the same directory as a .ts file, both importing one specifier whose import/require conditions resolve to different project files (e.g. a #internal imports map), with contracts on each, so a memo keyed by directory fails test/review-resolution-sharing.test.ts."
+          "reason": "Judged afresh for the changed sharing tests; confirmed otherwise. Test 103 now also asserts:\n- that the sharing switch really turns sharing off (fewer module-format lookups with it, the same distinct set);\n- that a conditional `imports` specifier asked from an ES module and from a .cts file of the same directory gives each contract its own target, in both orders, with equal dependencies and fingerprints.\nA packet's material therefore still does not depend on what was resolved before. Test 90 compares shared and unshared runs for every contract of the fixtures. 211 bounds reads per input. The other linked tests keep the previous finding: changed and context output without changing fingerprints or touched sets, and complete requirements, selected implementation, affected tests and helpers.",
+          "evidence": "test/review-resolution-sharing.test.ts:90-101; test/review-resolution-sharing.test.ts:103-147; test/review-resolution-sharing.test.ts:211-285; test/review-context.test.ts:16; test/review-compact.test.ts:9; test/review-scope.test.ts:127; test/review-snapshot.test.ts:11",
+          "suggestedChange": null
         },
         {
           "invariant": "review-touched",
           "assessment": "adequate",
-          "reason": "Confirmed at 80e5346: 80e5346 changes only which top-level names of a design count as declarations the index does not hold when a design error leaves the invariant count open (src/design-phase.ts), adds one not-examined test and the qualification to the not-examined rule; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example changes only one linked test and asserts affected tests, imports and complete prior findings remain in context.",
+          "reason": "Confirmed at 4207163: c1d3d09..4207163 changes the gate (checked states in src/gate-session.ts, src/gate.ts and src/gate-snapshot.ts, the recording in src/file-view.ts, a test seam in src/main.ts), the gate's tests and the design prose of the gate rules; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example changes only one linked test and asserts affected tests, imports and complete prior findings remain in context.",
           "evidence": "test/review-context.test.ts:37; test/review-index.test.ts:140",
           "suggestedChange": null
         },
         {
           "invariant": "review-scope-silent",
           "assessment": "adequate",
-          "reason": "Confirmed at 80e5346: 80e5346 changes only which top-level names of a design count as declarations the index does not hold when a design error leaves the invariant count open (src/design-phase.ts), adds one not-examined test and the qualification to the not-examined rule; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example follows a dependency symlink outside the root under both review policies and asserts its sentinel never enters packets, fingerprints or records, with no scope-limit diagnostic.",
+          "reason": "Confirmed at 4207163: c1d3d09..4207163 changes the gate (checked states in src/gate-session.ts, src/gate.ts and src/gate-snapshot.ts, the recording in src/file-view.ts, a test seam in src/main.ts), the gate's tests and the design prose of the gate rules; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example follows a dependency symlink outside the root under both review policies and asserts its sentinel never enters packets, fingerprints or records, with no scope-limit diagnostic.",
           "evidence": "test/review-boundaries.test.ts:42; test/review-boundaries.test.ts:178",
           "suggestedChange": null
         },
         {
           "invariant": "record-refuses",
           "assessment": "adequate",
-          "reason": "Confirmed at 80e5346: 80e5346 changes only which top-level names of a design count as declarations the index does not hold when a design error leaves the invariant count open (src/design-phase.ts), adds one not-examined test and the qualification to the not-examined rule; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example makes an in-scope dependency unreadable and requires an incomplete packet, recording refusal and byte-identical existing records.",
+          "reason": "Confirmed at 4207163: c1d3d09..4207163 changes the gate (checked states in src/gate-session.ts, src/gate.ts and src/gate-snapshot.ts, the recording in src/file-view.ts, a test seam in src/main.ts), the gate's tests and the design prose of the gate rules; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example makes an in-scope dependency unreadable and requires an incomplete packet, recording refusal and byte-identical existing records.",
           "evidence": "test/review-boundaries.test.ts:178; test/review.test.ts:295; src/review-record.ts:311",
           "suggestedChange": null
         },
         {
           "invariant": "review-stale",
           "assessment": "adequate",
-          "reason": "Confirmed at 80e5346: 80e5346 changes only which top-level names of a design count as declarations the index does not hold when a design error leaves the invariant count open (src/design-phase.ts), adds one not-examined test and the qualification to the not-examined rule; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: Judged afresh for the new `contract's packet` clause, confirmed for the rest. The three changedWording tests now also read `cage review Reader`, resolve the packet's F-references back to paths independently of the harness, and assert the exact packet line: `project source file src/state.ts changed (src/state.ts)`, `project declaration file src/ambient.d.ts changed (src/ambient.d.ts)` and `declaration file browser-api@1.0.0/index.d.ts changed (node_modules/browser-api/index.d.ts)`, beside the check, gate and index lines already asserted. The rest of the rule rests on the unchanged tests of the previous finding.",
-          "evidence": "test/package-project-globals.test.ts:139-161; test/package-project-globals.test.ts:165-197; test/compat.test.ts:613; test/review-resolution-sharing.test.ts:82-112; test/review.test.ts:295",
+          "reason": "Judged afresh for the changed sharing test; confirmed otherwise. Test 103 now pins Zeta's dependencies (src/work/zeta-core.cts, src/work/internal/cjs.ts) and fingerprints. In either order with Alpha they are those of an unshared run, so a resolution kept for the directory instead of the file would change a fingerprint and fail. The previous finding holds for the changedWording tests: the exact packet lines for a project source file, a project declaration file and a package declaration file, beside the check, gate and index lines.",
+          "evidence": "test/review-resolution-sharing.test.ts:103-147; test/package-project-globals.test.ts:139-161; test/package-project-globals.test.ts:165-197; test/compat.test.ts:623; test/review.test.ts:295",
           "suggestedChange": null
         },
         {
           "invariant": "review-code-trivia",
           "assessment": "adequate",
-          "reason": "Confirmed at 80e5346: 80e5346 changes only which top-level names of a design count as declarations the index does not hold when a design error leaves the invariant count open (src/design-phase.ts), adds one not-examined test and the qualification to the not-examined rule; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example compares declaration digests after ordinary spacing and significant compiler directives.",
+          "reason": "Confirmed at 4207163: c1d3d09..4207163 changes the gate (checked states in src/gate-session.ts, src/gate.ts and src/gate-snapshot.ts, the recording in src/file-view.ts, a test seam in src/main.ts), the gate's tests and the design prose of the gate rules; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example compares declaration digests after ordinary spacing and significant compiler directives.",
           "evidence": "test/package-fingerprint-integrity.test.ts:251; test/review-fingerprint.test.ts:12; test/review-fingerprint.test.ts:28; test/review-fingerprint.test.ts:45; test/review-snapshot.test.ts:11",
           "suggestedChange": null
         },
         {
           "invariant": "review-fingerprint-legacy",
           "assessment": "adequate",
-          "reason": "Confirmed at 80e5346: 80e5346 changes only which top-level names of a design count as declarations the index does not hold when a design error leaves the invariant count open (src/design-phase.ts), adds one not-examined test and the qualification to the not-examined rule; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example constructs legacy reviews and acceptances and checks current status and unchanged record bytes.",
+          "reason": "Confirmed at 4207163: c1d3d09..4207163 changes the gate (checked states in src/gate-session.ts, src/gate.ts and src/gate-snapshot.ts, the recording in src/file-view.ts, a test seam in src/main.ts), the gate's tests and the design prose of the gate rules; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example constructs legacy reviews and acceptances and checks current status and unchanged record bytes.",
           "evidence": "test/review-scope.test.ts:193; test/review-snapshot.test.ts:11",
           "suggestedChange": null
         },
         {
           "invariant": "review-dependency-relevant",
           "assessment": "adequate",
-          "reason": "Confirmed at 80e5346: 80e5346 changes only which top-level names of a design count as declarations the index does not hold when a design error leaves the invariant count open (src/design-phase.ts), adds one not-examined test and the qualification to the not-examined rule; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example changes the selected object field and a referenced initializer and requires different fingerprints on TS5/TS6.",
-          "evidence": "test/review-resolution-sharing.test.ts:99-106; test/review-members.test.ts:17; test/review-members.test.ts:31; test/review-members.test.ts:62; test/review-snapshot.test.ts:11",
+          "reason": "Judged afresh for the changed sharing test; confirmed otherwise. Test 103 asserts the dependency lists of each contract against an oracle of separate runs:\n- Alpha's now includes the esm target of '#internal';\n- Zeta's includes the cjs target.\nThe previous evidence still stands: the selected object field and a referenced initializer change fingerprints on TS5 and TS6.",
+          "evidence": "test/review-resolution-sharing.test.ts:103-147; test/review-members.test.ts:17; test/review-members.test.ts:31; test/review-members.test.ts:62; test/review-snapshot.test.ts:11",
           "suggestedChange": null
         },
         {
           "invariant": "review-dependency-isolated",
           "assessment": "adequate",
-          "reason": "Confirmed at 80e5346: 80e5346 changes only which top-level names of a design count as declarations the index does not hold when a design error leaves the invariant count open (src/design-phase.ts), adds one not-examined test and the qualification to the not-examined rule; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example changes only an independent sibling field and requires an identical fingerprint on both compilers.",
+          "reason": "Confirmed at 4207163: c1d3d09..4207163 changes the gate (checked states in src/gate-session.ts, src/gate.ts and src/gate-snapshot.ts, the recording in src/file-view.ts, a test seam in src/main.ts), the gate's tests and the design prose of the gate rules; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example changes only an independent sibling field and requires an identical fingerprint on both compilers.",
           "evidence": "test/review-members.test.ts:17; test/review-snapshot.test.ts:11",
           "suggestedChange": null
         },
         {
           "invariant": "review-dependency-fallback",
           "assessment": "adequate",
-          "reason": "Confirmed at 80e5346: 80e5346 changes only which top-level names of a design count as declarations the index does not hold when a design error leaves the invariant count open (src/design-phase.ts), adds one not-examined test and the qualification to the not-examined rule; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example retains nested-state mutators and escaped state and asserts their changes affect the fingerprint.",
+          "reason": "Confirmed at 4207163: c1d3d09..4207163 changes the gate (checked states in src/gate-session.ts, src/gate.ts and src/gate-snapshot.ts, the recording in src/file-view.ts, a test seam in src/main.ts), the gate's tests and the design prose of the gate rules; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example retains nested-state mutators and escaped state and asserts their changes affect the fingerprint.",
           "evidence": "test/review-members.test.ts:43; test/review-scope.test.ts:252",
           "suggestedChange": null
         },
         {
           "invariant": "accept",
           "assessment": "adequate",
-          "reason": "Confirmed at 80e5346: 80e5346 changes only which top-level names of a design count as declarations the index does not hold when a design error leaves the invariant count open (src/design-phase.ts), adds one not-examined test and the qualification to the not-examined rule; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example explicitly invokes acceptance, inspects empty findings and acceptance flags, and asserts separate accepted/reviewed counts and a passing gate.",
+          "reason": "Confirmed at 4207163: c1d3d09..4207163 changes the gate (checked states in src/gate-session.ts, src/gate.ts and src/gate-snapshot.ts, the recording in src/file-view.ts, a test seam in src/main.ts), the gate's tests and the design prose of the gate rules; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example explicitly invokes acceptance, inspects empty findings and acceptance flags, and asserts separate accepted/reviewed counts and a passing gate.",
           "evidence": "test/accept.test.ts:39",
           "suggestedChange": null
         },
         {
           "invariant": "gate",
           "assessment": "adequate",
-          "reason": "Confirmed at 80e5346: 80e5346 changes only which top-level names of a design count as declarations the index does not hold when a design error leaves the invariant count open (src/design-phase.ts), adds one not-examined test and the qualification to the not-examined rule; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: the gate's blocking, exit codes and session pairing did not change; the one linked test that changed (test/diagnostic-groups.test.ts:256) differs only in the rank model it uses to compute which of 9 E_REVIEW_MISSING and 15 other errors a limit of 2 shows, and still asserts exit 2, the heading counting every blocker, and every blocker shown or counted. The rank change runs after the gate has chosen its blockers, so it changes the shown subset only, never what blocks.",
-          "evidence": "test/gate.test.ts:27; test/gate.test.ts:81; test/diagnostic-groups.test.ts:256-292; test/compat.test.ts:418-497",
-          "suggestedChange": null
+          "reason": "Judged afresh at 4207163: the gate's blocking is unchanged by checked states, and its tests still assert it exactly. The range changes how the gate gets its answer (a checked state, an unchanged start or a check), not which errors block or what the feedback holds. The linked tests are unchanged and assert:\n- exit 2 with only blockers in the feedback, under bounded scope, coverage and weak-review warnings (test/gate.test.ts:27);\n- missing, weak and stale reviews blocking only under require (test/gate.test.ts:81, test/gate.test.ts:124);\n- the release after three blocks with the report (test/gate.test.ts:178).\nThat an answer from a checked state blocks and releases alike is asserted per Stop against a gate with checked states off: exit code and feedback compared byte for byte over 240 random steps (test/gate-states-property.test.ts:478-481, linked to gate-checked-states). A mutation that empties `blocking` for a stored answer fails it.",
+          "evidence": "test/gate.test.ts:27-79; test/gate.test.ts:81-122; test/gate.test.ts:124-176; test/gate.test.ts:178-203; test/diagnostic-groups.test.ts:256-292",
+          "suggestedChange": "Tag test/gate-states-property.test.ts:425 for gate as well: it is the evidence that answers without a check block exactly as a check does."
         },
         {
           "invariant": "compatible-1-0",
           "assessment": "adequate",
-          "reason": "Confirmed at 80e5346: 80e5346 changes only which top-level names of a design count as declarations the index does not hold when a design error leaves the invariant count open (src/design-phase.ts), adds one not-examined test and the qualification to the not-examined rule; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: Judged afresh: every cell where the order differs compares bytes, the JSON through jsonWithReviewErrorsAfterOthers, which first proves that re-serialising 1.0.1 gives its stdout and reorders only 1.0.1s array, and sameButReviewOrder now asserts whether something moved; onlyBaseAdded is byte-exact in both modes, rebuilding the expected bytes with this builds key order and 1.0.1s values. A new project puts warnings among and after the reviews (test/compat.test.ts:662 cell). Mutations: JSON indentation fails 8 compat and max-diagnostics cells, JSON key order 3, a moved warning or reviews at the end the review-require cell.",
-          "evidence": "test/baseline-compare.ts:116-128; test/compat.test.ts:64-80; test/compat.test.ts:245-258; test/compat.test.ts:662-730",
+          "reason": "Judged afresh for the one changed test; confirmed otherwise. In the hooks test (test/compat.test.ts:458), only the timing bound of 1.0.1's refusal of `--session-start` changed: from under 5 s to under twice the measured startup of the same command plus 2 s.\n- The refusal itself is still asserted exactly: exit status, `Unknown option '--session-start'`, and no cage- file written.\n- The exit codes and feedback of the hooks are still compared between the two versions.\nThe session record, baseline and states files whose format went to 5 are temporary files in the system temp directory, not files a project keeps, so the rule does not cover them. The previous finding holds for the other cells: bytes compared through sameButReviewOrder and jsonWithReviewErrorsAfterOthers, and onlyBaseAdded byte-exact in both modes.",
+          "evidence": "test/compat.test.ts:458-543; test/compat.test.ts:64-80; test/compat.test.ts:245-258; test/compat.test.ts:667-735; test/baseline-compare.ts:116-128",
           "suggestedChange": null
         },
         {
           "invariant": "gate-session-record",
           "assessment": "adequate",
-          "reason": "Confirmed at 80e5346: 80e5346 changes only which top-level names of a design count as declarations the index does not hold when a design error leaves the invariant count open (src/design-phase.ts), adds one not-examined test and the qualification to the not-examined rule; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: Each Example has an active test that asserts its Then.\n- 212: a record only at startup or clear, never for resume, compact, fork or an unknown source; mode 0600; kept byte for byte and marked used; a Stop makes none; empty output on broken input; no-record wording only when a record of the project exists.\n- 305: corrupt, foreign-shape, 0644, other-version/config/base and failed-baseline records each give their exact reason, and outside Git the output is 1.0.x's.\n- 372: a tainted baseline, a late one, a shared deadline and the masked-design rule.\n- 415 and 190: the cache, its configuration key and a rewritten input outside the snapshot.\n- 213: only the claimed token, never with hook input,…",
-          "evidence": "test/gate-session.test.ts:212-301; test/gate-session.test.ts:305-368; test/gate-session.test.ts:372-411; test/gate-session.test.ts:415-443; test/gate-state.test.ts:190-209; test/gate-state.test.ts:213-270; test/gate-state.test.ts:274-322; test/gate-state.test.ts:326-363; test/gate-state.test.ts:367-430",
-          "suggestedChange": "The E_NO_DESIGNS exclusion at src/gate.ts:201 keeps a design-less project from waiting for the baseline. Removing it changes only how long such a Stop takes, so no test notices. A timing assertion on a pending Stop in a project without designs would pin it."
+          "reason": "Judged afresh: each Example has an active test that asserts its Then, including the new previous-format Example.\n- 252: a record only at startup or clear, mode 0600, kept and marked used, never made by a Stop, empty output.\n- 345: untrusted records each give their exact reason, and outside Git the output is 1.0.x's.\n- 412: a tainted or late baseline is strict. It is now driven by holdWorker/release instead of the clock, and the shared deadline is asserted on the gate-record profile span. A design-hidden check is followed by a test edit that changes nothing.\n- 463: the previous format, both fixtures (the old shape and the current shape with the number lowered). The start checks and rewrites the states at this format. A record and a baseline of either format give the exact strict reasons. The sweep removes a week-old previous-format states file and a per-snapshot file, and keeps the one in use.\n- 531: a start at a known state runs no check, and a state never seen does.\n- gate-state 229: another configuration or base checks.\n- gate-state 270, 331, 395, 445: the worker once and only for the token, strict at once for a gone/unstarted/queued/overdue worker, the pending-baseline Stop, and slots.\nMutations on a scratch copy:\n- RECORD_FORMAT left at 4 fails 463 (its fixed PREVIOUS + 1 guard);\n- a states reader that also accepts format 4 fails 463 at 'fixture 0: the start checks'.",
+          "evidence": "test/gate-session.test.ts:252-343; test/gate-session.test.ts:345-410; test/gate-session.test.ts:412-461; test/gate-session.test.ts:463-529; test/gate-session.test.ts:531-563; test/gate-state.test.ts:229-268; test/gate-state.test.ts:270-329; test/gate-state.test.ts:331-393; test/gate-state.test.ts:395-443; test/gate-state.test.ts:445-511",
+          "suggestedChange": null
         },
         {
           "invariant": "gate-new-errors",
           "assessment": "weak",
-          "reason": "Still weak at 80e5346: 80e5346 changes only which top-level names of a design count as declarations the index does not hold when a design error leaves the invariant count open (src/design-phase.ts), adds one not-examined test and the qualification to the not-examined rule; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: Weak in one clause: the pairing key of the 'changed' line. The rule pairs an unmatched error of the start with a current error of the same code, file, contract and invariant. With the key reduced to the code alone (src/gate.ts:230, slice(0, 1) instead of slice(0, 4)), all gate tests still pass. In every linked Example, the only unmatched start error and the only new error of a code concern the same contract. The rest is asserted exactly:\n- multiset counting, and moved lines that stay the same error (59, 121);\n- a new error blocks while an old one is a count;\n- the exact 'changed ... now blocks' and 'gone' lines, each start error counted once (88; counting a changed error also as gone fails…",
-          "evidence": "test/gate-session.test.ts:59-84; test/gate-session.test.ts:88-117; test/gate-session.test.ts:155-181; test/gate-session.test.ts:185-208; src/gate.ts:226-246",
-          "suggestedChange": "Add a case to test/gate-session.test.ts:88 in which one error of the start is fixed and a new error of the same code about another contract or invariant appears (for example Send.sender-error relinked and Quota's test unlinked). Assert that the old one is counted gone, that there is no 'changed' line, and that the new one blocks."
+          "reason": "Still weak, in a narrower clause: the contract and invariant parts of the 'changed' pairing key are not pinned for errors of a contract. Two pairing tests were added, and they do pin part of the key:\n- the key cut to the code alone (src/gate.ts:251, fields.slice(0, 1)) now fails both new tests (test/gate-session.test.ts:119 and :138);\n- dropping the TypeScript code from the key of an error of no contract (slice(0, 4) for every error) fails :138;\n- so does pairing such errors by code and file only.\nTwo mutations still pass all 13 gate-session tests:\n- the key of an error of a contract reduced to code and file (slice(0, 2));\n- the same key without the invariant (slice(0, 3)).\nIn :119 the other contract's error is in another file, so the file alone tells the two apart. No Example has an unmatched start error and a new error of the same code in the same file under another contract or invariant, for example two contracts of one design document, or two invariants of one contract.\nThe rest is asserted exactly:\n- multiset counting, and moved lines that stay the same error (57, 161);\n- a new error blocks while an old one is a count;\n- the exact 'changed ... now blocks' and 'gone' lines, each start error counted once (86, 119, 138);\n- a stale review blocking once its material is touched (195);\n- the counter and the release counting only blockers (225).",
+          "evidence": "test/gate-session.test.ts:57-84; test/gate-session.test.ts:86-117; test/gate-session.test.ts:119-136; test/gate-session.test.ts:138-159; test/gate-session.test.ts:195-223; test/gate-session.test.ts:225-250; src/gate.ts:249-264",
+          "suggestedChange": "Add an Example where the start's error is fixed and an error of the same code appears in the same file for another invariant (or another contract of the same design document). Assert that it is 'gone' plus a new error, not 'changed'; the same-invariant case stays 'changed'."
         },
         {
           "invariant": "gate-unchanged",
           "assessment": "adequate",
-          "reason": "Confirmed at 80e5346: 80e5346 changes only which top-level names of a design count as declarations the index does not hold when a design error leaves the invariant count open (src/design-phase.ts), adds one not-examined test and the qualification to the not-examined rule; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: Each Example's Then is asserted.\n- 32: with nothing changed, no check runs and the exact count line is printed; after a commit the check runs and the same errors do not block.\n- 83: 22 kinds of change each make the Stop run the check. The test also asserts which layer saw each change (the snapshot digest or only the inputs): tracked, same-size, untracked, ignored under and outside the root, a directory down, module resolution, sibling package build and relink, compiler relink, an edited node_modules declaration, nested repository, skip-worktree, install marker, ignored test, implementation and design files, and a root that is itself ignored.\n- 141: a move-and-restore during a worker or a…",
-          "evidence": "test/gate-session.test.ts:32-55; test/gate-state.test.ts:83-137; test/gate-state.test.ts:141-186; test/gate-state.test.ts:490-510; test/gate-state.test.ts:514-539",
+          "reason": "Judged afresh against the rewritten rule: each Example's Then is asserted, and the clauses carrying the new promises (found lookups, link kinds, nothing else counts, nothing unrecorded offered) fail under mutation.\n- 32: nothing changed, and a commit that changed nothing the check read: no check either time, and the exact count line.\n- 78: every file, listing, lookup and real path the start's check read makes the Stop check. A file outside the project, a commit, a nested repository, a skip-worktree file and an install marker it did not read do not.\n- 135: a found-only script deleted or replaced by a directory, from an unchanged start and from a stored state: the check runs and the broken import blocks as a full check reports it.\n- 178: an input that moves and moves back taints the baseline, and neither run stores it; a new file outside the project is stored.\n- 567: listings followed directory by directory, and an unfollowable listing distrusted.\n- 591: the recorded system lacks every UNRECORDED member, and a whole recorded check calls none of them on ts.sys.\n- 615: lkind and the kinds links in listings lead to are inputs.\n- 657: unsettled runs.\n- review-resolution-sharing 287: the same inputs with and without shared resolutions.\nMutations on a scratch copy fail these tests: found lookups not noted, lkind not noted, links in listings not noted, kind: pruned for every path (round 2), and the UNRECORDED members offered again (this round).",
+          "evidence": "test/gate-session.test.ts:32-55; test/gate-state.test.ts:78-133; test/gate-state.test.ts:135-176; test/gate-state.test.ts:178-227; test/gate-state.test.ts:567-589; test/gate-state.test.ts:591-613; test/gate-state.test.ts:615-655; test/gate-state.test.ts:657-689; test/review-resolution-sharing.test.ts:287-320",
           "suggestedChange": null
+        },
+        {
+          "invariant": "gate-checked-states",
+          "assessment": "adequate",
+          "reason": "First review: every clause of the rule with an observable effect is asserted, and the mutations that break one fail a linked test.\n- Kept per version: 801 starts under two versions; the second start of one version uses its state, and the other version gets a file and a state of its own.\n- Kept per configuration and base: covered by gate-state 229, linked to gate-session-record.\n- Eight kept, the most recently stored or used: 747 fills MAX_STATES, uses the first again, stores one more, and asserts that exactly the least recently used one is dropped.\n- No content match for bytes installed inside node_modules, but a match for a file linked there from outside: 747.\n- A digest only while the identity held still, and no E_ENVIRONMENT result stored: 691, through the onInputContent seam.\n- An answer from a checked state is a check's answer: the property test compares the errors and report with a full check for every Stop answered without a check, and the exit code and feedback with a gate with checked states off for every Stop. With reviews recorded from each seed's start under require and warn, it requires every one of E_/W_REVIEW_MISSING, _STALE and _WEAK in stored answers.\n- A project that read nothing an edit changed is answered without a check: the property test asserts that for every such Stop.\nMutations on a scratch copy fail a linked test: oldest kept on eviction, no reordering on use, node_modules content matched, version not in the key, E_ENVIRONMENT stored, no identity re-check after hashing (findState or storeState), and names-only listing digests. Not observable in outputs: 'check, and the gate without a usable record, never use them'. An answer from a state equals a check's, so only the profile could show a use, and no test looks.",
+          "evidence": "test/gate-state.test.ts:691-745; test/gate-state.test.ts:747-799; test/gate-state.test.ts:801-830; test/gate-states-property.test.ts:425-516",
+          "suggestedChange": "Tag test/gate-session.test.ts:531 for gate-checked-states too (a start at a checked state takes its baseline from it). Assert from the profile that `check` and a strict gate run never read a states file."
         },
         {
           "invariant": "diagnostic-identity",
           "assessment": "adequate",
-          "reason": "Confirmed at 80e5346: 80e5346 changes only which top-level names of a design count as declarations the index does not hold when a design error leaves the invariant count open (src/design-phase.ts), adds one not-examined test and the qualification to the not-examined rule; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: Both Examples are asserted.\n- 121, unit part: diagnosticIdentity ignores line and column but keeps invariant and tsCode; messageSubject strips locations and collapses whitespace; a review's identity is its material fingerprint whatever its message says; a weak finding's assessment, but not its wording, is part of it; an orphan record keeps its message.\n- 121, end to end: a second equal E_TEST_CONTEXT blocks while the first is counted.\n- 436: a lock violation on a moved line is the same error; the same locked declaration changed again blocks, for members and for an invariant (dropping the invariants from the lock material failed this test in round 3); a type error moved and re-indented is…",
-          "evidence": "test/gate-session.test.ts:121-151; test/gate-state.test.ts:436-484",
+          "reason": "Judged afresh: both Examples are still asserted. The two linked tests changed only in setup helpers and line positions.\n- 161, unit part: diagnosticIdentity ignores line and column and keeps invariant and tsCode. messageSubject strips locations and collapses whitespace. A review's identity is its material fingerprint whatever its message says, and a weak finding's assessment is part of it.\n- 161, end to end: a second equal E_TEST_CONTEXT blocks while the first is counted.\n- 513: a lock violation on a moved line is the same error; the locked declaration changed again, or an erroring line edited, is a new error.\nThe checked states store the identities computed by the same function (identifiedCheck), so the rule did not change for them.",
+          "evidence": "test/gate-session.test.ts:161-193; test/gate-state.test.ts:513-565",
           "suggestedChange": null
         },
         {
           "invariant": "profile-neutral",
           "assessment": "adequate",
-          "reason": "Confirmed at 80e5346: 80e5346 changes only which top-level names of a design count as declarations the index does not hold when a design error leaves the invariant count open (src/design-phase.ts), adds one not-examined test and the qualification to the not-examined rule; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: Separate processes of the real CLI are compared plain against profiled (stdout, stderr, exit code, and every file of the project tree) for check (JSON and text), the design and lint phases, gate, review, review <Name> (text and JSON), review --record, lock and init, on a passing and a failing project and on a project that reaches the review and package code.",
-          "evidence": "test/profile.test.ts:40-55; test/profile.test.ts:68-78; test/profile.test.ts:110-122; test/profile.test.ts:126-171; test/profile.test.ts:175-186; test/profile.test.ts:190-198",
-          "suggestedChange": "Link test/review-resolution-sharing.test.ts:253 to gate-session-record (what a session start records) instead of profile-neutral, and the read-bound test at test/review-resolution-sharing.test.ts:177 to no rule or to a performance rule, so this rule's tests are only profile/no-profile comparisons."
+          "reason": "Judged afresh after two links were removed: the two review-resolution-sharing tests no longer cover this rule, and they never compared plain and profiled runs. The evidence was always profile.test.ts, which is unchanged. It runs separate processes of the real CLI, plain against profiled, and compares stdout, stderr, exit code and every file of the project tree for:\n- check (JSON and text), the design and lint phases;\n- gate, review, review <Name>, review --record, lock and init;\n- on a passing and a failing project, and a file that cannot be written.",
+          "evidence": "test/profile.test.ts:94-108; test/profile.test.ts:110-124; test/profile.test.ts:126-173; test/profile.test.ts:175-188; test/profile.test.ts:190-198",
+          "suggestedChange": null
         },
         {
           "invariant": "locks",
           "assessment": "adequate",
-          "reason": "Confirmed at 80e5346: 80e5346 changes only which top-level names of a design count as declarations the index does not hold when a design error leaves the invariant count open (src/design-phase.ts), adds one not-examined test and the qualification to the not-examined rule; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: this round changed only the design prose (the new rule compatible-1-0 and edited Examples of base-losses), three base-losses tests and the new test/compat.test.ts; no src/*.ts changed and the tests linked to this invariant are unchanged. Judged afresh: the rule's sentence now states what its four Examples promise (the base read from the commit alone, no lock file requires nothing, an unreadable base is E_ENVIRONMENT, nothing written), and each Example is checked by its linked test. 'A revision without the lock file requires nothing, and one that cannot be read is an environment error' deletes the base's lock blob and requires exactly one E_ENVIRONMENT at .cage/lock.json with exit…",
+          "reason": "Confirmed at 4207163: c1d3d09..4207163 changes the gate (checked states in src/gate-session.ts, src/gate.ts and src/gate-snapshot.ts, the recording in src/file-view.ts, a test seam in src/main.ts), the gate's tests and the design prose of the gate rules; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: this round changed only the design prose (the new rule compatible-1-0 and edited Examples of base-losses), three base-losses tests and the new test/compat.test.ts; no src/*.ts changed and the tests linked to this invariant are unchanged. Judged afresh: the rule's sentence now states what its four Examples promise (the base read from the commit alone, no lock file requires nothing, an unreadable base is E_ENVIRONMENT, nothing written), and each Example is checked by its linked test. 'A revision without the lock file requires nothing, and one that cannot be read is an environment error' deletes the base's lock blob and requires exactly one E_ENVIRONMENT at .cage/lock.json with exit…",
           "evidence": "test/lock-base.test.ts:381-398; test/lock-base.test.ts:293-312; test/lock-base.test.ts:414-425; test/lock-base.test.ts:349-377; test/lock-base.test.ts:79-104; test/lock-base.test.ts:193-207; test/lock-base.test.ts:227-239; test/lock-base.test.ts:331-345; test/locks.test.ts:60; test/contract-boundaries.test.ts:152",
           "suggestedChange": "The 'writes nothing' test compares index, status, stash, HEAD and branch, but not refs, reflogs, the object store or .git/config; a lazy fetch or an object written by a later reader would pass it. The tree-revision test pins git's English sentence; the CLI's git now runs with LC_ALL=C (src/project-source.ts:164), so that is portable for the CLI, but the test's own git helper still runs in the caller's locale."
         },
         {
           "invariant": "base-losses",
           "assessment": "adequate",
-          "reason": "Confirmed at 80e5346: 80e5346 changes only which top-level names of a design count as declarations the index does not hold when a design error leaves the invariant count open (src/design-phase.ts), adds one not-examined test and the qualification to the not-examined rule; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: Adequate now: each of the three gaps of the previous weak finding is closed by an assertion, and each mutation that survived before now fails exactly one linked test (run on a scratch copy; the unmutated copy passes all 30 tests of test/base-comparison.test.ts and test/base-comparison-property.test.ts). Dropping the same-module condition from the pairing of a contract without own invariants fails \"a contract without invariants of its own renamed alone in its module is a rename...\" (K1 renamed into src/j must be `removed contract K1`, moved empty); counting a withheld link once per unread file fails \"each unreadable file says what depends on it...\" (Lone now has a linked test: each unread…",
+          "reason": "Confirmed at 4207163: c1d3d09..4207163 changes the gate (checked states in src/gate-session.ts, src/gate.ts and src/gate-snapshot.ts, the recording in src/file-view.ts, a test seam in src/main.ts), the gate's tests and the design prose of the gate rules; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: Adequate now: each of the three gaps of the previous weak finding is closed by an assertion, and each mutation that survived before now fails exactly one linked test (run on a scratch copy; the unmutated copy passes all 30 tests of test/base-comparison.test.ts and test/base-comparison-property.test.ts). Dropping the same-module condition from the pairing of a contract without own invariants fails \"a contract without invariants of its own renamed alone in its module is a rename...\" (K1 renamed into src/j must be `removed contract K1`, moved empty); counting a withheld link once per unread file fails \"each unreadable file says what depends on it...\" (Lone now has a linked test: each unread…",
           "evidence": "test/base-comparison.test.ts:700-746; test/base-comparison.test.ts:813-835; test/base-comparison.test.ts:839-852; src/base-comparison.ts:233-256; test/base-comparison-property.test.ts:321-444",
           "suggestedChange": "Optional, from the previous review: let the property generator rename a contract without own invariants, so the rename pairing is under the oracle too."
         },
         {
           "invariant": "staged",
           "assessment": "adequate",
-          "reason": "Confirmed at 80e5346: 80e5346 changes only which top-level names of a design count as declarations the index does not hold when a design error leaves the invariant count open (src/design-phase.ts), adds one not-examined test and the qualification to the not-examined rule; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: Confirmed with the new refusal. GIT_DIR naming another repository than the one the root's work tree belongs to is now E_ENVIRONMENT, exit 2, with empty stderr and the exact message naming the root, its work tree and GIT_DIR (test/staged.test.ts:511-521). Removing that refusal fails the test. The other staged tests did not change, and the previous per-Example evidence still holds: comparison with an independent checkout of the index, positions computed by the tests, hooks, sparse checkouts and links.",
-          "evidence": "test/review-resolution-sharing.test.ts:116-154; test/staged.test.ts:475-532; src/staged-view.ts:64-84; test/staged.test.ts:175-204; test/staged.test.ts:381-473; test/staged.test.ts:616-696",
-          "suggestedChange": "See the contract-level note on the second new refusal, which no test reaches."
+          "reason": "Judged afresh for the new clause and the changed tests; confirmed otherwise. The new clause, a project root the index holds nothing under (a directory of untracked files only), is asserted at test/staged.test.ts:527-534. A fixture copied untracked into the repository gives exit 2 and exactly one E_ENVIRONMENT with the full message naming the repository and the root, with no scope.staged. That closes the previous contract-level observation, where removing the refusal passed every test. The review-resolution-sharing test at 149 still asserts, on TS5 and TS6, that an overlay's package scopes are its own view's. The other Examples are unchanged and keep the previous finding: staged parts, deleted, assume-unchanged, skip-worktree and intent-to-add files, links, case and submodules read as a checkout of the index writes them, pre-commit hooks, one cat-file batch, and nothing written.",
+          "evidence": "test/staged.test.ts:475-551; test/review-resolution-sharing.test.ts:149-209; test/staged.test.ts:175-204; test/staged.test.ts:381-473; test/staged.test.ts:637-724",
+          "suggestedChange": null
         },
         {
           "invariant": "codes",
           "assessment": "adequate",
-          "reason": "Confirmed at 80e5346: 80e5346 changes only which top-level names of a design count as declarations the index does not hold when a design error leaves the invariant count open (src/design-phase.ts), adds one not-examined test and the qualification to the not-examined rule; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example asserts CLI output equals the complete legend, with one line per code, and rejects unsupported options.",
+          "reason": "Confirmed at 4207163: c1d3d09..4207163 changes the gate (checked states in src/gate-session.ts, src/gate.ts and src/gate-snapshot.ts, the recording in src/file-view.ts, a test seam in src/main.ts), the gate's tests and the design prose of the gate rules; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example asserts CLI output equals the complete legend, with one line per code, and rejects unsupported options.",
           "evidence": "test/codes.test.ts:44",
           "suggestedChange": null
         },
         {
           "invariant": "init-safe",
           "assessment": "adequate",
-          "reason": "Confirmed at 80e5346: 80e5346 changes only which top-level names of a design count as declarations the index does not hold when a design error leaves the invariant count open (src/design-phase.ts), adds one not-examined test and the qualification to the not-examined rule; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The init tests changed for the SessionStart entry and still assert what the rule promises. Existing hooks are kept and the gate is added beside them (an existing SessionStart banner stays and cage's entry follows it). A hand-written gate in any quoting is recognised and gets only the session-start entry with the same command, and a second run keeps the file byte for byte. Paths in the generated hooks still go through a real shell as data (unchanged test). Appending ` --session-start` to a hand-written command that ends in `|| true` or a comment loses the option, but the gate also takes the SessionStart hook input as a start (src/main.ts, `input.hook_event_name === \"SessionStart\"`), so the…",
+          "reason": "Confirmed at 4207163: c1d3d09..4207163 changes the gate (checked states in src/gate-session.ts, src/gate.ts and src/gate-snapshot.ts, the recording in src/file-view.ts, a test seam in src/main.ts), the gate's tests and the design prose of the gate rules; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The init tests changed for the SessionStart entry and still assert what the rule promises. Existing hooks are kept and the gate is added beside them (an existing SessionStart banner stays and cage's entry follows it). A hand-written gate in any quoting is recognised and gets only the session-start entry with the same command, and a second run keeps the file byte for byte. Paths in the generated hooks still go through a real shell as data (unchanged test). Appending ` --session-start` to a hand-written command that ends in `|| true` or a comment loses the option, but the gate also takes the SessionStart hook input as a start (src/main.ts, `input.hook_event_name === \"SessionStart\"`), so the…",
           "evidence": "test/init.test.ts:43-87; test/init.test.ts:92-150; test/init-safety.test.ts:46; test/init-safety.test.ts:141-159",
           "suggestedChange": null
         },
         {
           "invariant": "draft-isolation",
           "assessment": "adequate",
-          "reason": "Confirmed at 80e5346: 80e5346 changes only which top-level names of a design count as declarations the index does not hold when a design error leaves the invariant count open (src/design-phase.ts), adds one not-examined test and the qualification to the not-examined rule; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example compares full check, gate, lock and review outputs and stored bytes before and after valid or malformed drafts under broad patterns.",
+          "reason": "Confirmed at 4207163: c1d3d09..4207163 changes the gate (checked states in src/gate-session.ts, src/gate.ts and src/gate-snapshot.ts, the recording in src/file-view.ts, a test seam in src/main.ts), the gate's tests and the design prose of the gate rules; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example compares full check, gate, lock and review outputs and stored bytes before and after valid or malformed drafts under broad patterns.",
           "evidence": "test/draft.test.ts:498; test/draft.test.ts:256",
           "suggestedChange": null
         },
         {
           "invariant": "draft-create",
           "assessment": "adequate",
-          "reason": "Confirmed at 80e5346: 80e5346 changes only which top-level names of a design count as declarations the index does not hold when a design error leaves the invariant count open (src/design-phase.ts), adds one not-examined test and the qualification to the not-examined rule; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example independently computes the base digest and checks copied content, the strict header and unchanged active design.",
+          "reason": "Confirmed at 4207163: c1d3d09..4207163 changes the gate (checked states in src/gate-session.ts, src/gate.ts and src/gate-snapshot.ts, the recording in src/file-view.ts, a test seam in src/main.ts), the gate's tests and the design prose of the gate rules; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example independently computes the base digest and checks copied content, the strict header and unchanged active design.",
           "evidence": "test/draft.test.ts:179; test/draft.test.ts:218; test/draft.test.ts:537; test/draft.test.ts:570",
           "suggestedChange": null
         },
         {
           "invariant": "draft-candidate",
           "assessment": "adequate",
-          "reason": "Confirmed at 80e5346: 80e5346 changes only which top-level names of a design count as declarations the index does not hold when a design error leaves the invariant count open (src/design-phase.ts), adds one not-examined test and the qualification to the not-examined rule; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example resolves a consumer import through the candidate target before that target exists and rejects importing a different draft.",
+          "reason": "Confirmed at 4207163: c1d3d09..4207163 changes the gate (checked states in src/gate-session.ts, src/gate.ts and src/gate-snapshot.ts, the recording in src/file-view.ts, a test seam in src/main.ts), the gate's tests and the design prose of the gate rules; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example resolves a consumer import through the candidate target before that target exists and rejects importing a different draft.",
           "evidence": "test/draft.test.ts:256; test/draft.test.ts:297; test/draft.test.ts:331; test/compiler-cache.test.ts:12; test/compiler-cache.test.ts:59",
           "suggestedChange": null
         },
         {
           "invariant": "draft-lint",
           "assessment": "adequate",
-          "reason": "Confirmed at 80e5346: 80e5346 changes only which top-level names of a design count as declarations the index does not hold when a design error leaves the invariant count open (src/design-phase.ts), adds one not-examined test and the qualification to the not-examined rule; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example checks default candidate lint warnings, promoted error refusal with unchanged files and disabled lint reporting.",
+          "reason": "Confirmed at 4207163: c1d3d09..4207163 changes the gate (checked states in src/gate-session.ts, src/gate.ts and src/gate-snapshot.ts, the recording in src/file-view.ts, a test seam in src/main.ts), the gate's tests and the design prose of the gate rules; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example checks default candidate lint warnings, promoted error refusal with unchanged files and disabled lint reporting.",
           "evidence": "test/draft.test.ts:49",
           "suggestedChange": null
         },
         {
           "invariant": "draft-lint-scope",
           "assessment": "adequate",
-          "reason": "Confirmed at 80e5346: 80e5346 changes only which top-level names of a design count as declarations the index does not hold when a design error leaves the invariant count open (src/design-phase.ts), adds one not-examined test and the qualification to the not-examined rule; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example omits unrelated lint and suppression errors from candidate validation while retaining structural consumer failures.",
+          "reason": "Confirmed at 4207163: c1d3d09..4207163 changes the gate (checked states in src/gate-session.ts, src/gate.ts and src/gate-snapshot.ts, the recording in src/file-view.ts, a test seam in src/main.ts), the gate's tests and the design prose of the gate rules; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example omits unrelated lint and suppression errors from candidate validation while retaining structural consumer failures.",
           "evidence": "test/draft.test.ts:108; test/draft.test.ts:88; test/draft.test.ts:135; test/draft.test.ts:161",
           "suggestedChange": null
         },
         {
           "invariant": "draft-activate",
           "assessment": "adequate",
-          "reason": "Confirmed at 80e5346: 80e5346 changes only which top-level names of a design count as declarations the index does not hold when a design error leaves the invariant count open (src/design-phase.ts), adds one not-examined test and the qualification to the not-examined rule; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example asserts exact header-free target bytes, removal of the consumed draft and unchanged lock/review records.",
+          "reason": "Confirmed at 4207163: c1d3d09..4207163 changes the gate (checked states in src/gate-session.ts, src/gate.ts and src/gate-snapshot.ts, the recording in src/file-view.ts, a test seam in src/main.ts), the gate's tests and the design prose of the gate rules; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: The Example asserts exact header-free target bytes, removal of the consumed draft and unchanged lock/review records.",
           "evidence": "test/draft.test.ts:179; test/draft.test.ts:353; test/draft.test.ts:409; test/draft.test.ts:459; test/compiler-cache.test.ts:59",
           "suggestedChange": null
         },
         {
           "invariant": null,
           "assessment": "adequate",
-          "reason": "Observation, not a test weakness: a document that cannot be read at the base hides the base pairs and links that depended on it, which are then neither stated nor counted as withheld, and the base entry counts only what the branch has in that file. A contract whose document was unread at the base and whose linked test the branch deletes shows only `not compared: base src/k/k.cage.mdx`, with nothing said to depend on it. The reference covers this (losses in a file one side could not read are left out, and the file is listed), but a sentence saying that an entry of the base can hide base links would keep its count from reading as \"nothing depends on it\".",
+          "reason": "Observation, not a test weakness (confirmed at 4207163, src/base-comparison.ts unchanged): a document that cannot be read at the base hides the base pairs and links that depended on it, which are then neither stated nor counted as withheld, and the base entry counts only what the branch has in that file. A contract whose document was unread at the base and whose linked test the branch deletes shows only `not compared: base src/k/k.cage.mdx`, with nothing said to depend on it. The reference covers this (losses in a file one side could not read are left out, and the file is listed), but a sentence saying that an entry of the base can hide base links would keep its count from reading as \"nothing depends on it\".",
           "evidence": "src/base-comparison.ts:570-573; docs/reference.md:280",
           "suggestedChange": "Say in docs/reference.md (Not compared) that what an unread base document would have given the base is not in the comparison at all, so an entry of the base cannot count it."
         },
         {
           "invariant": null,
           "assessment": "adequate",
-          "reason": "Observation, not a test weakness: with two @data declarations in a chain (Child extends D1, D1 extends D2, D2 extends GP), when D1 stops extending D2 the fact reads `Child no longer extends GP through @data D2, as it no longer reaches D2`, naming D2 although the clause that changed is D1's. It is true, and the single-@data cases read exactly as the reference shows.",
+          "reason": "Observation, not a test weakness (confirmed at 4207163, src/base-comparison.ts unchanged): with two @data declarations in a chain (Child extends D1, D1 extends D2, D2 extends GP), when D1 stops extending D2 the fact reads `Child no longer extends GP through @data D2, as it no longer reaches D2`, naming D2 although the clause that changed is D1's. It is true, and the single-@data cases read exactly as the reference shows.",
           "evidence": "src/base-comparison.ts:477-479; src/base-comparison.ts:502-504",
           "suggestedChange": "Name the @data declaration whose clause dropped the link, for example `as D1 no longer extends D2`."
         },
         {
           "invariant": null,
           "assessment": "adequate",
-          "reason": "Observation, not a test weakness: the previous observation about GIT_DIR naming another repository is resolved by two refusals in src/staged-view.ts. The first (the root is in another repository's work tree) is tested. The second, at src/staged-view.ts:488-489 ('the index ... holds nothing under the project root'), is not reached by any test, and the staged rule sentence does not state it. It also applies without GIT_DIR: `check --staged --root <a wholly untracked directory of the repository>` is now E_ENVIRONMENT, exit 2. Removing the check passes the refusal test.",
-          "evidence": "src/staged-view.ts:488-489; test/staged.test.ts:475-532; docs/reference.md:390",
-          "suggestedChange": "Add a wholly untracked project directory (or a root under no path that GIT_DIR's index holds) to the refusal test, and name the case in the staged rule sentence."
-        },
-        {
-          "invariant": null,
-          "assessment": "adequate",
-          "reason": "Observation, not a test weakness: the gate-unchanged sentence says that with a usable record and the project in the recorded state, gate runs no check. A Stop that finds the baseline pending, however, runs its check first. When that check has errors, waits for the baseline and finds the state unchanged, it answers 'nothing changed' after having run the check. The answer is sound (the state equals the start's), but the sentence's 'runs no check' holds only when the baseline was already there.",
-          "evidence": "src/gate.ts:189-206; test/gate-state.test.ts:347-352",
-          "suggestedChange": "Say in gate-unchanged, or in the pending-baseline Example of gate-session-record, that a Stop which found the baseline pending may already have run its check."
-        },
-        {
-          "invariant": null,
-          "assessment": "adequate",
-          "reason": "Observation, not a test weakness: for errors without a contract or invariant (E_TYPESCRIPT and other file-level codes), the 'changed' pairing reduces to code and file. A type error fixed and an unrelated type error added in the same file is reported as '1 error that was there when the session started changed with the session's edits and now blocks', not as one gone and one new (reproduced). Nothing is excused by it, but the wording claims a link that may not exist.",
-          "evidence": "src/gate.ts:226-246",
-          "suggestedChange": "Word the line as 'was replaced by another error about the same file/contract' or pair file-level codes by the TypeScript code too."
+          "reason": "Observation, not a test weakness: three earlier contract-level observations are resolved in c1d3d09..4207163 and are not carried forward. (1) The staged refusal of a root the index holds nothing under is now in the rule sentence and asserted (test/staged.test.ts:527-534). (2) gate-unchanged now says that a Stop which found the baseline pending ran its check before it could tell. (3) An error of no contract now pairs only with one of the same TypeScript code in the same file, in the rule and in src/gate.ts:251, asserted at test/gate-session.test.ts:138.",
+          "evidence": "test/staged.test.ts:527-534; src/cage.cage.mdx:632; src/gate.ts:249-251; test/gate-session.test.ts:138-159",
+          "suggestedChange": null
         }
       ]
     },
     {
       "module": "src",
       "contract": "Codes",
-      "fingerprint": "sha256:code-v2:65ab7200e086fb04aed5067ffaffb1eddfadcbca0530d290162b2d1921bed1b1",
+      "fingerprint": "sha256:code-v2:7d90024f2397f629c55fad6d8b400033dda17b94b92adcbe43aa20dc2c36a931",
       "material": {
         "contract": "sha256:99acc809e7162b9048bc90c8ffb32e6d88059f69ae0419fe99a6e051f359b07b",
-        "design src/cage.cage.mdx": "sha256:8b32dac1427601e6d21a8c4dd9cf5e6f5241bccaef8dfe9f29cd1df587775d01",
+        "design src/cage.cage.mdx": "sha256:7843e9b8300105cc057e288287d07099e2dc26032b534112fdd72ffea27d7289",
         "implementation src/codes.ts#formatCodes": "sha256:d8d8fe3bec9b4884b8b70cfce9da951fcca5b64a30c95c9553c0994c1b58dea2",
         "test test/codes.test.ts:every code the source emits is in the legend, and the legend in the reference": "sha256:6e60b7a8531f10477273497ef289226d967a90cd939b51a1ed3a2a2b52799053",
         "dependency test/helpers.ts": "sha256:9f3d1272bf13a4a90ed08158130e3982ffe15e5492d1a8995eb5fb163229c133",
@@ -1207,11 +1211,11 @@
         "dependency src/diagnostic.ts": "sha256:6b307249fc9e1891aa12a2986f43f45cbfccc24768204121967816b6d9ae6946",
         "dependency src/discovery.ts": "sha256:af199cccac3a256f69ad1c8f0be8af882b0866a1adb5c5dcc5e733ebe961c312",
         "dependency src/implementation-phase.ts": "sha256:9ffbdb7660d36aafb8dac6533a6216dfed59eb798297cc79b4c48ae19a086598",
-        "dependency src/main.ts": "sha256:2a0dafd8ddb0464ad48ce2a7f013c74d05f1ba059fe07f0b0692635edb542307",
+        "dependency src/main.ts": "sha256:6ae15ecc85758d4da7879f3f8535a0b62248f357fc84be24011229c13974d1d2",
         "dependency src/contract-inheritance.ts": "sha256:356b7ccd5a262506711cf5db9026979299d7ff13a2e7e74750783ff9278bacd7",
         "dependency src/design-index.ts": "sha256:223e882fd680611985569e31b36986487f2d879ab70f5f43a2380c68790451ef",
         "dependency src/extraction.ts": "sha256:53833e075910e2c84c2a1f405ad9d331da5e88f84f5a8006c91cb6be396a9d5f",
-        "dependency src/file-view.ts": "sha256:da120c44248920fe475121609e5e5cfb2d58826b1f527609aaa3b1aafeaba7a7",
+        "dependency src/file-view.ts": "sha256:47ad876fd8a25f4236116125a5114e295dc48d8588dc828ac8395a9c95eebced",
         "dependency src/gherkin-index.ts": "sha256:ee7655dade702b1f872148864cd9c4b41e9d7f1d87b8fa88895f2402e348b519",
         "dependency src/location.ts": "sha256:0fce50b43c552de524898978d1a3ebb3c26383fce7d91c067fab0a5a9f620179",
         "dependency src/mdx.ts": "sha256:2e8f0eb58758c4fc019e0fd8f01e85405b034a3e4ab867805687c42fd120be75",
@@ -1236,7 +1240,7 @@
       },
       "gherkin": {
         "design src/cage.cage.mdx": {
-          "context": "sha256:cd49312c51eeecb364a3e116e6f1ed286e8bff82361d8f642ec4715172007880",
+          "context": "sha256:1a3242b3ea180378a6c9e6b86bf41e8285319913c469508f21310d6cb119df57",
           "rules": {
             "Cli.exact-surface": "sha256:49673ca6c02e55720716ac6fbc0993f033e9326dc50fa2ab04d60a0783141c4c",
             "Cli.design-coverage": "sha256:d367e52f75fe87e3ef7c1b843aca47a1053b34b1ecd18bb237f8e09f3aeba0d4",
@@ -1297,14 +1301,15 @@
             "Cli.accept": "sha256:a6673f5dedb94d0e659d90de3e590bcbfba320e6c09a8910edfa75a06567fb03",
             "Cli.gate": "sha256:6d7b9e3f9116cb9f465486acddc0709818304e05a4473d51622d361033bf9908",
             "Cli.compatible-1-0": "sha256:4cbf0ccba4b108ba0e3b419c9b43c5a3a4ea4f983b32d3235165aabcb8aa83f4",
-            "Cli.gate-session-record": "sha256:85d2788555c5d401a0030a1bd071b1e272e37658f66d38d2b22858540d806914",
-            "Cli.gate-new-errors": "sha256:176f016d69ec26fce7a0050b47c4190e3970ac69378b90444cc151e0754951ca",
-            "Cli.gate-unchanged": "sha256:565db93cd1f4e063f5b61566fc22875ce580afba6e0725c8bf5dce4e7f20a86f",
+            "Cli.gate-session-record": "sha256:0c1b823ba5eec8f5d7b54c6aa502fa97f3ec187efaf412087344e21c24b6f783",
+            "Cli.gate-new-errors": "sha256:2d48c478a38c78c805462bed7093f5cf3c16b0b0f87151a36aba7a95cc309d99",
+            "Cli.gate-unchanged": "sha256:44a7d10ac666de346d78744dc9069fa79c6a900418cc5b548457c81b9aba173f",
+            "Cli.gate-checked-states": "sha256:c9d20945439d8c7d522565a2f4406be7ca6dc01a7f489ab5e90e091260cf9142",
             "Cli.diagnostic-identity": "sha256:a8f61aacdc6fb72bc4a3468edae47a39281fec2b9b58d504528fc469ce4c3c07",
             "Cli.profile-neutral": "sha256:087ab2fedbe1ba92ce33bd94607b53449cc1bb6f883cacda22f36b5d2f18796f",
             "Cli.locks": "sha256:447b087c55a4c370146229352192048bdcd27431a874f3bfa7729cad7b9f3541",
             "Cli.base-losses": "sha256:20ad845dd50459e350c88246b161c00e78cabfa3fefa5c37fea7b478659188ca",
-            "Cli.staged": "sha256:c477552d6b3eb24feda90a43c73a4fa4dc126e8f7ab5cd76c3c0d18c0ca12779",
+            "Cli.staged": "sha256:d7c6ed23b50ff7eca8052354a55670409be70b27ce144a3a8343f33b4e7e39e7",
             "Cli.codes": "sha256:c958b754511fe5a46e1a76ff795e480ab20ebc61362e19f884074c5406c4ed9d",
             "Cli.init-safe": "sha256:25aca380c4e60309b81a6d8f45cb481f17364ec61051788591d2cb1dd71cc6ce",
             "Cli.draft-isolation": "sha256:d643b0cd3ef447fc02b087b901118f20a3071d9d809b1e59ac38f3aa19695e38",
@@ -1323,7 +1328,7 @@
         {
           "invariant": "legend",
           "assessment": "adequate",
-          "reason": "Confirmed at 80e5346: 80e5346 changes only which top-level names of a design count as declarations the index does not hold when a design error leaves the invariant count open (src/design-phase.ts), adds one not-examined test and the qualification to the not-examined rule; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: src/codes.ts and test/codes.test.ts did not change, the changes in src/design-phase.ts, test/helpers.ts and the Cli prose add no emitted code; the test still compares the codes the source emits (literals and code(\"…\") review codes) with CODES in both directions and with the reference's table, and asserts one formatted line per code.",
+          "reason": "Confirmed at 4207163: the changed dependencies are src/main.ts (a test seam for the version, and the gate taking the whole identified check) and src/file-view.ts (lookups found or not recorded, and the recorded system without its time, size and watcher members); neither emits a new code nor reads the configuration differently, and the design prose changed only in the gate rules. Previous finding still holds: src/codes.ts and test/codes.test.ts did not change, the changes in src/design-phase.ts, test/helpers.ts and the Cli prose add no emitted code; the test still compares the codes the source emits (literals and code(\"…\") review codes) with CODES in both directions and with the reference's table, and asserts one formatted line per code.",
           "evidence": "test/codes.test.ts:11-20; test/codes.test.ts:24-40",
           "suggestedChange": null
         }
@@ -1332,10 +1337,10 @@
     {
       "module": "src",
       "contract": "ConfigLoader",
-      "fingerprint": "sha256:code-v2:1c251d332c5bdd3eb0356e447ef1edad6135cf2a1228d7728991ac90e878299a",
+      "fingerprint": "sha256:code-v2:9d2557271a7c4c870a9f106a146c8a99b8bd9eff0b06949d8c6ac5971b298972",
       "material": {
         "contract": "sha256:53429215981c659b6119697a306b00bf84e9d3be885c2574efa1ebbe7707056d",
-        "design src/cage.cage.mdx": "sha256:8b32dac1427601e6d21a8c4dd9cf5e6f5241bccaef8dfe9f29cd1df587775d01",
+        "design src/cage.cage.mdx": "sha256:7843e9b8300105cc057e288287d07099e2dc26032b534112fdd72ffea27d7289",
         "implementation src/config.ts#loadConfig": "sha256:a61f41f4c5a349ccd3f08fadd898831f362ac1540efea316509d2c0cd95b89e7",
         "test test/config.test.ts:defaults apply when there is no .cage/config.json": "sha256:248432346c48319d3b76ae92368454acf5ebefc3b8546fd5a19ae3b415bf4be7",
         "test test/config.test.ts:.cage/config.json is found; given fields replace the defaults, the rest stay": "sha256:a5d35fdc8d2de51b6746f7bc0c047c95557f36877c9241f12096c8aa1ceff854",
@@ -1343,7 +1348,7 @@
         "test test/gherkin-review.test.ts:examples defaults to warn, accepts each policy and rejects misspellings": "sha256:62f65089f9e5fe61a05f1574cb8f01d5574bb6d080ee6a576c3be7ea1cb7d7ea",
         "test test/lint.test.ts:lint configuration validates every key, limit, severity and regular expression": "sha256:08c6c7168d567426f69f72506b74195ded99b918e88f19bf2d3dbfd6e4001c89",
         "test test/project-vocabulary-family.test.ts:project type allowlists reject globs, parent traversal and malformed export entries": "sha256:a86e97b5cf39ce4f4d1d64f51a5381021572ea0dd6852fb9b3d96e2ff6989984",
-        "dependency src/file-view.ts": "sha256:da120c44248920fe475121609e5e5cfb2d58826b1f527609aaa3b1aafeaba7a7",
+        "dependency src/file-view.ts": "sha256:47ad876fd8a25f4236116125a5114e295dc48d8588dc828ac8395a9c95eebced",
         "dependency src/lint-config.ts": "sha256:ca3d5471e9f63fdf20579d73f7b52bf0876737b57823a3a44d429347dcbe359d",
         "dependency src/location.ts": "sha256:0fce50b43c552de524898978d1a3ebb3c26383fce7d91c067fab0a5a9f620179",
         "dependency test/helpers.ts": "sha256:9f3d1272bf13a4a90ed08158130e3982ffe15e5492d1a8995eb5fb163229c133",
@@ -1355,7 +1360,7 @@
         "dependency src/diagnostic.ts": "sha256:6b307249fc9e1891aa12a2986f43f45cbfccc24768204121967816b6d9ae6946",
         "dependency src/discovery.ts": "sha256:af199cccac3a256f69ad1c8f0be8af882b0866a1adb5c5dcc5e733ebe961c312",
         "dependency src/implementation-phase.ts": "sha256:9ffbdb7660d36aafb8dac6533a6216dfed59eb798297cc79b4c48ae19a086598",
-        "dependency src/main.ts": "sha256:2a0dafd8ddb0464ad48ce2a7f013c74d05f1ba059fe07f0b0692635edb542307",
+        "dependency src/main.ts": "sha256:6ae15ecc85758d4da7879f3f8535a0b62248f357fc84be24011229c13974d1d2",
         "dependency src/gherkin.ts": "sha256:4d288aed93cbcd7356c1b9b61981d69f5302da0b86a7d25e4a3b9257e5939f06",
         "dependency src/profile.ts": "sha256:8c38eb9af715f4f55752729ca20e4770eb41bba5bb4eef5a2f52dc7240b0774d",
         "dependency src/contract-inheritance.ts": "sha256:356b7ccd5a262506711cf5db9026979299d7ff13a2e7e74750783ff9278bacd7",
@@ -1379,7 +1384,7 @@
       },
       "gherkin": {
         "design src/cage.cage.mdx": {
-          "context": "sha256:cd49312c51eeecb364a3e116e6f1ed286e8bff82361d8f642ec4715172007880",
+          "context": "sha256:1a3242b3ea180378a6c9e6b86bf41e8285319913c469508f21310d6cb119df57",
           "rules": {
             "Cli.exact-surface": "sha256:49673ca6c02e55720716ac6fbc0993f033e9326dc50fa2ab04d60a0783141c4c",
             "Cli.design-coverage": "sha256:d367e52f75fe87e3ef7c1b843aca47a1053b34b1ecd18bb237f8e09f3aeba0d4",
@@ -1440,14 +1445,15 @@
             "Cli.accept": "sha256:a6673f5dedb94d0e659d90de3e590bcbfba320e6c09a8910edfa75a06567fb03",
             "Cli.gate": "sha256:6d7b9e3f9116cb9f465486acddc0709818304e05a4473d51622d361033bf9908",
             "Cli.compatible-1-0": "sha256:4cbf0ccba4b108ba0e3b419c9b43c5a3a4ea4f983b32d3235165aabcb8aa83f4",
-            "Cli.gate-session-record": "sha256:85d2788555c5d401a0030a1bd071b1e272e37658f66d38d2b22858540d806914",
-            "Cli.gate-new-errors": "sha256:176f016d69ec26fce7a0050b47c4190e3970ac69378b90444cc151e0754951ca",
-            "Cli.gate-unchanged": "sha256:565db93cd1f4e063f5b61566fc22875ce580afba6e0725c8bf5dce4e7f20a86f",
+            "Cli.gate-session-record": "sha256:0c1b823ba5eec8f5d7b54c6aa502fa97f3ec187efaf412087344e21c24b6f783",
+            "Cli.gate-new-errors": "sha256:2d48c478a38c78c805462bed7093f5cf3c16b0b0f87151a36aba7a95cc309d99",
+            "Cli.gate-unchanged": "sha256:44a7d10ac666de346d78744dc9069fa79c6a900418cc5b548457c81b9aba173f",
+            "Cli.gate-checked-states": "sha256:c9d20945439d8c7d522565a2f4406be7ca6dc01a7f489ab5e90e091260cf9142",
             "Cli.diagnostic-identity": "sha256:a8f61aacdc6fb72bc4a3468edae47a39281fec2b9b58d504528fc469ce4c3c07",
             "Cli.profile-neutral": "sha256:087ab2fedbe1ba92ce33bd94607b53449cc1bb6f883cacda22f36b5d2f18796f",
             "Cli.locks": "sha256:447b087c55a4c370146229352192048bdcd27431a874f3bfa7729cad7b9f3541",
             "Cli.base-losses": "sha256:20ad845dd50459e350c88246b161c00e78cabfa3fefa5c37fea7b478659188ca",
-            "Cli.staged": "sha256:c477552d6b3eb24feda90a43c73a4fa4dc126e8f7ab5cd76c3c0d18c0ca12779",
+            "Cli.staged": "sha256:d7c6ed23b50ff7eca8052354a55670409be70b27ce144a3a8343f33b4e7e39e7",
             "Cli.codes": "sha256:c958b754511fe5a46e1a76ff795e480ab20ebc61362e19f884074c5406c4ed9d",
             "Cli.init-safe": "sha256:25aca380c4e60309b81a6d8f45cb481f17364ec61051788591d2cb1dd71cc6ce",
             "Cli.draft-isolation": "sha256:d643b0cd3ef447fc02b087b901118f20a3071d9d809b1e59ac38f3aa19695e38",
@@ -1466,14 +1472,14 @@
         {
           "invariant": "defaults",
           "assessment": "adequate",
-          "reason": "Confirmed at 80e5346: 80e5346 changes only which top-level names of a design count as declarations the index does not hold when a design error leaves the invariant count open (src/design-phase.ts), adds one not-examined test and the qualification to the not-examined rule; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: src/config.ts and the linked tests did not change, and the helpers change (a weak option of outdatedReviewProject) and the design-phase change do not reach configuration loading; the tests assert the whole defaults without a file, given fields replacing defaults with the rest kept, and reviewDependencies merged field by field.",
+          "reason": "Confirmed at 4207163: the changed dependencies are src/main.ts (a test seam for the version, and the gate taking the whole identified check) and src/file-view.ts (lookups found or not recorded, and the recorded system without its time, size and watcher members); neither emits a new code nor reads the configuration differently, and the design prose changed only in the gate rules. Previous finding still holds: src/config.ts and the linked tests did not change, and the helpers change (a weak option of outdatedReviewProject) and the design-phase change do not reach configuration loading; the tests assert the whole defaults without a file, given fields replacing defaults with the rest kept, and reviewDependencies merged field by field.",
           "evidence": "test/config.test.ts:11-14; test/config.test.ts:18-28",
           "suggestedChange": null
         },
         {
           "invariant": "fields",
           "assessment": "adequate",
-          "reason": "Confirmed at 80e5346: 80e5346 changes only which top-level names of a design count as declarations the index does not hold when a design error leaves the invariant count open (src/design-phase.ts), adds one not-examined test and the qualification to the not-examined rule; nothing of it reaches what this invariant promises or what its tests assert. Previous finding still holds: src/config.ts and the linked test did not change; it still asserts an E_CONFIG per unknown field, wrong type and invalid JSON with the complete defaults returned.",
+          "reason": "Confirmed at 4207163: the changed dependencies are src/main.ts (a test seam for the version, and the gate taking the whole identified check) and src/file-view.ts (lookups found or not recorded, and the recorded system without its time, size and watcher members); neither emits a new code nor reads the configuration differently, and the design prose changed only in the gate rules. Previous finding still holds: src/config.ts and the linked test did not change; it still asserts an E_CONFIG per unknown field, wrong type and invalid JSON with the complete defaults returned.",
           "evidence": "test/config.test.ts:43-69",
           "suggestedChange": null
         }
