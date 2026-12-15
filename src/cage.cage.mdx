@@ -1330,6 +1330,10 @@ Feature: Keeping TypeScript specs, code and tests in sync
       Given reports whose mutants come in reverse order, several of them lost or only in one report
       When the reports are compared
       Then each list is ordered by file, start, end, mutator and replacement
+    Example: places count lines as Stryker does, across CR, CRLF and Unicode line separators
+      Given a real run of a file with CRLF line endings, a lone CR, U+2028 and U+2029
+      When the places of its mutants are read
+      Then each place finds its original text, as Stryker's parser counts lines
     Example: paths with backslashes match, paths that differ in case do not
       Given a before report whose paths use backslashes or the absolute project root, an after report naming the file in another case, and one naming a file twice
       When the reports are compared
@@ -1340,11 +1344,11 @@ Feature: Keeping TypeScript specs, code and tests in sync
       Then every mutant only that test killed is lost and put on its rule, the test not in the after report
 
   @Cli
-  Rule: mutants-unknown — A change of detection is claimed only when every required precondition holds — both reports record the same framework with its recorded dependencies and the same Stryker configuration (reporting settings aside) without incremental mode, and mutate the same files — when both carry the same source of the file, both statuses are Killed, Survived or NoCoverage, and every test that detected the mutant on the detecting side is gone from the other report or its file's source differs between them; otherwise the change is unknown with its reason. Reports a required precondition does not hold for are refused with `E_ENVIRONMENT` (exit 2), their changed statuses listed as unknown; unknown alone exits 0; the same indefinite status on both sides is counted as unchanged without a result, not listed.
+  Rule: mutants-unknown — A change of detection is claimed only when every required precondition holds — both reports record the same framework with its recorded dependencies and the same Stryker configuration (reporting settings aside) without incremental mode, and mutate the same files — when both carry the same source of the file, both statuses are Killed, Survived or NoCoverage, and every test that detected the mutant on the detecting side changed: located by its suites and title with the TypeScript parser in the source of its file each report carries, its callback or the hooks in effect for it differ, line endings aside, or the other report has it under no file and name with the same callback and hooks; a test still there as it was would kill again. Otherwise the change is unknown with its reason, and a test that cannot be located, or a source a report does not carry, leaves whether it changed not shown. A report that lists no tests is named in a notice: with it no change can be shown. Reports a required precondition does not hold for are refused with `E_ENVIRONMENT` (exit 2), their changed statuses listed as unknown; unknown alone exits 0; the same indefinite status on both sides is counted as unchanged without a result, not listed.
     Example: unchanged tests make a change unknown
-      Given real runs whose tests are the same while a file the mutated one imports changed, and reports without the test file's source or the killing test
+      Given real runs whose tests are the same while a file the mutated one imports changed, one with an unrelated comment added to the test file, one with the killing test renamed as it was, the test moved to another file, a hook added, two killers of which one is unchanged, and reports without the test file's source, the killing test, a locatable test or any tests
       When the reports are compared
-      Then the change is unknown because the tests did not change, or because whether they changed is not shown, and nothing is lost
+      Then the change is unknown because the killing test is there as it was, or because whether it changed is not shown, a report without tests is named in a notice, a changed hook is a changed test, and nothing else is lost
     Example: a changed source makes the change unknown
       Given an after report whose source of the mutated file differs, and one without it
       When the reports are compared
@@ -1361,29 +1365,29 @@ Feature: Keeping TypeScript specs, code and tests in sync
   @Cli
   Rule: mutants-attribution — A lost detection names a rule only through a test the before report lists as its killer, under a name no other test of its file in the report shares, whose file at `--root` is byte for byte the source the before report carries, and that the project has as one test of that file and name linked to exactly one invariant; it names the runner hooks in effect for the test, which may have failed in its place. A whole test file reported as one test, a test file at `--root` other than the one the before run used, a test the project does not have, a name several tests share and a test linked to no or to several invariants are not attributed, each with its reason, and no result of a suite is put on a rule.
     Example: the killing test's one rule is named
-      Given a lost detection whose killing test covers one rule in the project, named with spaces or with " > ", a test of the same name in another file, and a hook in effect
+      Given a lost detection whose killing test covers one rule in the project, named with spaces or with " > ", two changed killers in one file, a test of the same name in another file, and a hook in effect
       When the reports are compared
-      Then the rule and the test's place are named with whether the after report still lists the test, and the hook is named as what may have failed instead
+      Then each killer's rule and place are named with whether the after report still lists the test, and the hook is named as what may have failed instead
     Example: a test linked to two rules is not attributed
       Given the killing test covering two rules, then none, in the before run's checkout
       When the reports are compared
       Then the loss is reported without a rule, naming both, then saying it covers none
-    Example: a renamed test is not attributed
-      Given the killing test renamed in the after report and in the project
+    Example: a renamed test is attributed through the checkout of the before run
+      Given the killing test renamed and loosened in the after report, the project at the before run's checkout, then the test outside every @tests suite
       When the reports are compared
-      Then the loss is reported without a rule because the project has no test of the old name, and a control character of a name is shown escaped
+      Then the loss is put on the rule of the test under its old name, then reported without a rule because the project has no linked test of that name, and control characters of a name are shown escaped
     Example: a whole-file result of the tap runner is not attributed
       Given reports of the tap runner, which reports each test file as one test
       When the reports are compared
       Then the loss is reported without a rule, as a result of a suite
     Example: a test file at --root other than the one the before run used is not attributed
-      Given a test file edited after the run, a missing test file, and a report without the test file's source
+      Given a test file edited after the run, a missing test file, and the before run's file reached through a link out of the project
       When the reports are compared
-      Then the loss is reported without a rule, saying the file at --root is not shown to be the one that ran
+      Then the loss is reported without a rule, saying the file at --root is not the one that ran or is not in the project
     Example: a name several tests share is not attributed
-      Given a before report listing two tests of the killing test's name, and a project with two declarations of it
+      Given a before report listing two tests of the killing test's name, and a before run whose test file declares the name twice
       When the reports are compared
-      Then the loss is reported without a rule, naming the shared name
+      Then the first loss is reported without a rule, naming the shared name, and the second is unknown, the killing test not located
 
   @Cli
   Rule: mutants-input — A report that cannot be read is `E_ENVIRONMENT`; one that is not JSON, not a Stryker report, of another schema major version, naming a file twice or listing a test id twice is `E_CONFIG`; so is an unusable project configuration; each exits 2 with the reports not compared; a call without exactly two reports is a usage error.

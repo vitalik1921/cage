@@ -2,13 +2,14 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, test, type TestContext } from "node:test";
-import type { MutantsReport } from "../src/mutants.ts";
+import { lineStarts, sourceText, type MutantsReport } from "../src/mutants.ts";
 import { cli, copyFixture, editFile, find, readFile, snapshot, writeFile } from "./helpers.ts";
 
 // The reports are real StrykerJS 10.1.1 runs (see test/fixtures/mutants/README.md); variants are derived from them here.
 const IMPLEMENTATION = "src/memory-quota.ts";
 const TESTS = "src/quota.test.ts";
 const BOUNDARY = "MemoryQuota > refuses when nothing is left";
+const OUTSIDE = 'the reports cannot show a change made outside test files — helpers, fixtures, the runner\'s configuration —, nor code outside "mutate", dependencies or the environment';
 
 type Json = Record<string, any>;
 const readReport = (root: string, name: string) => JSON.parse(readFile(root, `reports/${name}.json`)) as Json;
@@ -170,6 +171,10 @@ describe("mutants", () => {
     assert.deepEqual(cased.report.files.map((entry) => [entry.file, entry.source]), [["src/Memory-quota.ts", "one-report"], [IMPLEMENTATION, "one-report"]]);
     assert.match(cased.report.preconditions.find((condition) => condition.check === "mutated-files")!.detail, /only the before report mutates src\/memory-quota\.ts; only the after report mutates src\/Memory-quota\.ts/);
 
+    const extra = derived(root, "vitest-after", "extra-file", (report) => {
+      report.files["src/limits.ts"] = { language: "typescript", source: "export const FLOOR = 0;\n", mutants: [] };
+    });
+    assert.equal(mutants(root, "reports/vitest-before.json", extra).report.preconditions.find((condition) => condition.check === "mutated-files")!.detail, "only the after report mutates src/limits.ts: the implementation is not shown to be the same");
     // Two keys that name one file are refused.
     const twice = derived(root, "vitest-after", "twice", (report) => {
       report.files["src\\memory-quota.ts"] = report.files[IMPLEMENTATION];
@@ -199,12 +204,48 @@ describe("mutants", () => {
     assert.equal(code, 0);
     assert.deepEqual([report.comparable, report.lost.length, report.unknown.length], [true, 0, 1]);
     assert.equal(report.unknown[0].replacement, "left < FLOOR");
-    assert.equal(report.unknown[0].reason, `tests unchanged: "${BOUNDARY}" and its file ${TESTS} are the same in both reports; the change is outside the reports — code outside "mutate", dependencies or the environment`);
-    // Without the source of the test file, whether it changed is not shown.
+    assert.equal(report.unknown[0].reason, `tests unchanged: "${BOUNDARY}" (${TESTS}) has the same callback and hooks in both reports and would kill again; ${OUTSIDE}`);
+    // Real runs too: an unrelated comment in the test file, and the killing test renamed as it was, change no test.
+    const comment = mutants(root, "reports/floor-before.json", "reports/floor-comment.json");
+    assert.deepEqual([comment.code, comment.report.lost.length, comment.report.unknown[0].reason], [0, 0, `tests unchanged: "${BOUNDARY}" (${TESTS}) has the same callback and hooks in both reports and would kill again; ${OUTSIDE}`]);
+    const renamed = mutants(root, "reports/floor-before.json", "reports/floor-renamed.json");
+    assert.deepEqual([renamed.code, renamed.report.lost.length, renamed.report.unknown[0].reason], [0, 0, `tests unchanged: "${BOUNDARY}" (${TESTS}) is in the other report as "MemoryQuota > refuses an empty account" (${TESTS}) with the same callback and hooks, moved or renamed, and would kill again; ${OUTSIDE}`]);
+    // Moved to another file as it was: the same.
+    const moved = derived(root, "floor-after", "moved", (report) => {
+      report.testFiles["src/moved.test.ts"] = report.testFiles[TESTS];
+      delete report.testFiles[TESTS];
+    });
+    assert.match(mutants(root, "reports/floor-before.json", moved).report.unknown[0].reason!, /is in the other report as "MemoryQuota > refuses when nothing is left" \(src\/moved\.test\.ts\) with the same callback and hooks/);
+    // A hook changed is a changed test.
+    const hooked = derived(root, "floor-after", "hook-changed", (report) => {
+      report.testFiles[TESTS].source = report.testFiles[TESTS].source.replace('describe("MemoryQuota", () => {\n', 'describe("MemoryQuota", () => {\n  beforeEach(() => {});\n');
+    });
+    assert.equal(mutants(root, "reports/floor-before.json", hooked).report.lost.length, 1);
+    // With several killers, one that is still there as it was would kill again: no claim.
+    const twoKillers = derived(root, "vitest-before", "two-killers", (report) => {
+      boundaryMutant(report).killedBy = [testId(report, BOUNDARY), testId(report, "MemoryQuota > takes exactly one send")];
+    });
+    assert.deepEqual(mutants(root, twoKillers, "reports/vitest-after.json").report.unknown.map((mutant) => mutant.reason), [`tests unchanged: "MemoryQuota > takes exactly one send" (${TESTS}) has the same callback and hooks in both reports and would kill again; ${OUTSIDE}`]);
+    // Without the source of the test file, a test that cannot be located, or another report without tests, whether it changed is not shown.
     const bare = derived(root, "floor-after", "no-test-source", (report) => {
       delete report.testFiles[TESTS].source;
     });
     assert.match(mutants(root, "reports/floor-before.json", bare).report.unknown[0].reason!, /^a report does not carry the source of src\/quota\.test\.ts/);
+    const hidden = derived(root, "vitest-after", "not-located", (report) => {
+      report.testFiles[TESTS].source = report.testFiles[TESTS].source.replace('it("refuses when nothing is left"', "it(TITLE");
+    });
+    assert.match(mutants(root, "reports/vitest-before.json", hidden).report.unknown[0].reason!, /cannot be located in the other report's source of src\/quota\.test\.ts/);
+    const elsewhere = derived(root, "vitest-after", "elsewhere-no-source", (report) => {
+      report.testFiles["src/moved.test.ts"] = { tests: report.testFiles[TESTS].tests };
+      delete report.testFiles[TESTS];
+    });
+    assert.match(mutants(root, "reports/vitest-before.json", elsewhere).report.unknown[0].reason!, /is not in the other report under its name, and the other report does not carry the source of src\/moved\.test\.ts/);
+    const testless = derived(root, "vitest-after", "no-tests", (report) => {
+      delete report.testFiles;
+    });
+    const none = mutants(root, "reports/vitest-before.json", testless);
+    assert.deepEqual([none.code, none.report.notices, none.report.unknown[0].reason], [0, ['the after report lists no tests ("testFiles"): no loss or gain can be shown'], "the after report lists no tests: whether the tests that detected it changed is not shown"]);
+    assert.match(cli(root, "mutants", "reports/vitest-before.json", testless).stdout, /^notice: the after report lists no tests \("testFiles"\): no loss or gain can be shown$/m);
     // Without a test that killed it, or with one the report does not list, neither.
     const silent = derived(root, "vitest-before", "no-killer", (report) => {
       boundaryMutant(report).killedBy = [];
@@ -353,6 +394,14 @@ describe("mutants", () => {
     });
     assert.deepEqual(lostRules(mutants(root, spaced("vitest-before"), spaced("vitest-after")).report), [{ contract: "Quota", invariant: "empty" }]);
 
+    // Two killers in one file, both changed: each is attributed on its own.
+    const bothChanged = derived(root, "vitest-after", "both-changed", (report) => {
+      report.testFiles[TESTS].source = report.testFiles[TESTS].source.replace("new MemoryQuota({ a: 3 })", "new MemoryQuota({ a: 4 })").replace('quota.left("a"), 1', 'quota.left("a"), 2');
+    });
+    const twoKillers = derived(root, "vitest-before", "two-killers", (report) => {
+      boundaryMutant(report).killedBy = [testId(report, BOUNDARY), testId(report, "MemoryQuota > takes exactly one send")];
+    });
+    assert.deepEqual(lostRules(mutants(root, twoKillers, bothChanged).report), [{ contract: "Quota", invariant: "empty" }, { contract: "Quota", invariant: "consume" }]);
     // A test of the same name in another file is another test.
     writeFile(root, "src/other.test.ts", readFile(root, TESTS).replace("/** @covers empty */", "/** @covers consume */"));
     assert.deepEqual(lostRules(mutants(root, "reports/vitest-before.json", "reports/vitest-after.json").report), [{ contract: "Quota", invariant: "empty" }]);
@@ -378,25 +427,26 @@ describe("mutants", () => {
   });
 
   /** @covers mutants-attribution */
-  test("a renamed test is not attributed", (t) => {
+  test("a renamed test is attributed through the checkout of the before run", (t) => {
     const root = project(t);
-    editFile(root, TESTS, (text) => text.replace('it("refuses when nothing is left"', 'it("refuses below zero"'));
+    // The after run renamed and loosened the test; the project is the before run's checkout, which has the old name.
     const after = derived(root, "vitest-after", "renamed", (report) => {
       (report.testFiles[TESTS].tests as Json[]).find((entry) => entry.name === BOUNDARY)!.name = "MemoryQuota > refuses below zero";
+      report.testFiles[TESTS].source = report.testFiles[TESTS].source.replace('it("refuses when nothing is left"', 'it("refuses below zero"');
     });
-    // The before run listed the old name; the project and the after run have the new one.
-    const { code, report } = mutants(root, beforeOfProject(root, "renamed-before"), after);
+    const { code, report } = mutants(root, "reports/vitest-before.json", after);
     assert.equal(code, 1);
-    const [attribution] = report.lost[0].attribution!;
-    assert.deepEqual([attribution.inAfter, attribution.rule, attribution.declaration], [false, null, null]);
-    assert.equal(attribution.reason, `no test of a contract in ${TESTS} is named "${BOUNDARY}" in the project`);
-    // A control character of a report's test name is shown escaped in text.
+    assert.deepEqual(report.lost[0].attribution!.map((entry) => [entry.inAfter, entry.rule]), [[false, { contract: "Quota", invariant: "empty" }]]);
+    // A test outside every @tests suite links no rule.
+    editFile(root, TESTS, (text) => text.replace("/** @tests Quota */\n", ""));
+    assert.deepEqual(notAttributed(mutants(root, beforeOfProject(root, "untagged"), after).report), [`no test of a contract in ${TESTS} is named "${BOUNDARY}" in the project`]);
+    // Control characters of a report's strings, C0 and C1, are shown escaped in text.
     const escaped = derived(root, "vitest-before", "escape", (report) => {
-      (report.testFiles[TESTS].tests as Json[]).find((entry) => entry.name === BOUNDARY)!.name = "\u001b[31mred";
+      (report.testFiles[TESTS].tests as Json[]).find((entry) => entry.name === BOUNDARY)!.name = "\u001b[31mred\u009b\u007f";
     });
     const text = cli(root, "mutants", escaped, after).stdout;
-    assert.ok(!text.includes("\u001b"));
-    assert.match(text, /killed before by "\\u001b\[31mred"/);
+    assert.ok(!/[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/.test(text));
+    assert.match(text, /"\\u001b\[31mred\\u009b\\u007f"/);
   });
 
   /** @covers mutants-attribution mutants-compare */
@@ -421,13 +471,12 @@ describe("mutants", () => {
     assert.deepEqual(notAttributed(report), ["the test file at --root is not the one the before run used: run with --root at the checkout of the before run"]);
     fs.rmSync(path.join(root, TESTS));
     assert.deepEqual(notAttributed(mutants(root, "reports/vitest-before.json", "reports/vitest-after.json").report), [`${TESTS} is not in the project at --root`]);
-    const bare = derived(root, "vitest-before", "no-source", (report) => {
-      delete report.testFiles[TESTS].source;
-    });
-    const sourceless = derived(root, "vitest-after", "no-source-after", (report) => {
-      report.testFiles[TESTS].tests = (report.testFiles[TESTS].tests as Json[]).filter((entry) => entry.name !== BOUNDARY);
-    });
-    assert.deepEqual(notAttributed(mutants(root, bare, sourceless).report), [`the before report does not carry the source of ${TESTS}: the file at --root is not shown to be the one the before run used`]);
+    // The same text through a link out of the project is not the project's file.
+    const outside = fs.mkdtempSync(path.join(path.dirname(root), "outside-"));
+    t.after(() => fs.rmSync(outside, { recursive: true, force: true }));
+    fs.writeFileSync(path.join(outside, "quota.test.ts"), readReport(root, "vitest-before").testFiles[TESTS].source);
+    fs.symlinkSync(path.join(outside, "quota.test.ts"), path.join(root, TESTS));
+    assert.deepEqual(notAttributed(mutants(root, "reports/vitest-before.json", "reports/vitest-after.json").report), [`${TESTS} is not in the project at --root`]);
   });
 
   /** @covers mutants-attribution */
@@ -441,7 +490,10 @@ describe("mutants", () => {
     // In the project: two declarations of the name.
     editFile(root, TESTS, (text) => text.replace('  /** @covers consume */\n  it("takes exactly one send"', '  /** @covers consume */\n  it("refuses when nothing is left"'));
     const lines = readFile(root, TESTS).split("\n").flatMap((line, index) => (line.includes('it("refuses when nothing is left"') ? [index + 1] : []));
-    assert.deepEqual(notAttributed(mutants(root, beforeOfProject(root, "project-shared"), "reports/vitest-after.json").report), [`2 tests in ${TESTS} are named "${BOUNDARY}" (lines ${lines.join(", ")}): which one killed it is not shown`]);
+    // In the source: the test the report names cannot be located, so whether it changed is not shown either.
+    assert.equal(lines.length, 2);
+    const located = mutants(root, beforeOfProject(root, "project-shared"), "reports/vitest-after.json").report;
+    assert.deepEqual([located.lost.length, located.unknown[0].reason], [0, `"${BOUNDARY}" cannot be located in the before report's source of ${TESTS} (several tests have that name): whether it changed is not shown`]);
   });
 
   /** @covers mutants-input exit-codes */
@@ -482,6 +534,20 @@ describe("mutants", () => {
     assert.equal(config.code, 2);
     assert.deepEqual((JSON.parse(config.stdout) as MutantsReport).diagnostics.map(({ code }) => code), ["E_CONFIG"]);
   });
+  /** @covers mutants-compare */
+  test("places count lines as Stryker does, across CR, CRLF and Unicode line separators", (t) => {
+    const root = project(t);
+    // A real run of a file with CRLF line endings, U+2028, U+2029 and a lone CR in a comment: Stryker (Babel) counts each as a line end.
+    const report = readReport(root, "crlf");
+    const file = report.files[IMPLEMENTATION];
+    assert.ok(file.source.includes("\r\n") && file.source.includes("\u2028") && file.source.includes("\u2029") && /\r(?!\n)/.test(file.source));
+    const starts = lineStarts(file.source);
+    const texts = (file.mutants as Json[]).map((mutant) => sourceText(file.source, starts, mutant.location.start, mutant.location.end));
+    assert.ok(texts.every((text) => text !== null));
+    assert.deepEqual((file.mutants as Json[]).flatMap((mutant, index) => (mutant.mutatorName === "EqualityOperator" ? [texts[index]] : [])), ["left <= FLOOR", "left <= FLOOR"]);
+    assert.deepEqual(lineStarts("a\r\nb\rc\nd\u2028e\u2029f"), [0, 3, 5, 7, 9, 11]);
+  });
+
   /** @covers mutants-input */
   test("a report of the wrong shape is refused at the part that is wrong", (t) => {
     const root = project(t);
