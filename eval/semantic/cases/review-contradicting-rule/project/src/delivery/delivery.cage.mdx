@@ -13,12 +13,20 @@ Feature: Delivery
       Then "m1" is delivered before "m2"
 
   @Delivery.deliver
-  Rule: resume-delivers-backlog — after a campaign is resumed, the messages it queued before the pause are delivered, in queue order, and only once
-    Example: a backlog from before a pause is delivered after resume
-      Given campaign "k1" queued "m1" and then "m2" before it was paused
-      And "k1" was resumed
+  Rule: hold-waits — while a campaign is on hold, delivery sends none of its messages and keeps them queued
+    Example: nothing goes out during a hold
+      Given campaign "k1" queued "m1" and is on hold
+      When delivery runs
+      Then nothing is delivered
+      And "m1" is still queued
+
+  @Delivery.deliver
+  Rule: backlog-after-hold — once a held campaign runs again, its backlog from before the hold goes out first-in, first-out, exactly once
+    Example: the backlog goes out after the hold
+      Given campaign "k1" queued "m1" and then "m2"
+      And "k1" was put on hold and then let run again
       When delivery runs twice
-      Then "m1" and then "m2" are delivered
+      Then the first run delivers "m1" and then "m2"
       And the second run delivers nothing
 ```
 
