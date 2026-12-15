@@ -648,4 +648,22 @@ test("under review require and a limit, 1.0.1 leaves out the error that made the
   // With nothing left out, the same bytes.
   await same(root, ["check", "--max-diagnostics", "all"], tmp);
   await same(root, ["check", "--format", "json", "--max-diagnostics", "all"], tmp);
+
+  // A weak finding and a missing review alike: an exported function no design describes is the other error, under
+  // coverage "require", in a file after the designs.
+  const weak = outdatedReviewProject(t, [], "require", ["Unit0001"]);
+  const missing = scratchDirectory(t, "compat-missing");
+  const made = spawnSync(process.execPath, [generator, "--contracts", "8", "--out", missing], { encoding: "utf8" });
+  assert.equal(made.status, 0, made.stderr);
+  writeFile(missing, ".cage/config.json", JSON.stringify({ version: 1, coverage: "require", examples: "require", review: "require" }));
+  for (const [root2, review, count] of [[weak, "E_REVIEW_WEAK", 2], [missing, "E_REVIEW_MISSING", 8]] as const) {
+    writeFile(root2, "src/m002/extra.ts", "export function extra(): number {\n  return 1;\n}\n");
+    const [oldLimited, newLimited] = await both(root2, ["check", "--max-diagnostics", "1"], tmp);
+    assert.deepEqual([oldLimited.status, newLimited.status], [1, 1]);
+    assert.deepEqual(diagnosticLines(oldLimited.stdout).map((line) => line.split(":")[0]), [review]);
+    assert.ok(oldLimited.stdout.includes(`\n${count} more not shown (${count - 1 > 1 ? `${count - 1} ${review}, 1 E_NOT_DESIGNED` : `1 E_NOT_DESIGNED, 1 ${review}`}); `), oldLimited.stdout);
+    assert.deepEqual(diagnosticLines(newLimited.stdout).map((line) => line.split(":")[0]), ["E_NOT_DESIGNED"]);
+    assert.ok(newLimited.stdout.includes(`\n${count} more not shown (${count} ${review}); `), newLimited.stdout);
+    await same(root2, ["check", "--format", "json", "--max-diagnostics", "all"], tmp);
+  }
 });

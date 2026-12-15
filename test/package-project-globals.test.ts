@@ -134,9 +134,9 @@ test("following an augmentation into another package never authorizes that packa
 /**
  * The reader project with an adequate review recorded under `"review": "require"`, whose package type reaches
  * `src/globals.ts`, its helper `src/state.ts` (an ordinary source file with a function) and the script global
- * `src/ambient.d.ts`; then `edit` and the stale review's wording in check, the gate and the review index.
+ * `src/ambient.d.ts`; then `edit` and the stale review's wording in check, the gate, the review index and the packet.
  */
-function changedWording(t: TestContext, edit: (root: string) => void): { check: string[]; gate: string[]; index: string[] } {
+function changedWording(t: TestContext, edit: (root: string) => void): { check: string[]; gate: string[]; index: string[]; packet: string[] } {
   const root = project(t, "typescript", {
     "src/globals.ts": 'import type { State } from "./state.ts";\nexport {};\ndeclare global { interface Window { cageState: State } }\n',
     "src/state.ts": 'export function makeState() {\n  return { kind: "text" as const };\n}\nexport type State = ReturnType<typeof makeState>;\n',
@@ -153,7 +153,11 @@ function changedWording(t: TestContext, edit: (root: string) => void): { check: 
   const check = cli(root, "check").stdout.split("\n").filter((line) => line.startsWith("  - "));
   const gate = cli(root, "gate").stderr.split("\n").filter((line) => line.startsWith("  Changed: "));
   const index = cli(root, "review").stdout.split("\n").filter((line) => line.startsWith("- Reader: "));
-  return { check, gate, index };
+  // The packet names files by references of its own (`F2`), listed with their paths: read back to the path.
+  const markdown = cli(root, "review", "Reader").stdout;
+  const references = new Map([...markdown.matchAll(/^(F\d+) (".*")$/gm)].map((match) => [match[1], JSON.parse(match[2]) as string]));
+  const inPacket = markdown.split("\n").filter((line) => / changed \(F\d+\)$/.test(line)).map((line) => line.replace(/\((F\d+)\)$/, (_, id: string) => `(${references.get(id)})`));
+  return { check, gate, index, packet: inPacket };
 }
 
 /** @tests Cli
@@ -165,6 +169,7 @@ test("a changed project source file that package types reach is named a project 
     check: ["  - project source file src/state.ts changed"],
     gate: ["  Changed: 1 project source file in src/state.ts."],
     index: ["- Reader: project source file src/state.ts changed (src/state.ts)"],
+    packet: ["- project source file src/state.ts changed (src/state.ts)"],
   });
 });
 
@@ -176,6 +181,7 @@ test("a changed ambient declaration file of the project is named a project decla
     check: ["  - project declaration file src/ambient.d.ts changed"],
     gate: ["  Changed: 1 project declaration file in src/ambient.d.ts."],
     index: ["- Reader: project declaration file src/ambient.d.ts changed (src/ambient.d.ts)"],
+    packet: ["- project declaration file src/ambient.d.ts changed (src/ambient.d.ts)"],
   });
 });
 
@@ -187,5 +193,6 @@ test("a changed declaration file of an installed package is named by its package
     check: ["  - declaration file browser-api@1.0.0/index.d.ts changed"],
     gate: ["  Changed: 1 package declaration file in browser-api@1.0.0/index.d.ts."],
     index: ["- Reader: declaration file browser-api@1.0.0/index.d.ts changed (node_modules/browser-api/index.d.ts)"],
+    packet: ["- declaration file browser-api@1.0.0/index.d.ts changed (node_modules/browser-api/index.d.ts)"],
   });
 });

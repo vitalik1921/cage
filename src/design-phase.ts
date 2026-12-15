@@ -186,16 +186,40 @@ export function checkDesignPhase(options: DesignPhaseOptions): DesignPhaseResult
   /**
    * An error stopped the phase after the designs were indexed and before every invariant was known (`bound`: the Gherkin
    * rules were bound). What was not examined is not reported: a contract that a Gherkin rule of its module names is not
-   * said to have no invariants before the rule was bound, and the invariants are not counted when some were still to come.
+   * said to have no invariants before the rule was bound. The invariants are not counted when some were still to come:
+   * from a rule that names a contract of its module, before the rules were bound, or from a contract that a contract
+   * extends, directly or through other design declarations, before inheritance was resolved. Anything else adds none.
    */
   const stopped = (bound: boolean) => {
-    const named = new Set(modules.flatMap((module) => module.documents.flatMap((document) => (document.gherkin?.rules ?? []).flatMap((rule) => (!rule.assumption && rule.carrier ? [`${module.moduleId}\n${rule.carrier.contract}`] : [])))));
+    const isContract = (module: string, name: string) => indexed.index.contracts.some((contract) => contract.module === module && contract.name === name);
+    const named = new Set(modules.flatMap((module) => module.documents.flatMap((document) => (document.gherkin?.rules ?? []).flatMap((rule) => (!rule.assumption && rule.carrier && isContract(module.moduleId, rule.carrier.contract) ? [`${module.moduleId}\n${rule.carrier.contract}`] : [])))));
     const moduleOf = (diagnostic: Diagnostic) => indexed.index.contracts.find((contract) => contract.name === diagnostic.contract && contract.location.file === diagnostic.file)?.module;
     if (!bound) for (let i = diagnostics.length - 1; i >= 0; i--) {
       if (diagnostics[i].code === "W_NO_INVARIANTS" && named.has(`${moduleOf(diagnostics[i])}\n${diagnostics[i].contract}`)) diagnostics.splice(i, 1);
     }
-    // A contract that extends another has invariants of its bases only once inheritance is resolved.
-    const inherits = indexed.index.contracts.some((contract) => designs.some((design) => design.moduleId === contract.module && design.sourceFile.statements.some((node) => ts.isInterfaceDeclaration(node) && node.name.text === contract.name && node.heritageClauses !== undefined)));
+    const checker = overlay.program.getTypeChecker();
+    const designOf = new Map(designs.map((design) => [design.sourceFile, design]));
+    /**
+     * Whether an interface of a design extends a contract, directly or through design declarations it extends. A base
+     * the compiler cannot resolve counts as one: what it would bring is not known.
+     */
+    const extendsContract = (node: ts.InterfaceDeclaration, seen: Set<ts.Node>): boolean =>
+      (node.heritageClauses ?? []).filter((clause) => clause.token === ts.SyntaxKind.ExtendsKeyword).flatMap((clause) => clause.types).some((type) => {
+        let symbol = checker.getSymbolAtLocation(ts.isPropertyAccessExpression(type.expression) ? type.expression.name : type.expression);
+        if (symbol && symbol.flags & ts.SymbolFlags.Alias) symbol = checker.getAliasedSymbol(symbol);
+        const declarations = symbol?.declarations ?? [];
+        if (declarations.length === 0) return true;
+        return declarations.some((declaration) => {
+          // A package's or the project's own types carry no invariants.
+          const design = designOf.get(declaration.getSourceFile());
+          if (!design || !(ts.isInterfaceDeclaration(declaration) || ts.isTypeAliasDeclaration(declaration))) return false;
+          if (isContract(design.moduleId, declaration.name.text)) return true;
+          if (!ts.isInterfaceDeclaration(declaration) || seen.has(declaration)) return false;
+          seen.add(declaration);
+          return extendsContract(declaration, seen);
+        });
+      });
+    const inherits = indexed.index.contracts.some((contract) => designs.some((design) => design.moduleId === contract.module && design.sourceFile.statements.some((node) => ts.isInterfaceDeclaration(node) && node.name.text === contract.name && extendsContract(node, new Set([node])))));
     if ((!bound && named.size > 0) || inherits) result.invariantsIncomplete = true;
     return done();
   };

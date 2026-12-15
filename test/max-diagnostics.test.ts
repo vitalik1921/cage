@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import type { CheckReport } from "../src/check.ts";
 import { type Diagnostic, isError } from "../src/diagnostic.ts";
-import { assertSameOutput } from "./baseline-compare.ts";
+import { assertSameOutput, BASELINE_CLI, runCliProcess } from "./baseline-compare.ts";
 import { cli, cliWithStdin, contract, designProject, inFile, mdx, outdatedReviewProject, writeFile } from "./helpers.ts";
 
 /** Three modules, each with a contract of two invariants and one without any, and no code: errors and warnings of several codes. */
@@ -207,6 +207,34 @@ test("the gate's feedback under a limit includes the error to fix and leaves out
     if (left === 0) assert.doesNotMatch(gate.stderr, /more not shown/, limit);
     else assert.match(gate.stderr, new RegExp(`^${left} more not shown \\(${left} E_REVIEW_STALE\\); --max-diagnostics all shows every one$`, "m"), limit);
   }
+});
+
+/** @tests Cli
+ * @covers check-limit */
+test("under a limit of one, check and the gate show an error that is not about a review before a weak review finding, and 1.0.1 shows the finding", (t) => {
+  // Unit0001's review is recorded weak; an exported function no design describes is the other error, under coverage "require".
+  const root = outdatedReviewProject(t, [], "require", ["Unit0001"]);
+  writeFile(root, "src/m002/extra.ts", "export function extra(): number {\n  return 1;\n}\n");
+  const all = diagnosticLines(cli(root, "check", "--max-diagnostics", "all").stdout).map((line) => line.split(":")[0]);
+  // In the order of the check the weak findings, one per invariant at the designs, come first.
+  assert.deepEqual(all, ["E_REVIEW_WEAK", "E_REVIEW_WEAK", "E_NOT_DESIGNED"]);
+  const { line, column } = inFile(root, "src/m002/extra.ts", "extra");
+  const undesigned = new RegExp(`^E_NOT_DESIGNED: [^\\n]*\\(src/m002/extra\\.ts:${line}:${column}\\)$`);
+  const text = cli(root, "check", "--max-diagnostics", "1").stdout;
+  assert.equal(diagnosticLines(text).length, 1);
+  assert.match(diagnosticLines(text)[0], undesigned);
+  assert.match(text, /^2 more not shown \(2 E_REVIEW_WEAK\); --max-diagnostics all shows every one$/m);
+  const json = check(root, "--max-diagnostics", "1").report;
+  assert.deepEqual(json.diagnostics.map(({ code }) => code), ["E_NOT_DESIGNED"]);
+  assert.deepEqual(json.omitted, { limit: 1, count: 2, errors: 2, warnings: 0, byCode: { E_REVIEW_WEAK: 2 } });
+  const gate = cliWithStdin(root, "", "gate", "--max-diagnostics", "1");
+  assert.equal(gate.code, 2);
+  assert.deepEqual(diagnosticLines(gate.stderr).map((entry) => entry.split(":")[0]), ["E_NOT_DESIGNED"]);
+  assert.match(gate.stderr, /^2 more not shown \(2 E_REVIEW_WEAK\); --max-diagnostics all shows every one$/m);
+  // 1.0.1 fills the place in the order of the check: the weak review.
+  const old = runCliProcess(BASELINE_CLI, root, ["check", "--max-diagnostics", "1"]).stdout;
+  assert.deepEqual(diagnosticLines(old).map((entry) => entry.split(":")[0]), ["E_REVIEW_WEAK"]);
+  assert.match(old, /^2 more not shown \(1 E_NOT_DESIGNED, 1 E_REVIEW_WEAK\); --max-diagnostics all shows every one$/m);
 });
 
 /** @tests Cli

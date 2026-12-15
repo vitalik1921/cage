@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
 import type { CheckReport } from "../src/check.ts";
+import { assertSameOutput } from "./baseline-compare.ts";
 import { loadTypeScript } from "../src/typescript.ts";
 import { at, CAMPAIGNS, cli, contract, copyFixture, data, designProject, editFile, find, inFixture, isError, MAIL, mdx, QUOTA, senderWarning, snapshot, summary, writeFile } from "./helpers.ts";
 
@@ -428,6 +429,73 @@ test("a design error with contracts that inherit leaves the invariants uncounted
   const plain = designProject(t, { a: mdx(base, broken) });
   assert.equal(check(plain).report.counts.invariants, 1);
   assert.match(cli(plain, "check", "--phase", "design").stdout, /1 design, 2 contracts, 0 data types, 1 invariant; 1 error, 1 warning\./);
+});
+
+/** The commands whose counts a design error can leave incomplete, compared with 1.0.1 byte for byte. */
+const sameCountsAsBaseline = (root: string) => {
+  for (const args of [["check", "--phase", "design"], ["check", "--phase", "design", "--format", "json"], ["check"], ["check", "--format", "json", "--max-diagnostics", "all"]]) assertSameOutput(root, args);
+};
+
+/** @tests Cli
+ * @covers not-examined */
+test("a design error leaves 1.0.1's invariant count where nothing was still to come: a contract extending only a data type, a rule naming no contract", (t) => {
+  const broken = contract("Broken", "run(): Missing;");
+  // Only a `@data` interface as a base: it brings no invariant.
+  const shape = ["/**", " * @data", " * @description Shape.", " */", "export interface Shape {", "  size: number;", "}"].join("\n");
+  const sized = ["/**", " * @contract", " * @description Sized.", " * @invariant fits Sized fits.", " */", "export interface Sized extends Shape {", "  run(): void;", "}"].join("\n");
+  const data = designProject(t, { a: mdx(shape, sized, broken) });
+  assert.equal(check(data).report.counts.invariants, 1);
+  sameCountsAsBaseline(data);
+  // A Gherkin rule that names a contract its module does not have binds to nothing.
+  const rule = ["```gherkin design", "Feature: Ghost", "  What Ghost does.", "", "  @Ghost", "  Rule: first — Ghost does the first thing", "```", ""].join("\n");
+  const ghost = designProject(t, { a: `${mdx(contract("A", "run(): void;", "@invariant once A runs once."), broken)}\n${rule}` });
+  assert.equal(check(ghost).report.counts.invariants, 1);
+  sameCountsAsBaseline(ghost);
+  // A contract extending a contract of another design, imported: its invariants were still to come.
+  const base = contract("Base", "run(): void;", "@invariant once Base runs once.");
+  const child = ['import type { Base } from "../a/a.cage.mdx";', "/**", " * @contract", " * @description Child.", " */", "export interface Child extends Base {", "  stop(): void;", "}"].join("\n");
+  const across = designProject(t, { a: mdx(base), b: mdx(child, broken) });
+  assert.deepEqual([check(across).report.counts.invariants, check(across).report.invariants], [null, null]);
+});
+
+/** @tests Cli
+ * @covers not-examined */
+test("a design cycle reports no contract without invariants that a Gherkin rule names, keeps the real one, and does not count the invariants", (t) => {
+  const gherkin = (name: string) => ["```gherkin design", `Feature: ${name}`, `  What ${name} does.`, "", `  @${name}`, `  Rule: first — ${name} does the first thing`, "```", ""].join("\n");
+  const root = designProject(t, {
+    a: `${mdx('import type { B } from "../b/b.cage.mdx";', contract("A", "run(b: B): void;"), contract("Plain"))}\n${gherkin("A")}`,
+    b: `${mdx('import type { A } from "../a/a.cage.mdx";', contract("B", "run(a: A): void;"))}\n${gherkin("B")}`,
+  });
+  const { code, report } = check(root, "--max-diagnostics", "all");
+  assert.equal(code, 1);
+  const cycle = at(root, "a", 'import type { B }');
+  assert.deepEqual(report.diagnostics.filter(isError).map(({ code: name, file, line, column }) => `${name} ${file}:${line}:${column}`), [`E_DESIGN_CYCLE ${cycle.file}:${cycle.line}:${cycle.column}`]);
+  const plain = at(root, "a", "Plain {");
+  assert.deepEqual(report.diagnostics.filter((diagnostic) => diagnostic.code === "W_NO_INVARIANTS").map(({ contract: name, file, line, column }) => `${name} ${file}:${line}:${column}`), [`Plain ${plain.file}:${plain.line}:${plain.column}`]);
+  assert.deepEqual([report.counts.contracts, report.counts.invariants, report.invariants], [3, null, null]);
+});
+
+/** @tests Cli
+ * @covers not-examined */
+test("a rule that does not bind stops the phase after binding: with inheritance the invariants are not counted, without it they are 1.0.1's", (t) => {
+  const rules = ["```gherkin design", "Feature: A", "  What A does.", "", "  @A", "  Rule: first — A does the first thing", "", "  @A.missing", "  Rule: second — A does what it has no member for", "```", ""].join("\n");
+  const base = contract("Base", "run(): void;", "@invariant once Base runs once.");
+  const child = ["/**", " * @contract", " * @description Child.", " */", "export interface Child extends Base {", "  stop(): void;", "}"].join("\n");
+  const unbound = (inheritance: boolean) => designProject(t, { a: `${mdx(contract("A"), contract("Plain"), ...(inheritance ? [base, child] : []))}\n${rules}` });
+  for (const inheritance of [true, false]) {
+    const root = unbound(inheritance);
+    const { code, report } = check(root, "--max-diagnostics", "all");
+    assert.equal(code, 1);
+    const rule = at(root, "a", "@A.missing");
+    assert.deepEqual(report.diagnostics.filter(isError).map(({ code: name, file, line, column }) => `${name} ${file}:${line}:${column}`), [`E_RULE_UNBOUND ${rule.file}:${rule.line}:${rule.column}`]);
+    // A is bound by its first rule and has an invariant; Plain has none.
+    assert.deepEqual(report.diagnostics.filter((diagnostic) => diagnostic.code === "W_NO_INVARIANTS").map(({ contract: name }) => name), ["Plain"]);
+    if (inheritance) assert.deepEqual([report.counts.invariants, report.invariants], [null, null]);
+    else {
+      assert.equal(report.counts.invariants, 1);
+      sameCountsAsBaseline(root);
+    }
+  }
 });
 
 test("weakened compiler options are a warning, with the effective values in the report", (t) => {

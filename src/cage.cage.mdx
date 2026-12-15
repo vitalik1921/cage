@@ -320,7 +320,7 @@ Feature: Keeping TypeScript specs, code and tests in sync
       Then text groups their cause while retaining every affected location and JSON keeps individual diagnostics
 
   @Cli
-  Rule: check-limit — Text `check` and `gate` print at most `maxDiagnostics` diagnostic groups (a standalone diagnostic is one group), the ones that matter most, and count omitted individual violations by code. JSON check limits individual diagnostics. `check` counts every diagnostic and `gate` every blocking diagnostic, including in the summary. Under a limit, errors that are not about reviews are shown before any missing, outdated or weak review error is, and every error before any warning; the order of the shown lines is the check's order.
+  Rule: check-limit — Text `check` and `gate` print at most `maxDiagnostics` diagnostic groups (a standalone diagnostic is one group), the ones that matter most, and count omitted individual violations by code. JSON check limits individual diagnostics. `check` counts every diagnostic and `gate` every blocking diagnostic, including in the summary. A limit leaves out missing, outdated or weak review errors before any other error, and warnings before any error; the shown lines keep the check's order.
     Example: maxDiagnostics bounds the groups check prints and counts every diagnostic left out, while JSON keeps the raw limit
       Given a report containing repeated structural violations
       When maxDiagnostics bounds the text and JSON reports
@@ -337,6 +337,10 @@ Feature: Keeping TypeScript specs, code and tests in sync
       Given reviews required, every review outdated by an implementation that no longer fits its contract, and no session id
       When the gate blocks with limits of 1 and 3, the default and all
       Then its feedback includes the type error and counts only the reviews it leaves out
+    Example: under a limit of one, check and the gate show an error that is not about a review before a weak review finding, and 1.0.1 shows the finding
+      Given reviews required, a contract whose recorded review finds its invariants weak, and an exported function no design describes under coverage require
+      When check, its JSON and the gate run with a limit of one, and 1.0.1's check with the same limit
+      Then this build shows the undesigned export and counts the weak findings left out, and 1.0.1 shows a weak finding and counts the export
     Example: with nothing left out, the report under review require is 1.0.1's, in its order
       Given the same project
       When check, its JSON and the gate run with nothing left out
@@ -347,7 +351,7 @@ Feature: Keeping TypeScript specs, code and tests in sync
       Then their output is byte for byte that of 1.0.1
 
   @Cli
-  Rule: not-examined — A design error that stops the design phase reports nothing about what it kept from being examined: a contract that a Gherkin rule of its module names is not reported without invariants before the rules are bound, and when invariants were still to come from Gherkin rules or inheritance, their count and list are not checked (`null`, `invariants not checked`), never a partial number; a contract that no rule names and that has no `@invariant` is still reported.
+  Rule: not-examined — A design error that stops the design phase reports nothing about what it kept from being examined: a contract that a Gherkin rule of its module names is not reported without invariants before the rules are bound, and when invariants were still to come — from a rule that names a contract of its module, before the rules are bound, or from a contract that a contract extends, directly or through other design declarations — their count and list are not checked (`null`, `invariants not checked`), never a partial number, while otherwise the count is complete and given; a contract that no rule names and that has no `@invariant` is still reported.
     Example: a design import error reports no contract without invariants that a Gherkin rule names, and does not count the invariants
       Given contracts whose invariants come from Gherkin rules only, a contract with none, and a design that imports without `import type`
       When check and its design phase run, in JSON and text, also with a limit of one
@@ -360,6 +364,18 @@ Feature: Keeping TypeScript specs, code and tests in sync
       Given a design error in a design whose contract extends another, and one with JSDoc invariants only
       When the design phase runs
       Then the first does not count the invariants and the second counts them
+    Example: a design error leaves 1.0.1's invariant count where nothing was still to come: a contract extending only a data type, a rule naming no contract
+      Given a design error beside a contract that extends only a `@data` interface, and beside a Gherkin rule that names no contract of its module
+      When check and its design phase run, in text and JSON
+      Then both print 1.0.1's output, while a contract extending a contract of another design leaves the invariants uncounted
+    Example: a design cycle reports no contract without invariants that a Gherkin rule names, keeps the real one, and does not count the invariants
+      Given two designs importing each other, each with a contract its Gherkin rule names, and a contract with no invariants
+      When the design phase runs
+      Then the cycle and the one real warning are reported and the invariants are not checked
+    Example: a rule that does not bind stops the phase after binding: with inheritance the invariants are not counted, without it they are 1.0.1's
+      Given a Gherkin rule naming a member the contract does not have, with and without a contract that extends another
+      When the design phase runs
+      Then the unbound rule and the one real warning are reported, and the invariants are not checked with inheritance and are 1.0.1's count without it
 
   @Cli
   Rule: review-index — `review` without names prints an index: the contracts without a record of their material as it is now, what changed since the recorded review and which invariants that touches; `--all` lists every contract with its status. Suggested packets connect outdated contracts sharing a changed part/file and change kind, retain each contract's additional changes, and give executable commands; each contract needing review occurs in exactly one packet. Missing or unknown reviews stay separate, and current or accepted reviews need no packet. Shared files do not imply identical changed lines or review baselines.
@@ -397,7 +413,7 @@ Feature: Keeping TypeScript specs, code and tests in sync
       Then the packet is incomplete and recording refuses without changing the existing review file
 
   @Cli
-  Rule: review-stale — A change to a contract, the prose of its module, or fingerprinted code, tests, setup or dependencies makes the recorded review outdated, and `check` names the changed parts as what they are: a package's declaration file by its package, version and path, a file of the project that package types reach as a project source or declaration file by its project path, in `check`, the gate and the review index alike.
+  Rule: review-stale — A change to a contract, the prose of its module, or fingerprinted code, tests, setup or dependencies makes the recorded review outdated, and `check` names the changed parts as what they are: a package's declaration file by its package, version and path, a file of the project that package types reach as a project source or declaration file by its project path, in `check`, the gate, the review index and the contract's packet alike.
     Example: package-instance aliases, linked declarations, family promises and comparison boundaries remain review and lock material
       Given a recorded review of a package-instance contract inheriting a family promise
       When only the inherited promise changes
@@ -405,7 +421,7 @@ Feature: Keeping TypeScript specs, code and tests in sync
     Example: a changed project source file that package types reach is named a project source file, not a package declaration file
       Given a recorded review of a contract whose package type reaches a project helper through a global augmentation
       When only a function body in that helper changes
-      Then check, the gate and the review index name a project source file by its project path
+      Then check, the gate, the review index and the packet name a project source file by its project path
     Example: a changed ambient declaration file of the project is named a project declaration file
       Given the same review and an ambient declaration file of the project that the package type reaches
       When that file changes
@@ -523,6 +539,7 @@ Feature: Keeping TypeScript specs, code and tests in sync
       Given reviews required and recorded for every contract, and an implementation they all depend on changed so that it no longer fits its contract
       When both versions run check with limits of one, three and all, its JSON, and the gate with a limit of one
       Then under a limit 1.0.1 shows only reviews and counts the type error among those left out while this build shows the type error, and with nothing left out the output is the same
+      And for a weak finding and for missing reviews beside an undesigned export, 1.0.1 shows the review error under a limit of one and this build the undesigned export
 
   @Cli
   Rule: gate-session-record — `gate --session-start`, or `gate` with a `SessionStart` hook input, writes, only when the session starts or is cleared, once per session and project and only in the system temporary directory, a record of the project's state and of the errors `check` reports for that state with the inputs that check read, taken from a cache of known states whose inputs are unchanged or computed by a background worker that only the start's token makes one — once, only for a run without hook input, and never after its baseline is there — at most a few at once; it prints nothing and exits 0 whatever happens. A record that is there is kept and marked used by every start and Stop that uses it. A Stop never writes or replaces a record. A record that is missing, unreadable, not cage's, of another cage version, configuration or base, whose errors were not ready in time, whose worker is gone, never started, queued for a slot or past the longest a worker may run, or that were computed while the project changed, makes the gate strict, and the gate says why when it blocks; for a session without a record it says so only when a record of the project from another session shows the hook is installed, and otherwise prints what 1.0.x prints.

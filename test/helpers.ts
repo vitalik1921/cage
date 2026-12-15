@@ -186,9 +186,10 @@ export const inFile = (root: string, file: string, needle: string, offset = 0) =
  * `src/m002/unit0008.ts`, with an adequate review recorded for every contract and then `review` set as given. Each
  * implementation in `broken` (`unit0008`, …) is then changed to return a string, which breaks its contract; a change
  * to `unit0008` makes every review outdated. The type errors are in implementation files, after the designs, where the
- * reviews' diagnostics are: in the order the check finds them, every review comes first.
+ * reviews' diagnostics are: in the order the check finds them, every review comes first. The contracts in `weak` are
+ * recorded with a weak finding for every invariant instead.
  */
-export function outdatedReviewProject(t: TestContext, broken: readonly string[], review: "warn" | "require" = "require"): string {
+export function outdatedReviewProject(t: TestContext, broken: readonly string[], review: "warn" | "require" = "require", weak: readonly string[] = []): string {
   const root = scratchDirectory(t, "outdated");
   const made = spawnSync(process.execPath, [path.join(import.meta.dirname, "..", "scripts", "generate-project.mjs"), "--contracts", "8", "--out", root], { encoding: "utf8" });
   assert.equal(made.status, 0, made.stderr);
@@ -202,13 +203,13 @@ export function outdatedReviewProject(t: TestContext, broken: readonly string[],
   const verdicts = packet.contracts.map(({ contract: name, fingerprint, invariants }) => ({
     contract: name,
     fingerprint,
-    findings: invariants.map(({ id }) => ({ invariant: id, assessment: "adequate", reason: "Checked.", evidence: "tests/support/helper.ts:1", suggestedChange: null })),
+    findings: invariants.map(({ id }) => ({ invariant: id, assessment: weak.includes(name) ? "weak" : "adequate", reason: "Checked.", evidence: "tests/support/helper.ts:1", suggestedChange: weak.includes(name) ? "Assert the scaled amount." : null })),
   }));
   writeFile(root, "verdicts.json", JSON.stringify({ version: 1, verdicts }));
   assert.equal(cli(root, "review", "--record", "verdicts.json").code, 0);
   fs.rmSync(path.join(root, "verdicts.json"));
   writeFile(root, ".cage/config.json", JSON.stringify({ version: 1, coverage: "require", examples: "require", review }));
-  assert.equal(cli(root, "check").code, 0);
+  assert.equal(cli(root, "check").code, weak.length > 0 && review === "require" ? 1 : 0);
   for (const name of broken) {
     editFile(root, `src/m00${name <= "unit0004" ? 1 : 2}/${name}.ts`, (text) => text.replace(/\): number \{((?:\n {4}void Unit0008Impl;)?)\n {4}return (amount > 0 \? amount \* \d+ : 0);/, "): string {$1\n    return String($2);"));
   }
