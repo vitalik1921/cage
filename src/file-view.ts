@@ -79,8 +79,8 @@ export const activeFileView = (): FileView | undefined => active;
 
 /**
  * The inputs noted while `recordReads` runs, each with what it was when first noted (`inputIdentity`): every file whose
- * content and every directory whose listing the check read, every path it looked up and did not find, and every
- * real path it asked for. Undefined when nobody records: then a read costs one test of this variable more.
+ * content and every directory whose listing the check read, the kind of every path it looked up (found or not), and
+ * every real path it asked for. Undefined when nobody records: then a read costs one test of this variable more.
  */
 let recording: Map<string, string> | undefined;
 /** Why the recorded inputs cannot stand for the run: set when what was noted may miss something the run saw. */
@@ -88,25 +88,45 @@ let distrust: string | undefined;
 
 /** The key of a real-path input: the path asked for, with this prefix; its identity is the answer. */
 export const REALPATH = "realpath:";
+/** The key of a lookup's input: the path looked up, with this prefix; its identity is its kind, links followed (`stat`). */
+export const KIND = "kind:";
+/** The same without following a last link (`lstat`). */
+export const LINK_KIND = "lkind:";
+
+const kindName = (stats: fs.Stats | fs.BigIntStats) =>
+  stats.isFile() ? "file" : stats.isDirectory() ? "directory" : stats.isSymbolicLink() ? "symlink" : "other";
 
 /**
- * What an input is now: for a real-path input `realpath:<answer>`; for a path, size, modification and change times
- * in nanoseconds, inode and mode, links followed; `missing` where nothing is (or nothing can be read).
+ * What an input is now: for a real-path input `realpath:<answer>`; for a lookup's input the kind of what is there
+ * (`file`, `directory`, `symlink` without following, `other`); for a path, size, modification and change times in
+ * nanoseconds, inode and mode, links followed; `missing` where nothing is (or nothing can be read).
  */
 export function inputIdentity(key: string): string {
-  if (key.startsWith(REALPATH)) {
-    try {
-      return `${REALPATH}${fs.realpathSync(key.slice(REALPATH.length))}`;
-    } catch {
-      return "missing";
-    }
-  }
   try {
+    if (key.startsWith(REALPATH)) return `${REALPATH}${fs.realpathSync(key.slice(REALPATH.length))}`;
+    if (key.startsWith(KIND)) return kindName(fs.statSync(key.slice(KIND.length)));
+    if (key.startsWith(LINK_KIND)) return kindName(fs.lstatSync(key.slice(LINK_KIND.length)));
     const stats = fs.statSync(key, { bigint: true });
     return `${stats.size}:${stats.mtimeNs}:${stats.ctimeNs}:${stats.ino}:${stats.mode}`;
   } catch {
     return "missing";
   }
+}
+
+const TIMED = /^\d+:\d+:\d+:\d+:\d+$/;
+/** Whether an identity is a path's full one (with times and content behind it), not a kind, a real path or `missing`. */
+export const fullIdentity = (identity: string): boolean => TIMED.test(identity);
+/** The path an input key names. */
+export const inputPath = (key: string): string =>
+  key.startsWith(REALPATH) ? key.slice(REALPATH.length) : key.startsWith(KIND) ? key.slice(KIND.length) : key.startsWith(LINK_KIND) ? key.slice(LINK_KIND.length) : key;
+/** Whether `[key, identity]` is an input `inputIdentity` can have given: the shape a stored record must have. */
+export function isInput(key: string, identity: string): boolean {
+  if (!path.isAbsolute(inputPath(key))) return false;
+  if (identity === "missing") return true;
+  if (key.startsWith(REALPATH)) return identity.startsWith(REALPATH) && path.isAbsolute(identity.slice(REALPATH.length));
+  if (key.startsWith(KIND)) return identity === "file" || identity === "directory" || identity === "other";
+  if (key.startsWith(LINK_KIND)) return identity === "file" || identity === "directory" || identity === "symlink" || identity === "other";
+  return TIMED.test(identity);
 }
 
 /** What `recordReads` gives beside the result: the inputs as `[key, identity when first noted]`, sorted, and why not to trust them. */
@@ -116,7 +136,10 @@ export interface RecordedReads<T> {
   distrust?: string;
 }
 
-/** Runs `run` noting every input the check reads through this layer and the compiler hosts (`recordingSystem`). */
+/**
+ * Runs `run` noting every input the check reads through this layer and the compiler hosts (`recordingSystem`). A
+ * lookup's kind is left out where the path was read too: the full identity of a path holds its kind (the mode).
+ */
 export function recordReads<T>(run: () => T): RecordedReads<T> {
   const previous = [recording, distrust] as const;
   const reads = new Map<string, string>();
@@ -124,7 +147,7 @@ export function recordReads<T>(run: () => T): RecordedReads<T> {
   distrust = undefined;
   try {
     const result = run();
-    const inputs = [...reads].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+    const inputs = [...reads].filter(([key]) => !key.startsWith(KIND) || !reads.has(key.slice(KIND.length))).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
     return { result, inputs, ...(distrust === undefined ? {} : { distrust }) };
   } finally {
     [recording, distrust] = previous;
@@ -135,14 +158,37 @@ const note = (key: string) => {
   if (recording !== undefined && !recording.has(key)) recording.set(key, inputIdentity(key));
 };
 
-/** Notes a read, or a lookup that found nothing, when reads are recorded. */
+/** Notes a read of a file's content or a directory's listing, when reads are recorded. */
 export const noteRead = (file: string): void => {
   if (recording !== undefined) note(path.resolve(file));
+};
+
+/**
+ * Notes a lookup — whether a path is there and what it is, links followed (`follow`) or not — when reads are
+ * recorded, whatever it found: the answer depends on the kind of what is there and nothing more.
+ */
+export const noteLookup = (file: string, follow = true): void => {
+  if (recording !== undefined) note(`${follow ? KIND : LINK_KIND}${path.resolve(file)}`);
 };
 
 /** Notes that the real path of `file` was asked for: a link pointed elsewhere later is a change. */
 export const noteRealpath = (file: string): void => {
   if (recording !== undefined) note(`${REALPATH}${path.resolve(file)}`);
+};
+
+/**
+ * Notes the links among the entries of a directory whose listing a reader takes with links followed: the listing's
+ * own identity holds which names it has and what each is, not what a link leads to.
+ */
+const noteLinksIn = (directory: string): void => {
+  if (recording === undefined) return;
+  let entries: fs.Dirent[];
+  try {
+    entries = fs.readdirSync(directory || ".", { withFileTypes: true });
+  } catch {
+    return;
+  }
+  for (const entry of entries) if (entry.isSymbolicLink()) noteLookup(path.join(directory || ".", entry.name));
 };
 
 /** Marks the recorded inputs as not to be trusted, with why; the first reason stays. */
@@ -165,9 +211,8 @@ export const readFileBytes = (file: string): Buffer => {
 };
 /** `fs.existsSync(file)`. */
 export const pathExists = (file: string): boolean => {
-  const found = active ? active.stat(file) !== undefined : fs.existsSync(file);
-  if (!found) noteRead(file);
-  return found;
+  noteLookup(file);
+  return active ? active.stat(file) !== undefined : fs.existsSync(file);
 };
 /** `fs.realpathSync(file)`. */
 export const realPath = (file: string): string => {
@@ -186,19 +231,14 @@ export const readDirectoryEntries = (directory: string): ViewEntry[] => {
 };
 /** `fs.lstatSync(file)`, as far as the kind goes. */
 export function lstatKind(file: string): KindOf {
+  noteLookup(file, false);
   if (!active) {
     const stats = fs.lstatSync(file, { throwIfNoEntry: false });
-    if (stats === undefined) {
-      noteRead(file);
-      throw missingPath("lstat", file);
-    }
+    if (stats === undefined) throw missingPath("lstat", file);
     return stats;
   }
   const kind = active.lstat(file);
-  if (kind === undefined) {
-    noteRead(file);
-    throw missingPath("lstat", file);
-  }
+  if (kind === undefined) throw missingPath("lstat", file);
   return kindOf(kind);
 }
 
@@ -338,6 +378,7 @@ function diskEntries(directory: string): { files: string[]; directories: string[
   for (const entry of entries) {
     let kind: "file" | "directory" | undefined;
     if (entry.isSymbolicLink()) {
+      noteLookup(combinePaths(directory || ".", entry.name));
       try {
         const stats = fs.statSync(combinePaths(directory, entry.name));
         kind = stats.isFile() ? "file" : stats.isDirectory() ? "directory" : undefined;
@@ -359,8 +400,8 @@ type Reading = Pick<ts.System, "readFile" | "readDirectory" | "getDirectories" |
  * TypeScript's reads as `recordReads` notes them, for the system of a config parse and the compiler host, view or
  * not: the text of a file (`readFile`, `getSourceFile` — sources, declaration files wherever they are, the libraries,
  * `package.json` files, tsconfig files and their `extends`), the listings (`readDirectory` with every directory its
- * expansion visits, `getDirectories`), every lookup that found nothing (`fileExists`, `directoryExists`) and every
- * real path asked for (`realpath`). `caseSensitive` is the compiler's `useCaseSensitiveFileNames`.
+ * expansion visits, `getDirectories`, each with the kind its links lead to), the kind of every path looked up, found or
+ * not (`fileExists`, `directoryExists`), and every real path asked for (`realpath`). `caseSensitive` is the compiler's `useCaseSensitiveFileNames`.
  */
 export function recordingSystem<S extends Pick<ts.System, "readFile" | "readDirectory" | "getDirectories" | "fileExists" | "directoryExists">>(system: S, caseSensitive: boolean): S {
   const { realpath } = system as Partial<Reading>;
@@ -376,17 +417,16 @@ export function recordingSystem<S extends Pick<ts.System, "readFile" | "readDire
     },
     getDirectories: (directory) => {
       noteRead(directory);
+      noteLinksIn(directory);
       return system.getDirectories(directory);
     },
     fileExists: (file) => {
-      const found = system.fileExists(file);
-      if (!found) noteRead(file);
-      return found;
+      noteLookup(file);
+      return system.fileExists(file);
     },
     directoryExists: (directory) => {
-      const found = system.directoryExists(directory);
-      if (!found) noteRead(directory);
-      return found;
+      noteLookup(directory);
+      return system.directoryExists(directory);
     },
     ...(realpath === undefined ? {} : {
       realpath: (file: string) => {
@@ -411,9 +451,8 @@ export function recordingCompilerHost(base: ts.CompilerHost, caseSensitive: bool
       return base.getSourceFile(fileName, languageVersionOrOptions, onError, shouldCreate);
     },
     fileExists: (file) => {
-      const found = base.fileExists(file);
-      if (!found) noteRead(file);
-      return found;
+      noteLookup(file);
+      return base.fileExists(file);
     },
   };
   const { readDirectory, getDirectories, directoryExists, realpath } = base;
@@ -427,14 +466,14 @@ export function recordingCompilerHost(base: ts.CompilerHost, caseSensitive: bool
   if (getDirectories) {
     host.getDirectories = (directory) => {
       noteRead(directory);
+      noteLinksIn(directory);
       return getDirectories.call(base, directory);
     };
   }
   if (directoryExists) {
     host.directoryExists = (directory) => {
-      const found = directoryExists.call(base, directory);
-      if (!found) noteRead(directory);
-      return found;
+      noteLookup(directory);
+      return directoryExists.call(base, directory);
     };
   }
   if (realpath) {

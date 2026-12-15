@@ -3,10 +3,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, test, type TestContext } from "node:test";
 import { createRequire } from "node:module";
-import { pathExists, readTextFile, recordingReads, recordingSystem, recordReads } from "../src/file-view.ts";
+import { inputIdentity, lstatKind, pathExists, readTextFile, recordingReads, recordingSystem, recordReads } from "../src/file-view.ts";
+import type { CheckReport } from "../src/check.ts";
 import { fileClock } from "../src/gate-snapshot.ts";
 import { readCompilerOptions, type TypeScript } from "../src/typescript.ts";
-import { DEFAULT_WAIT_MS, DEFAULT_WORKERS, MAX_DELAY_MS, MAX_WAIT_MS, MAX_WORKER_MS, settledInputs, startSession, usableRecord, workerFile, workerLimit } from "../src/gate-session.ts";
+import { runCli, useVersion } from "../src/main.ts";
+import { DEFAULT_WAIT_MS, DEFAULT_WORKERS, findState, MAX_DELAY_MS, MAX_WAIT_MS, MAX_WORKER_MS, onInputContent, settledInputs, startSession, storeState, usableRecord, workerFile, workerLimit } from "../src/gate-session.ts";
 import { commit, delayed, files, gate, gateAsync, git, ranCheck, reason, recordOf, repository, start, stop, storedStates, temporary, waitFor } from "./gate-helpers.ts";
 import { cli, contract, designFile, designProject, editFile, fixturesDir, mdx, scratchDirectory, writeFile } from "./helpers.ts";
 
@@ -126,6 +128,49 @@ describe("the gate takes a project as unchanged only when nothing that could cha
     // The gate wrote nothing into either repository.
     assert.doesNotMatch(git(top, "status", "--porcelain"), /cage-/);
     assert.equal(git(ignoredRoot, "status", "--porcelain"), "");
+  });
+
+  /** @tests Cli
+   * @covers gate-unchanged */
+  test("a file the check only found and never read is an input: deleted or replaced by a directory, neither an unchanged start nor a checked state answers", (t) => {
+    const tmp = temporary(t);
+    const profile = path.join(tmp, "profile.json");
+    // A test imports a script file the compiler resolves (it is there) and never reads (`allowJs` is off): whether the
+    // import resolves decides whether the file's tests are active.
+    const changes: [string, (file: string) => void][] = [
+      ["deleted", (file) => fs.rmSync(file)],
+      ["replaced by a directory", (file) => {
+        fs.rmSync(file);
+        writeFile(file, "README.md", "Not a script.\n");
+      }],
+    ];
+    for (const [what, change] of changes) {
+      for (const answer of ["unchanged", "stored"] as const) {
+        const root = repository(t);
+        writeFile(root, "vendor/x.js", "export const x = 1;\n");
+        editFile(root, SEND_TEST, (text) => `import "../../../vendor/x.js";\n${text}`);
+        commit(root, "a found-only file");
+        const strictBefore = cli(root, "check");
+        assert.equal(strictBefore.code, 0, strictBefore.stdout);
+        const session = `${what}-${answer}`;
+        assert.equal(start(root, tmp, session).code, 0);
+        if (answer === "stored") {
+          // A state of its own, checked and stored by a Stop, and answering the next Stop without a check.
+          fs.appendFileSync(path.join(root, "src/modules/quota/memory-quota.ts"), "// edit\n");
+          assert.equal(stop(root, tmp, session, { CAGE_PROFILE: profile }).code, 0);
+          assert.equal(ranCheck(profile), true, `${what}, ${answer}: the edit is checked`);
+          assert.equal(stop(root, tmp, session, { CAGE_PROFILE: profile }).code, 0);
+          assert.equal(ranCheck(profile), false, `${what}, ${answer}: the state answers`);
+        }
+        change(path.join(root, "vendor/x.js"));
+        const strict = cli(root, "check");
+        assert.match(strict.stdout, /E_TEST_INACTIVE/, `${what}, ${answer}: the full check finds the import broken`);
+        const run = stop(root, tmp, session, { CAGE_PROFILE: profile });
+        assert.equal(ranCheck(profile), true, `${what}, ${answer}: ${run.stderr}`);
+        assert.equal(run.code, 2, `${what}, ${answer}: ${run.stderr}`);
+        assert.match(run.stderr, /E_TEST_INACTIVE/, `${what}, ${answer}`);
+      }
+    }
   });
 
   /** @tests Cli
@@ -292,6 +337,20 @@ describe("the gate takes a project as unchanged only when nothing that could cha
       if (value !== undefined) fs.writeFileSync(file, JSON.stringify(value), { mode: 0o600 });
     };
     fs.rmSync(baseline);
+    // How long the Stop looked for its record and baseline, waiting included: the check after it is no part of the
+    // wait, so the bounds below hold however loaded the machine is.
+    const profile = path.join(tmp, "profile.json");
+    const looked = () => {
+      let total = 0;
+      let found = false;
+      const walk = (span: { name: string; inclusiveSeconds: number; children: unknown[] }) => {
+        if (span.name !== "gate-record") for (const child of span.children) walk(child as typeof span);
+        else [total, found] = [total + span.inclusiveSeconds * 1000, true];
+      };
+      walk(JSON.parse(fs.readFileSync(profile, "utf8")).spans);
+      assert.ok(found, "the Stop looked for its record");
+      return total;
+    };
     const dead = 2 ** 22 + 12345;
     const cases: [object | undefined, object | undefined, string][] = [
       [{ token, pid: dead }, undefined, "the worker computing the baseline of the session start ended without one"],
@@ -304,17 +363,15 @@ describe("the gate takes a project as unchanged only when nothing that could cha
     for (const [noted, claimed, why] of cases) {
       rewrite(note, noted);
       rewrite(claim, claimed);
-      const began = Date.now();
-      assert.equal(reason(stop(root, tmp, "s2", { CAGE_GATE_WAIT_MS: "60000" })), why);
-      assert.ok(Date.now() - began < 10_000, `${why}: not the whole wait`);
+      assert.equal(reason(stop(root, tmp, "s2", { CAGE_GATE_WAIT_MS: "60000", CAGE_PROFILE: profile })), why);
+      assert.ok(looked() < MAX_WAIT_MS / 3, `${why}: not the whole wait (${looked()} ms)`);
     }
     // A worker computing (this process stands for it): the wait ends at its cap, whatever the variable asks for.
     assert.equal(MAX_WAIT_MS, DEFAULT_WAIT_MS);
     rewrite(claim, { pid: process.pid, state: "running", since: Date.now() });
-    const began = Date.now();
-    assert.equal(reason(stop(root, tmp, "s2", { CAGE_GATE_WAIT_MS: "600000" })), "the baseline of the session start was not ready in time");
-    const waited = Date.now() - began;
-    assert.ok(waited >= MAX_WAIT_MS - 500 && waited < MAX_WAIT_MS + 10_000, `waited ${waited} ms`);
+    assert.equal(reason(stop(root, tmp, "s2", { CAGE_GATE_WAIT_MS: "600000", CAGE_PROFILE: profile })), "the baseline of the session start was not ready in time");
+    const waited = looked();
+    assert.ok(waited >= MAX_WAIT_MS - 500 && waited < MAX_WAIT_MS + 5_000, `waited ${waited} ms`);
     assert.equal(MAX_DELAY_MS, 10_000);
 
     // A worker that could not be started: the start says so in a failed baseline, and the Stop is strict at once.
@@ -520,6 +577,48 @@ describe("what a run of the check read", () => {
 
   /** @tests Cli
    * @covers gate-unchanged */
+  test("a lookup without following a link, and where each link of a listing leads, are inputs: a change to either is one", (t) => {
+    const directory = scratchDirectory(t, "gate-kinds");
+    writeFile(directory, "listed/plain.ts", "export {};\n");
+    writeFile(directory, "target/index.d.ts", "export {};\n");
+    writeFile(directory, "other.d.ts", "export {};\n");
+    const listed = path.join(directory, "listed");
+    const link = path.join(listed, "linked");
+    fs.symlinkSync(path.join(directory, "target"), link);
+    // A link to a file the expansion does not list (no matching extension), later a directory it enters.
+    writeFile(directory, "data.txt", "Data.\n");
+    const dataLink = path.join(listed, "data.txt");
+    fs.symlinkSync(path.join(directory, "data.txt"), dataLink);
+    const file = path.join(listed, "plain.ts");
+    const changed = (inputs: [string, string][]) => inputs.filter(([key, identity]) => inputIdentity(key) !== identity).map(([key]) => key);
+
+    // A file found by `lstat` (discovery's look at one path), then replaced by a link to the same bytes.
+    const looked = recordReads(() => lstatKind(file).isFile());
+    assert.deepEqual(looked.inputs, [[`lkind:${file}`, "file"]]);
+    fs.renameSync(file, path.join(directory, "plain.ts"));
+    fs.symlinkSync(path.join(directory, "plain.ts"), file);
+    assert.deepEqual(changed(looked.inputs), [`lkind:${file}`]);
+
+    // A listing that follows links: the link leads to a directory, then to a file. The listed directory's own
+    // identity does not move, since its entries are the same names of the same kinds.
+    const system = recordingSystem({ ...ts.sys }, ts.sys.useCaseSensitiveFileNames);
+    const directories = recordReads(() => system.getDirectories(listed));
+    const expanded = recordReads(() => system.readDirectory(listed, [".ts", ".d.ts"], undefined, ["**/*"]));
+    assert.deepEqual(directories.result, ["linked"]);
+    assert.ok(expanded.result.includes(path.join(link, "index.d.ts").split(path.sep).join("/")), JSON.stringify(expanded.result));
+    // What the link leads to becomes a file; the link and the listed directory are untouched.
+    fs.rmSync(path.join(directory, "target"), { recursive: true });
+    fs.copyFileSync(path.join(directory, "other.d.ts"), path.join(directory, "target"));
+    assert.deepEqual(changed(directories.inputs), [`kind:${link}`]);
+    // The directory it entered through the link is in its inputs by its full identity (which holds the kind).
+    assert.ok(changed(expanded.inputs).includes(link), JSON.stringify(changed(expanded.inputs)));
+    fs.rmSync(path.join(directory, "data.txt"));
+    writeFile(directory, "data.txt/more.ts", "export {};\n");
+    assert.ok(changed(expanded.inputs).includes(`kind:${dataLink}`), JSON.stringify(changed(expanded.inputs)));
+  });
+
+  /** @tests Cli
+   * @covers gate-unchanged */
   test("a run saw one state only when no input changed after it first read it and none was written after the run began", (t) => {
     const directory = scratchDirectory(t, "gate-settled");
     const file = path.join(directory, "input.ts");
@@ -530,8 +629,11 @@ describe("what a run of the check read", () => {
       return pathExists(missing);
     });
     assert.equal(read.result, false);
-    assert.deepEqual(read.inputs.map(([key]) => key), [file, missing]);
-    assert.equal(read.inputs[1][1], "missing");
+    assert.deepEqual(read.inputs, [[file, read.inputs[0][1]], [`kind:${missing}`, "missing"]]);
+    // A lookup that found something is an input as well, by the kind it found; one of a path read too is in the read.
+    const found = recordReads(() => [pathExists(file), pathExists(directory)]);
+    assert.deepEqual(found.inputs, [[`kind:${directory}`, "directory"], [`kind:${file}`, "file"]]);
+    assert.deepEqual(recordReads(() => [pathExists(file), readTextFile(file)]).inputs.map(([key]) => key), [file]);
     const clock = fileClock(directory);
     // Settled: identities as first read, and nothing written since the clock.
     assert.ok(!("unsettled" in settledInputs(read, clock + 10n ** 12n)));
@@ -545,5 +647,95 @@ describe("what a run of the check read", () => {
     assert.ok("unsettled" in settledInputs(read, clock + 10n ** 12n));
     // Recording costs nothing outside a run: a read outside `recordReads` notes nothing anywhere.
     assert.equal(recordingReads(), false);
+  });
+});
+
+describe("what a checked state keeps", () => {
+  /** @tests Cli
+   * @covers gate-checked-states */
+  test("what an input holds is kept only when it did not move while it was read, and a result with an environment error is not kept", (t) => {
+    const tmp = temporary(t);
+    const previous = process.env.TMPDIR;
+    process.env.TMPDIR = tmp;
+    t.after(() => {
+      onInputContent(undefined);
+      if (previous === undefined) delete process.env.TMPDIR;
+      else process.env.TMPDIR = previous;
+    });
+    const root = scratchDirectory(t, "gate-content");
+    const file = path.join(root, "input.ts");
+    const [a, b] = ["export const a = 1;\n", "export const b = 22;\n"];
+    fs.writeFileSync(file, a);
+    const context = { root, version: "test", config: "0".repeat(64), base: null };
+    const report = (codes: string[]) => ({ diagnostics: codes.map((code) => ({ code, severity: "error" })) }) as unknown as CheckReport;
+    const state = (identity: string, codes: string[] = []) => ({ implementation: true, errors: [], inputs: [[file, identity]] as [string, string][], report: report(codes) });
+    const contents = () => {
+      const [name] = files(tmp, "cage-states-");
+      return (JSON.parse(fs.readFileSync(path.join(tmp, name), "utf8")) as { variants: [string, string | null][][] }).variants.flat().map(([, content]) => content);
+    };
+
+    // A result with an environment error: not stored.
+    assert.equal(storeState(context, { ...state(inputIdentity(file), ["E_ENVIRONMENT"]), errors: ["x"] }), false);
+    assert.deepEqual(files(tmp, "cage-states-"), []);
+
+    // Written between the read of its bytes and the look at its identity after it: the bytes are not kept.
+    onInputContent((key) => key === file && fs.writeFileSync(file, b));
+    assert.equal(storeState(context, state(inputIdentity(file))), true);
+    onInputContent(undefined);
+    assert.deepEqual(contents(), [null]);
+    fs.rmSync(path.join(tmp, files(tmp, "cage-states-")[0]));
+
+    // Changed before the state is stored: what it holds now is not what the run read, and answers for nothing.
+    fs.writeFileSync(file, a);
+    const read = inputIdentity(file);
+    fs.writeFileSync(file, b);
+    assert.equal(storeState(context, state(read)), true);
+    assert.deepEqual(contents(), [null]);
+    assert.equal(findState(context), undefined);
+    fs.rmSync(path.join(tmp, files(tmp, "cage-states-")[0]));
+
+    // Stored with its bytes; the same bytes written again move the identity and still match, by content.
+    fs.writeFileSync(file, a);
+    assert.equal(storeState(context, state(inputIdentity(file))), true);
+    assert.equal(contents()[0]?.startsWith("f:"), true);
+    fs.writeFileSync(file, a);
+    // Other bytes written between the read of the bytes there now and the look after it: no match.
+    onInputContent((key) => key === file && fs.writeFileSync(file, b));
+    assert.equal(findState(context), undefined);
+    onInputContent(undefined);
+    fs.writeFileSync(file, a);
+    assert.equal(findState(context)?.moved, true);
+  });
+
+  /** @tests Cli
+   * @covers gate-checked-states */
+  test("two versions of cage never share a states file or a state", (t) => {
+    const tmp = temporary(t);
+    const root = repository(t);
+    const previous = [process.env.TMPDIR, process.env.CAGE_GATE_SYNC_WORKER];
+    process.env.TMPDIR = tmp;
+    process.env.CAGE_GATE_SYNC_WORKER = "1";
+    t.after(() => {
+      useVersion(undefined);
+      for (const [name, value] of [["TMPDIR", previous[0]], ["CAGE_GATE_SYNC_WORKER", previous[1]]] as const) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      }
+    });
+    const startAs = (version: string, session: string) => {
+      useVersion(version);
+      const code = runCli(["gate", "--root", root, "--session-start"], { cwd: root, stdin: JSON.stringify({ session_id: session, hook_event_name: "SessionStart", source: "startup" }), stdout: () => {}, stderr: () => {} });
+      assert.equal(code, 0);
+      return files(tmp, "cage-states-");
+    };
+    const first = startAs("9.9.9-one", "s1");
+    assert.equal(first.length, 1);
+    // The same version in the same state: its state, and no other.
+    assert.deepEqual(startAs("9.9.9-one", "s2"), first);
+    assert.equal(storedStates(tmp), 1);
+    // Another version in the same state: a file and a state of its own.
+    const second = startAs("9.9.9-two", "s3");
+    assert.equal(second.length, 2);
+    assert.equal(storedStates(tmp), 2);
   });
 });

@@ -1,28 +1,20 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { inputIdentity, REALPATH } from "./file-view.ts";
+import { fullIdentity, inputIdentity, KIND, LINK_KIND, REALPATH } from "./file-view.ts";
 
 /**
  * The state of a project as the gate compares it: the inputs a run of the check read (`recordReads` of
  * `file-view.ts`), wherever they are (`node_modules`, sibling packages, outside the repository), each with its identity
  * — the content of every file read (size, modification and change times in nanoseconds, inode, mode), the listing of
- * every directory read (each one a recursive `include` visited too), every path looked up and not found, and every
- * real path asked for. A file can change what the check gives only through one of these, so a project whose inputs
- * all have their identities is in the state the run saw, whatever changed elsewhere in the repository.
+ * every directory read (each one a recursive `include` visited too), the kind of every path looked up, found or not,
+ * and of every link a listing followed, and every real path asked for. What the check gives is a function of what it
+ * asked the file system through the layer that notes these, so a project whose inputs all have their identities is in
+ * the state the run saw, whatever changed elsewhere; a read that bypassed the layer would be a hole in this, and the
+ * audit of the layer in the reference's implementation notes is what stands against one.
  */
 
-/** What a path holds without reading it: `missing`, or size, times in nanoseconds, inode and mode. `follow` reads through a final link. */
-export function identity(file: string, follow = false): string {
-  try {
-    const stats = follow ? fs.statSync(file, { bigint: true }) : fs.lstatSync(file, { bigint: true });
-    return `${stats.size}:${stats.mtimeNs}:${stats.ctimeNs}:${stats.ino}:${stats.mode}`;
-  } catch {
-    return "missing";
-  }
-}
-
-/** The inputs a run read (`recordReads` keys: paths, and real paths asked for), as `[key, identity now]`. */
+/** The inputs a run read (`recordReads` keys: paths, lookups and real paths asked for), as `[key, identity now]`. */
 export function inputIdentities(keys: readonly string[]): [string, string][] {
   return keys.map((key) => [key, inputIdentity(key)]);
 }
@@ -40,12 +32,12 @@ const kindOf = (stats: fs.Stats | undefined) => (stats === undefined ? "-" : sta
 /**
  * What an input holds, for an input whose identity moved while its bytes may not have (a revert, a checkout, the same
  * content written again): the digest of a file's bytes, or of a directory's listing — each entry's name with its own
- * kind and, for a link, the kind it leads to. Null for a real path, a path that is not there or is neither, and for
- * whatever lies in a `node_modules` directory (after links): an install rewrites thousands of files there, and hashing
+ * kind and, for a link, the kind it leads to. Null for a real path and a lookup (their identity is all they hold), a path that is not there or is neither, and for
+ * whatever lies in a `node_modules` directory both as named and after links: an install rewrites thousands of files there, and hashing
  * them is not worth what it costs.
  */
 export function inputContent(key: string): string | null {
-  if (key.startsWith(REALPATH)) return null;
+  if (key.startsWith(REALPATH) || key.startsWith(KIND) || key.startsWith(LINK_KIND)) return null;
   try {
     if (inNodeModules(key) && inNodeModules(fs.realpathSync(key))) return null;
     const stats = fs.statSync(key);
@@ -72,11 +64,11 @@ export function inputContent(key: string): string | null {
 /**
  * Whether an input was written or changed at or after `since` (nanoseconds of the file system's clock, `fileClock`):
  * then a run that began then may have read it half-way, or before a change it did not see. A path that is not there
- * and a real path have no time: a change to them shows in their identity.
+ * a real path and a lookup's kind have no time: a change to them shows in their identity.
  */
 export function inputsChangedSince(inputs: readonly (readonly [string, string])[], since: bigint): boolean {
   return inputs.some(([, known]) => {
-    if (known === "missing" || known.startsWith(REALPATH)) return false;
+    if (!fullIdentity(known)) return false;
     const [, mtime, ctime] = known.split(":");
     return BigInt(mtime) >= since || BigInt(ctime) >= since;
   });

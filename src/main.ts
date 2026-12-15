@@ -482,7 +482,14 @@ function exitCode(diagnostics: readonly Diagnostic[]): number {
   return errors.length > 0 ? 1 : 0;
 }
 
+/** Internal, for tests: the version the CLI takes for its own, in place of the package's. */
+let ownVersion: string | undefined;
+export function useVersion(version: string | undefined): void {
+  ownVersion = version;
+}
+
 function readVersion(): string {
+  if (ownVersion !== undefined) return ownVersion;
   const manifest = JSON.parse(fs.readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string };
   return manifest.version;
 }

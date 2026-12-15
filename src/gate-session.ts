@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { CheckReport } from "./check.ts";
-import { inputIdentity, REALPATH } from "./file-view.ts";
+import { fullIdentity, inputIdentity, inputPath, isInput } from "./file-view.ts";
 import { fileClock, inputContent, inputIdentities, inputsChangedSince, inputsMoved, inputsUnchanged } from "./gate-snapshot.ts";
 import { runGit } from "./project-source.ts";
 
@@ -30,7 +30,7 @@ import { runGit } from "./project-source.ts";
  * record makes the gate strict. Records, baselines and checked states are swept after `STALE_MS`.
  */
 
-export const RECORD_FORMAT = 4;
+export const RECORD_FORMAT = 5;
 /** A record, baseline or states file untouched for this long is swept. */
 export const STALE_MS = 7 * 24 * 60 * 60 * 1000;
 /**
@@ -157,6 +157,19 @@ export function useCheckedStates(enabled: boolean): void {
   statesEnabled = enabled;
 }
 
+/** Internal, for tests: runs after an input's content was read for a checked state and before its identity is looked at again. */
+let afterContent: ((key: string) => void) | undefined;
+export function onInputContent(hook: ((key: string) => void) | undefined): void {
+  afterContent = hook;
+}
+
+/** What an input holds, kept only when its identity is `identity` after the read: a write in between is no content of it. */
+const contentAs = (key: string, identity: string): string | null => {
+  const content = inputContent(key);
+  afterContent?.(key);
+  return content !== null && inputIdentity(key) === identity ? content : null;
+};
+
 /** Writes a file that must not exist yet, whole or not at all: a link from a private temporary file. False when it exists. */
 function writeOnce(file: string, value: unknown): boolean {
   const temporary = `${file}.${process.pid}.${crypto.randomBytes(4).toString("hex")}.tmp`;
@@ -229,10 +242,9 @@ const isIdentity = (value: unknown) => {
   }
 };
 const isIdentities = (value: unknown): value is string[] => Array.isArray(value) && value.every(isIdentity);
-const isAbsolute = (value: string) => path.isAbsolute(value.startsWith(REALPATH) ? value.slice(REALPATH.length) : value);
+const isAbsolute = (value: string) => path.isAbsolute(inputPath(value));
 const isInputs = (value: unknown): value is Inputs =>
-  Array.isArray(value) && value.every((entry) => Array.isArray(entry) && entry.length === 2 && isText(entry[0]) && isAbsolute(entry[0]) && isText(entry[1])
-    && (/^(missing|\d+:\d+:\d+:\d+:\d+)$/.test(entry[1]) || (entry[0].startsWith(REALPATH) && entry[1].startsWith(REALPATH) && isAbsolute(entry[1]))));
+  Array.isArray(value) && value.every((entry) => Array.isArray(entry) && entry.length === 2 && isText(entry[0]) && isText(entry[1]) && isInput(entry[0], entry[1]));
 
 function asRecord(value: unknown): SessionRecord | undefined {
   if (!isObject(value)) return undefined;
@@ -373,10 +385,7 @@ export function findState(context: SessionContext): (CheckedState & { moved: boo
   const held = new Array<string | null | undefined>(file.keys.length);
   const identityNow = (index: number) => (now[index] ??= inputIdentity(file.keys[index]));
   const heldNow = (index: number) => {
-    if (held[index] === undefined) {
-      const content = inputContent(file.keys[index]);
-      held[index] = inputIdentity(file.keys[index]) === identityNow(index) ? content : null;
-    }
+    if (held[index] === undefined) held[index] = contentAs(file.keys[index], identityNow(index));
     return held[index];
   };
   /** Per key and variant: 0 unknown, 1 the same identity, 2 the same content under another identity, 3 neither. */
@@ -415,10 +424,13 @@ export function findState(context: SessionContext): (CheckedState & { moved: boo
  * Remembers a checked state, settled (`settledInputs`): only a run that saw one state is stored. What each input
  * holds is taken from a stored variant of the same identity or read now, and kept only when the identity did not move
  * while it was read. The state becomes the most recent; the states beyond `MAX_STATES` are dropped, and a state with
- * the same inputs and identities is replaced. A failure to write is no reason to fail the gate. True when stored.
+ * the same inputs and identities is replaced. A result with an `E_ENVIRONMENT` error is not stored: such an error
+ * can pass without any input changing (a fetch of the base that failed). A failure to write is no reason to fail the
+ * gate. True when stored.
  */
 export function storeState(context: SessionContext, given: CheckedState): boolean {
-  if (!statesEnabled) return false;
+  // An environment error may be passing (a fetch of the base that failed): the next run may not have it.
+  if (!statesEnabled || given.report.diagnostics.some((diagnostic) => diagnostic.code === "E_ENVIRONMENT")) return false;
   try {
     const root = path.resolve(context.root);
     const key = contextKey(context);
@@ -428,11 +440,9 @@ export function storeState(context: SessionContext, given: CheckedState): boolea
       for (const [identity, content] of file.variants[index]) known.set(`${input}\0${identity}`, content);
     });
     const contents = given.inputs.map(([input, identity]) => {
-      if (identity === "missing" || identity.startsWith(REALPATH)) return null;
+      if (!fullIdentity(identity)) return null;
       const seen = known.get(`${input}\0${identity}`);
-      if (seen !== undefined) return seen;
-      const content = inputContent(input);
-      return content !== null && inputIdentity(input) === identity ? content : null;
+      return seen !== undefined ? seen : contentAs(input, identity);
     });
     const state = { ...given, contents };
     const same = JSON.stringify(state.inputs);

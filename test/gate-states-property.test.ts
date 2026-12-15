@@ -56,9 +56,13 @@ const IMPLEMENTATIONS = [
   'import type { Value } from "shared";\n\n/** @implements Runner */\nexport class Impl {\n  run(): Value {\n    return "one";\n  }\n}\n',
   '/** @implements Runner */\nexport class Impl {\n  run(): number {\n    return 1;\n  }\n}\n\n/** @implements Other */\nexport class Go {\n  go(): void {}\n}\n',
 ];
+/**
+ * The first two import a script the compiler resolves (it is there) and never reads (`allowJs` is off): whether it is
+ * there, a file, decides whether the import is broken.
+ */
 const TESTS = [
-  'import { describe, it } from "node:test";\nimport { Impl } from "./impl.ts";\n\n/** @tests Runner */\ndescribe("Runner", () => {\n  /** @covers i0 */\n  it("runs", () => { new Impl().run(); });\n  /** @covers i1 */\n  it("returns", () => { new Impl().run(); });\n});\n',
-  'import { describe, it } from "node:test";\nimport { Impl } from "./impl.ts";\n\n/** @tests Runner */\ndescribe("Runner", () => {\n  /** @covers i0 */\n  it("runs", () => { new Impl().run(); });\n});\n',
+  'import { describe, it } from "node:test";\nimport "../../vendor/x.js";\nimport { Impl } from "./impl.ts";\n\n/** @tests Runner */\ndescribe("Runner", () => {\n  /** @covers i0 */\n  it("runs", () => { new Impl().run(); });\n  /** @covers i1 */\n  it("returns", () => { new Impl().run(); });\n});\n',
+  'import { describe, it } from "node:test";\nimport "../../vendor/x.js";\nimport { Impl } from "./impl.ts";\n\n/** @tests Runner */\ndescribe("Runner", () => {\n  /** @covers i0 */\n  it("runs", () => { new Impl().run(); });\n});\n',
   'import { describe, it } from "node:test";\nimport { Impl } from "./impl.ts";\n\n/** @tests Runner */\ndescribe("Runner", () => {\n  /** @covers i0 i1 i2 */\n  it("runs", () => { new Impl().run(); });\n});\n',
   'import { describe, it } from "node:test";\nimport { Impl } from "./gone.ts";\n\n/** @tests Runner */\ndescribe("Runner", () => {\n  /** @covers i0 */\n  it("runs", () => { new Impl().run(); });\n  /** @covers i1 */\n  it("returns", () => { new Impl().run(); });\n});\n',
 ];
@@ -78,7 +82,13 @@ const CONFIGS = [
   { version: 1, review: "off", coverage: "require", exclude: ["**/node_modules/**", "**/gen/**"] },
   { version: 1, review: "off", coverage: "warn", exclude: ["**/node_modules/**", "**/gen/**"] },
   { version: 1, review: "require", coverage: "require", exclude: ["**/node_modules/**", "**/gen/**"] },
+  { version: 1, review: "warn", coverage: "require", exclude: ["**/node_modules/**", "**/gen/**"] },
 ];
+/** The configuration as written: each of the above, and one that is not JSON (repaired by the next write of another). */
+const CONFIG_TEXTS = [...CONFIGS.map((config) => JSON.stringify(config)), '{ "version": 1, "review": '];
+/** A second design, a second test of the first, and a file deep in a new directory the `gen/**` glob covers. */
+const NEXT_DESIGN = mdx(contract("Next", "next(): number;", "@invariant n0 Is next."));
+const MORE_TEST = 'import { describe, it } from "node:test";\nimport { Impl } from "../impl.ts";\n\n/** @tests Runner */\ndescribe("Runner more", () => {\n  /** @covers i1 */\n  it("returns again", () => { new Impl().run(); });\n});\n';
 const TSCONFIGS = [
   { extends: "../../tsconfig.base.json", include: ["src/**/*.ts", "gen/**/*.ts", "../../packages/shared/lib.d.ts"] },
   { extends: "../../tsconfig.base.json", include: ["src/**/*.ts", "../../packages/shared/lib.d.ts"] },
@@ -123,6 +133,7 @@ function monorepo(t: TestContext): string {
     writeFile(root, "src/m/helper.ts", HELPERS[app === "a" ? 0 : 3]);
     writeFile(root, "src/m/.cageignore", IGNORES[0]);
     writeFile(root, "gen/extra.ts", GENERATED[0]);
+    writeFile(root, "vendor/x.js", "export const x = 1;\n");
     fs.mkdirSync(path.join(root, "node_modules"), { recursive: true });
     fs.symlinkSync(path.join(top, "packages/shared"), path.join(root, "node_modules/shared"));
     fs.symlinkSync(path.join(repositoryRoot, "node_modules/typescript"), path.join(root, "node_modules/typescript"));
@@ -164,11 +175,20 @@ function cli(root: string, tmp: string, input: object, states: boolean): Answer 
   }
 }
 
+/** Another command of the CLI in this process, as a person runs it in the project. */
+function cliIn(root: string, ...args: string[]): { code: number; stdout: string } {
+  let stdout = "";
+  const code = runCli(args, { cwd: root, stdout: (text) => (stdout += text), stderr: () => {} });
+  return { code, stdout };
+}
+
 /** What a step touched: the apps that may read it. */
 type Scope = App[];
 
 interface World {
   top: string;
+  /** Where verdict files are written: outside the repository. */
+  verdicts: string;
   rng: Random;
   links: Record<App, Package>;
   commits: string[];
@@ -182,6 +202,8 @@ const readers = (world: World, target: "shared" | "shared2"): Scope => APPS.filt
 /** Writes one of the variants, a different one when it can. */
 function variant(world: World, file: string, variants: readonly string[]): void {
   const absolute = path.join(world.top, file);
+  // A directory where the file was (a step below makes one) is a file again.
+  if (fs.statSync(absolute, { throwIfNoEntry: false })?.isDirectory()) fs.rmSync(absolute, { recursive: true });
   const now = fs.existsSync(absolute) ? fs.readFileSync(absolute, "utf8") : undefined;
   const others = variants.filter((text) => text !== now);
   writeFile(world.top, file, world.rng.pick(others.length > 0 ? others : variants));
@@ -192,7 +214,7 @@ function step(world: World): { what: string; scope: Scope } {
   const { rng, top } = world;
   const app = rng.pick(APPS);
   const at = (file: string) => `apps/${app}/${file}`;
-  switch (rng.int(27)) {
+  switch (rng.int(33)) {
     case 0: case 1: variant(world, at("src/m/impl.ts"), IMPLEMENTATIONS); return { what: `${app}: implementation`, scope: [app] };
     case 2: case 3: variant(world, at("src/m/impl.test.ts"), TESTS); return { what: `${app}: test`, scope: [app] };
     case 4: variant(world, at("src/m/m.cage.mdx"), DESIGNS); return { what: `${app}: design`, scope: [app] };
@@ -228,7 +250,7 @@ function step(world: World): { what: string; scope: Scope } {
     case 12: {
       // The same bytes written again with the old modification time: only the change time moved.
       const file = path.join(appRoot(world, app), "src/m/helper.ts");
-      if (fs.existsSync(file)) {
+      if (fs.lstatSync(file, { throwIfNoEntry: false })?.isFile()) {
         const { atime, mtime } = fs.statSync(file);
         fs.writeFileSync(file, fs.readFileSync(file));
         fs.utimesSync(file, atime, mtime);
@@ -248,7 +270,7 @@ function step(world: World): { what: string; scope: Scope } {
       return { what: `${app}: test deleted or added`, scope: [app] };
     }
     case 15: writeFile(appRoot(world, app), `notes-${world.serial++}.txt`, "Untracked.\n"); return { what: `${app}: untracked file at the root`, scope: [app] };
-    case 16: variant(world, at(".cage/config.json"), CONFIGS.map((config) => JSON.stringify(config))); return { what: `${app}: configuration`, scope: [app] };
+    case 16: variant(world, at(".cage/config.json"), CONFIG_TEXTS); return { what: `${app}: configuration`, scope: [app] };
     case 17: variant(world, at("tsconfig.json"), TSCONFIGS.map((config) => JSON.stringify(config))); return { what: `${app}: tsconfig`, scope: [app] };
     case 18: variant(world, "tsconfig.base.json", BASES.map((config) => JSON.stringify(config))); return { what: "tsconfig extended by both", scope: [...APPS] };
     case 19: {
@@ -285,6 +307,101 @@ function step(world: World): { what: string; scope: Scope } {
       }
       return { what: `${app}: a package in its node_modules`, scope: [app] };
     }
+    case 24: {
+      // The script the tests only find: deleted, replaced by a directory, or back.
+      const file = path.join(appRoot(world, app), "vendor/x.js");
+      const kind = fs.statSync(file, { throwIfNoEntry: false });
+      if (kind?.isFile()) {
+        fs.rmSync(file);
+        if (rng.chance(0.5)) {
+          writeFile(file, "README.md", "Not a script.\n");
+          return { what: `${app}: a file only found, replaced by a directory`, scope: [app] };
+        }
+        return { what: `${app}: a file only found, deleted`, scope: [app] };
+      }
+      fs.rmSync(file, { recursive: true, force: true });
+      writeFile(appRoot(world, app), "vendor/x.js", "export const x = 1;\n");
+      return { what: `${app}: a file only found, back`, scope: [app] };
+    }
+    case 25: {
+      // A design or test file replaced by a link to the same bytes, or the link by the file: discovery skips links.
+      const name = rng.pick(["m.cage.mdx", "impl.test.ts"]);
+      const file = path.join(appRoot(world, app), "src/m", name);
+      const kind = fs.lstatSync(file, { throwIfNoEntry: false });
+      if (kind === undefined) return { what: `${app}: no ${name} to link`, scope: [] };
+      if (kind.isSymbolicLink()) {
+        const bytes = fs.readFileSync(file);
+        fs.rmSync(file);
+        fs.writeFileSync(file, bytes);
+        return { what: `${app}: ${name} a file again`, scope: [app] };
+      }
+      if (!kind.isFile()) return { what: `${app}: ${name} is neither`, scope: [] };
+      // The target lies outside both apps, where neither discovers it.
+      const target = path.join(top, "linked", app, name);
+      writeFile(path.dirname(target), name, fs.readFileSync(file, "utf8"));
+      fs.rmSync(file);
+      fs.symlinkSync(target, file);
+      return { what: `${app}: ${name} replaced by a link to the same bytes`, scope: [app] };
+    }
+    case 26: {
+      const file = path.join(appRoot(world, app), "src/n/n.cage.mdx");
+      if (fs.existsSync(file)) fs.rmSync(path.dirname(file), { recursive: true });
+      else writeFile(appRoot(world, app), "src/n/n.cage.mdx", NEXT_DESIGN);
+      return { what: `${app}: a new design, or gone`, scope: [app] };
+    }
+    case 27: {
+      const file = path.join(appRoot(world, app), "src/m/more/more.test.ts");
+      if (fs.existsSync(file)) fs.rmSync(path.dirname(file), { recursive: true });
+      else writeFile(appRoot(world, app), "src/m/more/more.test.ts", MORE_TEST);
+      return { what: `${app}: a new test file linking an invariant, or gone`, scope: [app] };
+    }
+    case 28: {
+      const directory = path.join(appRoot(world, app), "gen/x");
+      if (fs.existsSync(directory)) fs.rmSync(directory, { recursive: true });
+      else writeFile(directory, "y/z/deep.ts", rng.pick(GENERATED).replace("generated", "deep"));
+      return { what: `${app}: a new directory three levels down that a glob covers, or gone`, scope: [app] };
+    }
+    case 29: {
+      // The helper replaced by a directory or by a link to other bytes, or a file again.
+      const file = path.join(appRoot(world, app), "src/m/helper.ts");
+      const kind = fs.lstatSync(file, { throwIfNoEntry: false });
+      if (kind?.isFile()) {
+        fs.rmSync(file);
+        if (rng.chance(0.5)) {
+          writeFile(file, "inner.ts", "export const inner = 1;\n");
+          return { what: `${app}: helper replaced by a directory`, scope: [app] };
+        }
+        const target = path.join(top, "linked", app, "helper.ts");
+        writeFile(path.dirname(target), "helper.ts", rng.pick(HELPERS));
+        fs.symlinkSync(target, file);
+        return { what: `${app}: helper replaced by a link`, scope: [app] };
+      }
+      fs.rmSync(file, { recursive: true, force: true });
+      writeFile(appRoot(world, app), "src/m/helper.ts", rng.pick(HELPERS));
+      return { what: `${app}: helper a file again`, scope: [app] };
+    }
+    case 30: {
+      // Reviews recorded for what is there now, some found weak: later edits make them stale.
+      const root = appRoot(world, app);
+      const designs = ["src/m/m.cage.mdx", "src/n/n.cage.mdx"].map((file) => (fs.existsSync(path.join(root, file)) ? fs.readFileSync(path.join(root, file), "utf8") : "")).join("\n");
+      const names = ["Runner", "Other", "Next"].filter((name) => designs.includes(`interface ${name}`));
+      if (names.length === 0) return { what: `${app}: no contract to review`, scope: [] };
+      const packet = cliIn(root, "review", ...names, "--format", "json");
+      if (packet.code !== 0) return { what: `${app}: no review to record`, scope: [] };
+      const contracts = (JSON.parse(packet.stdout) as { contracts?: { contract: string; fingerprint: string; invariants: { id: string }[] }[] }).contracts ?? [];
+      const verdicts = contracts.map(({ contract: name, fingerprint, invariants }) => ({
+        contract: name,
+        fingerprint,
+        findings: (invariants.length > 0 ? invariants.map(({ id }) => id) : [null]).map((invariant) => ({
+          invariant, assessment: rng.chance(0.3) ? "weak" : "adequate", reason: "Judged.", evidence: "src/m/impl.test.ts:1", suggestedChange: null,
+        })),
+      }));
+      if (verdicts.length === 0) return { what: `${app}: no contract to review`, scope: [] };
+      const file = path.join(world.verdicts, `verdicts-${world.serial++}.json`);
+      fs.writeFileSync(file, JSON.stringify({ version: 1, verdicts }));
+      const recorded = cliIn(root, "review", "--record", file);
+      return { what: `${app}: reviews recorded (${recorded.code})`, scope: [app] };
+    }
     default:
       return { what: "nothing", scope: [] };
   }
@@ -296,7 +413,8 @@ const SEEDS = Number(process.env.CAGE_GATE_PROPERTY_SEEDS ?? 4);
 /** @tests Cli
  * @covers gate-checked-states */
 test("on random edits of a monorepo, every answer from a checked state or an unchanged start is what a full check gives, and the gate answers as without checked states", (t) => {
-  const counts = { steps: 0, answers: 0, check: 0, stored: 0, unchanged: 0, strict: 0, otherOnly: 0, otherOnlyServed: 0, starts: 0, moved: 0 };
+  const kinds = new Map<string, number>();
+  const counts = { steps: 0, answers: 0, check: 0, stored: 0, unchanged: 0, strict: 0, otherOnly: 0, otherOnlyServed: 0, starts: 0, moved: 0, invariantsUnknown: 0 };
   const sync = process.env.CAGE_GATE_SYNC_WORKER;
   process.env.CAGE_GATE_SYNC_WORKER = "1";
   t.after(() => {
@@ -307,7 +425,7 @@ test("on random edits of a monorepo, every answer from a checked state or an unc
     const top = monorepo(t);
     const withStates = scratchDirectory(t, "gate-states-tmp");
     const without = scratchDirectory(t, "gate-states-off");
-    const world: World = { top, rng: random(seed), links: { a: "shared", b: "shared" }, commits: [git(top, "rev-parse", "HEAD").trim()], serial: 0 };
+    const world: World = { top, verdicts: scratchDirectory(t, "gate-states-verdicts"), rng: random(seed), links: { a: "shared", b: "shared" }, commits: [git(top, "rev-parse", "HEAD").trim()], serial: 0 };
     const sessions: Record<App, number> = { a: 0, b: 0 };
     const blocked: Record<App, boolean> = { a: false, b: false };
     /** Whether the app's last Stop left a state any later Stop may be answered from. */
@@ -332,6 +450,8 @@ test("on random edits of a monorepo, every answer from a checked state or an unc
       })() : step(world);
       history.push(what);
       counts.steps++;
+      const kind = what.replace(/^[ab]: /, "");
+      kinds.set(kind, (kinds.get(kind) ?? 0) + 1);
       for (const app of APPS) {
         const root = appRoot(world, app);
         const where = `seed ${seed}, step ${index}, ${app}:\n${history.map((line, at) => `  ${at}: ${line}`).join("\n")}`;
@@ -349,6 +469,8 @@ test("on random edits of a monorepo, every answer from a checked state or an unc
           assert.deepEqual(trace.errors, now.identified.errors, `errors, ${where}`);
           if (trace.answer === "stored") {
             if (trace.moved) counts.moved++;
+            // A design error leaves the invariants not known: such a report too comes back as it was stored.
+            if (trace.report?.counts.invariants === null) counts.invariantsUnknown++;
             assert.deepEqual(trace.report, JSON.parse(JSON.stringify(now.report)), `report, ${where}`);
             assert.equal(formatGateReport(trace.report, "all"), formatGateReport(now.report, "all"), `feedback, ${where}`);
           }
@@ -366,6 +488,7 @@ test("on random edits of a monorepo, every answer from a checked state or an unc
     }
   }
   const served = counts.stored + counts.unchanged;
-  t.diagnostic(`${counts.steps} steps, ${counts.answers} Stops, ${counts.starts} session starts: ${counts.check} ran the check, ${counts.stored} answered from a checked state (${counts.moved} of them by content after their identities moved), ${counts.unchanged} unchanged, ${counts.strict} strict; ${Math.round((100 * served) / counts.answers)}% without a check; ${counts.otherOnlyServed} of ${counts.otherOnly} Stops after a step the project did not read answered without a check`);
-  assert.ok(counts.stored > 0 && counts.unchanged > 0 && counts.check > 0, JSON.stringify(counts));
+  t.diagnostic(`${counts.steps} steps, ${counts.answers} Stops, ${counts.starts} session starts: ${counts.check} ran the check, ${counts.stored} answered from a checked state (${counts.moved} of them by content after their identities moved, ${counts.invariantsUnknown} with the invariants not known), ${counts.unchanged} unchanged, ${counts.strict} strict; ${Math.round((100 * served) / counts.answers)}% without a check; ${counts.otherOnlyServed} of ${counts.otherOnly} Stops after a step the project did not read answered without a check`);
+  t.diagnostic(`steps: ${[...kinds].sort(([a], [b]) => (a < b ? -1 : 1)).map(([kind, count]) => `${kind} ${count}`).join("; ")}`);
+  assert.ok(counts.stored > 0 && counts.unchanged > 0 && counts.check > 0 && counts.invariantsUnknown > 0, JSON.stringify(counts));
 });
