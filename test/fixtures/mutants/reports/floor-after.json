@@ -1,0 +1,452 @@
+{
+  "files": {
+    "src/memory-quota.ts": {
+      "language": "typescript",
+      "mutants": [
+        {
+          "id": "0",
+          "mutatorName": "BlockStatement",
+          "replacement": "{}",
+          "statusReason": "Cannot read properties of undefined (reading 'get')",
+          "status": "Killed",
+          "static": false,
+          "testsCompleted": 1,
+          "duration": 0.8643329999999878,
+          "killedBy": [
+            "0"
+          ],
+          "coveredBy": [
+            "0",
+            "1"
+          ],
+          "location": {
+            "end": {
+              "column": 4,
+              "line": 8
+            },
+            "start": {
+              "column": 48,
+              "line": 6
+            }
+          }
+        },
+        {
+          "id": "1",
+          "mutatorName": "BlockStatement",
+          "replacement": "{}",
+          "statusReason": "Expected values to be strictly equal:\n+ actual - expected\n\n+ undefined\n- false\n",
+          "status": "Killed",
+          "static": false,
+          "testsCompleted": 1,
+          "duration": 0.7819999999999823,
+          "killedBy": [
+            "0"
+          ],
+          "coveredBy": [
+            "0",
+            "1"
+          ],
+          "location": {
+            "end": {
+              "column": 4,
+              "line": 15
+            },
+            "start": {
+              "column": 36,
+              "line": 10
+            }
+          }
+        },
+        {
+          "id": "2",
+          "mutatorName": "LogicalOperator",
+          "replacement": "this.remaining.get(accountId) && 0",
+          "statusReason": "Expected values to be strictly equal:\n\nfalse !== true\n",
+          "status": "Killed",
+          "static": false,
+          "testsCompleted": 2,
+          "duration": 1.6095829999999864,
+          "killedBy": [
+            "1"
+          ],
+          "coveredBy": [
+            "0",
+            "1"
+          ],
+          "location": {
+            "end": {
+              "column": 52,
+              "line": 11
+            },
+            "start": {
+              "column": 18,
+              "line": 11
+            }
+          }
+        },
+        {
+          "id": "3",
+          "mutatorName": "ConditionalExpression",
+          "replacement": "true",
+          "statusReason": "Expected values to be strictly equal:\n\nfalse !== true\n",
+          "status": "Killed",
+          "static": false,
+          "testsCompleted": 2,
+          "duration": 1.5729160000000206,
+          "killedBy": [
+            "1"
+          ],
+          "coveredBy": [
+            "0",
+            "1"
+          ],
+          "location": {
+            "end": {
+              "column": 22,
+              "line": 12
+            },
+            "start": {
+              "column": 9,
+              "line": 12
+            }
+          }
+        },
+        {
+          "id": "4",
+          "mutatorName": "ConditionalExpression",
+          "replacement": "false",
+          "statusReason": "Expected values to be strictly equal:\n\ntrue !== false\n",
+          "status": "Killed",
+          "static": false,
+          "testsCompleted": 1,
+          "duration": 1.5106670000000122,
+          "killedBy": [
+            "0"
+          ],
+          "coveredBy": [
+            "0",
+            "1"
+          ],
+          "location": {
+            "end": {
+              "column": 22,
+              "line": 12
+            },
+            "start": {
+              "column": 9,
+              "line": 12
+            }
+          }
+        },
+        {
+          "id": "5",
+          "mutatorName": "EqualityOperator",
+          "replacement": "left < FLOOR",
+          "status": "Survived",
+          "static": false,
+          "testsCompleted": 2,
+          "duration": 0.4975409999999556,
+          "coveredBy": [
+            "0",
+            "1"
+          ],
+          "location": {
+            "end": {
+              "column": 22,
+              "line": 12
+            },
+            "start": {
+              "column": 9,
+              "line": 12
+            }
+          }
+        },
+        {
+          "id": "6",
+          "mutatorName": "EqualityOperator",
+          "replacement": "left > FLOOR",
+          "statusReason": "Expected values to be strictly equal:\n\ntrue !== false\n",
+          "status": "Killed",
+          "static": false,
+          "testsCompleted": 1,
+          "duration": 1.4730420000000208,
+          "killedBy": [
+            "0"
+          ],
+          "coveredBy": [
+            "0",
+            "1"
+          ],
+          "location": {
+            "end": {
+              "column": 22,
+              "line": 12
+            },
+            "start": {
+              "column": 9,
+              "line": 12
+            }
+          }
+        },
+        {
+          "id": "7",
+          "mutatorName": "BooleanLiteral",
+          "replacement": "true",
+          "statusReason": "Expected values to be strictly equal:\n\ntrue !== false\n",
+          "status": "Killed",
+          "static": false,
+          "testsCompleted": 1,
+          "duration": 1.5005419999999958,
+          "killedBy": [
+            "0"
+          ],
+          "coveredBy": [
+            "0"
+          ],
+          "location": {
+            "end": {
+              "column": 36,
+              "line": 12
+            },
+            "start": {
+              "column": 31,
+              "line": 12
+            }
+          }
+        },
+        {
+          "id": "9",
+          "mutatorName": "ArithmeticOperator",
+          "replacement": "left + 1",
+          "statusReason": "Expected values to be strictly equal:\n\n5 !== 1\n",
+          "status": "Killed",
+          "static": false,
+          "testsCompleted": 1,
+          "duration": 1.5078340000000026,
+          "killedBy": [
+            "1"
+          ],
+          "coveredBy": [
+            "1"
+          ],
+          "location": {
+            "end": {
+              "column": 43,
+              "line": 13
+            },
+            "start": {
+              "column": 35,
+              "line": 13
+            }
+          }
+        },
+        {
+          "id": "10",
+          "mutatorName": "BooleanLiteral",
+          "replacement": "false",
+          "statusReason": "Expected values to be strictly equal:\n\nfalse !== true\n",
+          "status": "Killed",
+          "static": false,
+          "testsCompleted": 1,
+          "duration": 1.478917000000024,
+          "killedBy": [
+            "1"
+          ],
+          "coveredBy": [
+            "1"
+          ],
+          "location": {
+            "end": {
+              "column": 16,
+              "line": 14
+            },
+            "start": {
+              "column": 12,
+              "line": 14
+            }
+          }
+        },
+        {
+          "id": "11",
+          "mutatorName": "BlockStatement",
+          "replacement": "{}",
+          "statusReason": "Expected values to be strictly equal:\n\nundefined !== 1\n",
+          "status": "Killed",
+          "static": false,
+          "testsCompleted": 1,
+          "duration": 0.7883339999999635,
+          "killedBy": [
+            "1"
+          ],
+          "coveredBy": [
+            "1"
+          ],
+          "location": {
+            "end": {
+              "column": 4,
+              "line": 19
+            },
+            "start": {
+              "column": 35,
+              "line": 17
+            }
+          }
+        },
+        {
+          "id": "12",
+          "mutatorName": "LogicalOperator",
+          "replacement": "this.remaining.get(accountId) && 0",
+          "statusReason": "Expected values to be strictly equal:\n\n0 !== 1\n",
+          "status": "Killed",
+          "static": false,
+          "testsCompleted": 1,
+          "duration": 1.4732080000001133,
+          "killedBy": [
+            "1"
+          ],
+          "coveredBy": [
+            "1"
+          ],
+          "location": {
+            "end": {
+              "column": 46,
+              "line": 18
+            },
+            "start": {
+              "column": 12,
+              "line": 18
+            }
+          }
+        }
+      ],
+      "source": "import { FLOOR } from \"./limits.ts\";\n/** @implements Quota */\nexport class MemoryQuota {\n  private readonly remaining: Map<string, number>;\n\n  constructor(initial: Record<string, number>) {\n    this.remaining = new Map(Object.entries(initial));\n  }\n\n  take(accountId: string): boolean {\n    const left = this.remaining.get(accountId) ?? 0;\n    if (left <= FLOOR) return false;\n    this.remaining.set(accountId, left - 1);\n    return true;\n  }\n\n  left(accountId: string): number {\n    return this.remaining.get(accountId) ?? 0;\n  }\n}\n"
+    }
+  },
+  "schemaVersion": "1.0",
+  "thresholds": {
+    "high": 80,
+    "low": 60,
+    "break": null
+  },
+  "testFiles": {
+    "src/quota.test.ts": {
+      "tests": [
+        {
+          "id": "0",
+          "name": "MemoryQuota > refuses when nothing is left",
+          "location": {
+            "start": {
+              "column": 3,
+              "line": 8
+            }
+          }
+        },
+        {
+          "id": "1",
+          "name": "MemoryQuota > takes exactly one send",
+          "location": {
+            "start": {
+              "column": 3,
+              "line": 14
+            }
+          }
+        }
+      ],
+      "source": "import assert from \"node:assert/strict\";\nimport { describe, it } from \"vitest\";\nimport { MemoryQuota } from \"./memory-quota.ts\";\n\n/** @tests Quota */\ndescribe(\"MemoryQuota\", () => {\n  /** @covers empty */\n  it(\"refuses when nothing is left\", () => {\n    const quota = new MemoryQuota({ a: 0 });\n    assert.equal(quota.take(\"a\"), false);\n  });\n\n  /** @covers consume */\n  it(\"takes exactly one send\", () => {\n    const quota = new MemoryQuota({ a: 3 });\n    assert.equal(quota.take(\"a\"), true);\n    assert.equal(quota.take(\"a\"), true);\n    assert.equal(quota.left(\"a\"), 1);\n  });\n});\n"
+    }
+  },
+  "projectRoot": "/work/quota",
+  "config": {
+    "testRunner": "vitest",
+    "mutate": [
+      "src/memory-quota.ts"
+    ],
+    "coverageAnalysis": "perTest",
+    "reporters": [
+      "json",
+      "clear-text"
+    ],
+    "jsonReporter": {
+      "fileName": "reports/mutation.json"
+    },
+    "concurrency": 1,
+    "allowConsoleColors": true,
+    "checkers": [],
+    "checkerNodeArgs": [],
+    "commandRunner": {
+      "command": "npm test"
+    },
+    "clearTextReporter": {
+      "allowColor": true,
+      "allowEmojis": false,
+      "logTests": true,
+      "maxTestsToLog": 3,
+      "reportTests": true,
+      "reportMutants": true,
+      "reportScoreTable": true,
+      "skipFull": false
+    },
+    "dashboard": {
+      "baseUrl": "https://dashboard.stryker-mutator.io/api/reports",
+      "reportType": "full"
+    },
+    "dryRunOnly": false,
+    "eventReporter": {
+      "baseDir": "reports/mutation/events"
+    },
+    "ignorePatterns": [],
+    "ignoreStatic": false,
+    "incremental": false,
+    "incrementalFile": "reports/stryker-incremental.json",
+    "force": false,
+    "fileLogLevel": "off",
+    "inPlace": false,
+    "logLevel": "info",
+    "maxConcurrentTestRunners": 9007199254740991,
+    "maxTestRunnerReuse": 0,
+    "mutator": {
+      "plugins": null,
+      "excludedMutations": []
+    },
+    "plugins": [
+      "@stryker-mutator/*"
+    ],
+    "appendPlugins": [],
+    "htmlReporter": {
+      "fileName": "reports/mutation/mutation.html"
+    },
+    "disableTypeChecks": true,
+    "symlinkNodeModules": true,
+    "tempDirName": ".stryker-tmp",
+    "cleanTempDir": true,
+    "testRunnerNodeArgs": [],
+    "thresholds": {
+      "high": 80,
+      "low": 60,
+      "break": null
+    },
+    "timeoutFactor": 1.5,
+    "timeoutMS": 5000,
+    "dryRunTimeoutMinutes": 5,
+    "tsconfigFile": "tsconfig.json",
+    "warnings": true,
+    "disableBail": false,
+    "allowEmpty": false,
+    "ignorers": [],
+    "testFiles": [],
+    "vitest": {
+      "related": true,
+      "pool": "threads"
+    }
+  },
+  "framework": {
+    "name": "StrykerJS",
+    "version": "10.1.1",
+    "branding": {
+      "homepageUrl": "https://stryker-mutator.io"
+    },
+    "dependencies": {
+      "typescript": "5.9.3"
+    }
+  }
+}

@@ -16,7 +16,7 @@ import { claimWorker, computeBaseline, configDigest, DEFAULT_WAIT_MS, MAX_DELAY_
 import type { ImplementationPhaseOptions } from "./implementation-phase.ts";
 import { formatInitReport, runInit, type Agent } from "./init.ts";
 import { runLock } from "./lock-command.ts";
-import { formatMutants, runMutants } from "./mutants.ts";
+import { formatMutants, mutantsExitCode, runMutants } from "./mutants.ts";
 import { openLockBase } from "./locks.ts";
 import { acceptContracts, formatAcceptReport, formatRecordReport, recordVerdicts } from "./review-record.ts";
 import { formatReviewIndexMarkdown, formatReviewMarkdown, runReview, runReviewIndex, type Included } from "./review.ts";
@@ -397,9 +397,9 @@ function run(argv: readonly string[], io: CliIo): number {
       return { ...scopeOf(root, config, diagnostics), sources, testAdapter: config.testAdapter, coverage: config.coverage, examples: config.examples, reviewScope: reviewScopeOf(config) };
     };
     const [before, after] = extra.map((given) => ({ given, file: path.resolve(io.cwd, given) }));
-    const report = runMutants({ before, after, project, problems: diagnostics });
+    const report = runMutants({ root, before, after, project, problems: diagnostics });
     io.stdout(format === "json" ? `${JSON.stringify(report, null, 2)}\n` : formatMutants(report));
-    return !report.ok ? 2 : report.lost.length > 0 ? 1 : 0;
+    return mutantsExitCode(report);
   }
   const scope = scopeOf(root, config, diagnostics);
   const reviewScope = reviewScopeOf(config);

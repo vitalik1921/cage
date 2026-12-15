@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, test, type TestContext } from "node:test";
 import type { MutantsReport } from "../src/mutants.ts";
-import { cli, copyFixture, editFile, find, readFile, snapshot } from "./helpers.ts";
+import { cli, copyFixture, editFile, find, readFile, snapshot, writeFile } from "./helpers.ts";
 
 // The reports are real StrykerJS 10.1.1 runs (see test/fixtures/mutants/README.md); variants are derived from them here.
 const IMPLEMENTATION = "src/memory-quota.ts";
@@ -20,7 +20,9 @@ function derived(root: string, from: string, name: string, edit: (report: Json) 
   fs.writeFileSync(path.join(root, "derived", `${name}.json`), JSON.stringify(report, null, 2));
   return `derived/${name}.json`;
 }
-const boundaryMutant = (report: Json) => (report.files[IMPLEMENTATION].mutants as Json[]).find((mutant) => mutant.replacement === "left < 0")!;
+const mutantOf = (report: Json, replacement: string, mutator?: string) => (report.files[IMPLEMENTATION].mutants as Json[]).find((mutant) => mutant.replacement === replacement && (mutator === undefined || mutant.mutatorName === mutator))!;
+const boundaryMutant = (report: Json) => mutantOf(report, "left < 0");
+const testId = (report: Json, name: string) => (report.testFiles[TESTS].tests as Json[]).find((entry) => entry.name === name)!.id as string;
 const mutants = (root: string, before: string, after: string, ...args: string[]) => {
   const run = cli(root, "mutants", before, after, "--format", "json", ...args);
   return { code: run.code, report: JSON.parse(run.stdout) as MutantsReport, stderr: run.stderr };
@@ -31,6 +33,13 @@ const boundaryPlace = (root: string) => {
   return { file: IMPLEMENTATION, line: start.line, column: start.column, endLine: start.line, endColumn: start.column + "left <= 0".length };
 };
 const project = (t: TestContext) => copyFixture(t, "mutants");
+/** The before report as the run of the test file the project has now: an edit of the checkout is then the before run's. */
+const beforeOfProject = (root: string, name: string, edit: (report: Json) => void = () => {}) => derived(root, "vitest-before", name, (report) => {
+  report.testFiles[TESTS].source = readFile(root, TESTS);
+  edit(report);
+});
+const lostRules = (report: MutantsReport) => report.lost.flatMap((mutant) => mutant.attribution!.map((entry) => entry.rule));
+const notAttributed = (report: MutantsReport) => report.lost.flatMap((mutant) => mutant.attribution!.map((entry) => entry.reason));
 
 /** @tests Cli */
 describe("mutants", () => {
@@ -40,22 +49,25 @@ describe("mutants", () => {
     const before = snapshot(root);
     const { code, report } = mutants(root, "reports/vitest-before.json", "reports/vitest-after.json");
     assert.equal(code, 1);
-    assert.equal(report.ok, true);
-    assert.equal(report.comparable, true);
-    assert.deepEqual(report.counts, { matched: 12, lost: 1, gained: 0, unchanged: 11, unknown: 0, onlyBefore: 0, onlyAfter: 0 });
+    assert.deepEqual([report.ok, report.comparable, report.diagnostics], [true, true, []]);
+    assert.deepEqual(report.counts, { matched: 12, lost: 1, gained: 0, unchanged: 11, withoutResult: 0, unknown: 0, onlyBefore: 0, onlyAfter: 0 });
     const [lost] = report.lost;
     const { file, line, column, endLine, endColumn, mutator, original, replacement } = lost;
     assert.deepEqual({ file, line, column, endLine, endColumn, mutator, original, replacement }, { ...boundaryPlace(root), mutator: "EqualityOperator", original: "left <= 0", replacement: "left < 0" });
-    assert.equal(lost.before.status, "Killed");
-    assert.equal(lost.after.status, "Survived");
+    assert.deepEqual([lost.before.status, lost.after.status], ["Killed", "Survived"]);
     assert.deepEqual(lost.before.killedBy.map((killer) => [killer.file, killer.name]), [[TESTS, BOUNDARY]]);
+    assert.deepEqual(report.preconditions.map((condition) => [condition.check, condition.status, condition.required]), [
+      ["framework", "holds", true], ["dependencies", "not-verifiable", false], ["config", "holds", true], ["fresh-results", "holds", true],
+      ["mutated-files", "holds", true], ["environment", "not-verifiable", false], ["unmutated-run", "assumed", false],
+    ]);
+    assert.equal(report.preconditions[0].detail, "StrykerJS 10.1.1 with typescript 5.9.3, as recorded, in both");
     assert.deepEqual(snapshot(root), before);
 
     const text = cli(root, "mutants", "reports/vitest-before.json", "reports/vitest-after.json");
     assert.equal(text.code, 1);
     const place = boundaryPlace(root);
     assert.match(text.stdout, new RegExp(`^  ${place.file}:${place.line}:${place.column} EqualityOperator \`left <= 0\` → \`left < 0\`: Killed → Survived$`, "m"));
-    assert.match(text.stdout, /^mutants: 12 matched: 1 lost, 0 gained, 11 unchanged, 0 unknown; 0 only before, 0 only after\. Cage ran no test and no mutant/m);
+    assert.match(text.stdout, /^mutants: 12 matched: 1 lost, 0 gained, 11 unchanged, 0 unchanged without a result, 0 unknown; 0 only before, 0 only after\. Cage ran no test and no mutant/m);
     assert.deepEqual(snapshot(root), before);
   });
 
@@ -64,11 +76,17 @@ describe("mutants", () => {
     const root = project(t);
     const { code, report } = mutants(root, "reports/vitest-after.json", "reports/vitest-before.json");
     assert.equal(code, 0);
-    assert.equal(report.lost.length, 0);
-    assert.equal(report.gained.length, 1);
+    assert.deepEqual([report.lost.length, report.gained.length], [0, 1]);
     assert.equal(report.gained[0].line, boundaryPlace(root).line);
     assert.deepEqual([report.gained[0].before.status, report.gained[0].after.status], ["Survived", "Killed"]);
     assert.equal(report.gained[0].attribution, undefined);
+    // A test that kills after but was there, unchanged, before shows no change of the tests.
+    const same = derived(root, "vitest-after", "after-same-tests", (report) => {
+      report.testFiles[TESTS].source = readReport(root, "vitest-before").testFiles[TESTS].source;
+    });
+    const unchanged = mutants(root, same, "reports/vitest-before.json").report;
+    assert.deepEqual([unchanged.gained.length, unchanged.unknown.length], [0, 1]);
+    assert.match(unchanged.unknown[0].reason!, /^tests unchanged: /);
   });
 
   /** @covers mutants-compare */
@@ -82,6 +100,38 @@ describe("mutants", () => {
     assert.equal(report.lost.length, 0);
     assert.deepEqual(report.unmatched.map(({ in: side, line, column, replacement, status }) => ({ side, line, column, replacement, status })), [{ side: "before", line: boundaryPlace(root).line, column: boundaryPlace(root).column, replacement: "left < 0", status: "Killed" }]);
     assert.deepEqual([report.counts.onlyBefore, report.counts.onlyAfter, report.counts.matched], [1, 0, 11]);
+    // The key holds the start and the end: a mutant one column longer is another mutant.
+    for (const [name, edit] of [["end-column", (location: Json) => location.end.column++], ["start-column", (location: Json) => location.start.column--]] as const) {
+      const moved = derived(root, "vitest-after", name, (report) => edit(boundaryMutant(report).location));
+      const counts = mutants(root, "reports/vitest-before.json", moved).report.counts;
+      assert.deepEqual([counts.lost, counts.onlyBefore, counts.onlyAfter], [0, 1, 1], name);
+    }
+    // Survived and NoCoverage are both undetected: from one to the other is no change.
+    const uncovered = derived(root, "vitest-after", "survived-to-no-coverage", (report) => {
+      Object.assign(boundaryMutant(report), { status: "NoCoverage", coveredBy: [] });
+    });
+    const counts = mutants(root, "reports/vitest-after.json", uncovered).report.counts;
+    assert.deepEqual([counts.gained, counts.lost, counts.unchanged], [0, 0, 12]);
+  });
+
+  /** @covers mutants-compare */
+  test("lost, unknown and unmatched mutants are listed in the order of their places", (t) => {
+    const root = project(t);
+    const after = derived(root, "vitest-after", "ordered", (report) => {
+      const list = report.files[IMPLEMENTATION].mutants as Json[];
+      for (const mutant of list) if (mutant.killedBy?.[0] === testId(report, BOUNDARY) || mutant.replacement === "left < 0") Object.assign(mutant, { status: "Survived", killedBy: [] });
+      list.reverse();
+    });
+    const report = mutants(root, "reports/vitest-before.json", after).report;
+    assert.ok(report.lost.length >= 3, JSON.stringify(report.counts));
+    const places = report.lost.map((mutant) => [mutant.line, mutant.column, mutant.endLine, mutant.endColumn, mutant.mutator, mutant.replacement ?? ""] as const);
+    assert.deepEqual(places, [...places].sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2] || a[3] - b[3] || (a[4] < b[4] ? -1 : a[4] > b[4] ? 1 : 0) || (a[5] < b[5] ? -1 : 1)));
+    const gone = derived(root, "vitest-after", "two-gone", (report) => {
+      report.files[IMPLEMENTATION].mutants = (report.files[IMPLEMENTATION].mutants as Json[]).filter((mutant) => mutant.mutatorName !== "BlockStatement").reverse();
+    });
+    const unmatched = mutants(root, "reports/vitest-before.json", gone).report.unmatched.map((mutant) => mutant.line);
+    assert.equal(unmatched.length, 3);
+    assert.deepEqual(unmatched, [...unmatched].sort((a, b) => a - b));
   });
 
   /** @covers mutants-compare mutants-attribution */
@@ -89,20 +139,73 @@ describe("mutants", () => {
     const root = project(t);
     const backslashed = derived(root, "vitest-before", "backslashes", (report) => {
       report.files = { "src\\memory-quota.ts": report.files[IMPLEMENTATION] };
-      report.testFiles = { "src\\quota.test.ts": report.testFiles[TESTS] };
+      report.testFiles = { ".\\src\\quota.test.ts": report.testFiles[TESTS] };
     });
     const { code, report } = mutants(root, backslashed, "reports/vitest-after.json");
     assert.equal(code, 1);
     assert.equal(report.lost[0].file, IMPLEMENTATION);
-    assert.deepEqual(report.lost[0].attribution!.map((entry) => entry.rule), [{ contract: "Quota", invariant: "empty" }]);
+    assert.deepEqual(lostRules(report), [{ contract: "Quota", invariant: "empty" }]);
+    // Paths under the report's project root are made relative; the root itself is not compared.
+    const absolute = derived(root, "vitest-before", "absolute", (report) => {
+      report.projectRoot = "C:\\work\\quota\\";
+      report.files = { "C:\\work\\quota\\src\\memory-quota.ts": report.files[IMPLEMENTATION] };
+      report.testFiles = { "C:/work/quota/src/quota.test.ts": report.testFiles[TESTS] };
+    });
+    assert.deepEqual(lostRules(mutants(root, absolute, "reports/vitest-after.json").report), [{ contract: "Quota", invariant: "empty" }]);
 
     const otherCase = derived(root, "vitest-after", "other-case", (report) => {
       report.files = { "src/Memory-quota.ts": report.files[IMPLEMENTATION] };
     });
     const cased = mutants(root, "reports/vitest-before.json", otherCase);
-    assert.equal(cased.code, 0);
+    assert.equal(cased.code, 2);
     assert.deepEqual([cased.report.counts.matched, cased.report.counts.onlyBefore, cased.report.counts.onlyAfter], [0, 12, 12]);
     assert.deepEqual(cased.report.files.map((entry) => [entry.file, entry.source]), [["src/Memory-quota.ts", "one-report"], [IMPLEMENTATION, "one-report"]]);
+    assert.match(cased.report.preconditions.find((condition) => condition.check === "mutated-files")!.detail, /only the before report mutates src\/memory-quota\.ts; only the after report mutates src\/Memory-quota\.ts/);
+
+    // Two keys that name one file are refused.
+    const twice = derived(root, "vitest-after", "twice", (report) => {
+      report.files["src\\memory-quota.ts"] = report.files[IMPLEMENTATION];
+    });
+    const refused = mutants(root, "reports/vitest-before.json", twice);
+    assert.equal(refused.code, 2);
+    assert.deepEqual(refused.report.diagnostics.map(({ code, message }) => [code, message]), [["E_CONFIG", `${twice} is not a Stryker mutation-testing report: two entries of "files" name src/memory-quota.ts`]]);
+  });
+
+  /** @covers mutants-compare mutants-attribution */
+  test("a test deleted between the runs loses its detections", (t) => {
+    const root = project(t);
+    const { code, report } = mutants(root, "reports/vitest-before.json", "reports/deleted-after.json");
+    assert.equal(code, 1);
+    assert.ok(report.lost.some((mutant) => mutant.replacement === "left < 0" && mutant.after.status === "Survived"));
+    assert.ok(report.lost.some((mutant) => mutant.after.status === "NoCoverage"));
+    for (const mutant of report.lost) {
+      assert.deepEqual(mutant.attribution!.map((entry) => [entry.test.name, entry.inAfter, entry.rule]), [[BOUNDARY, false, { contract: "Quota", invariant: "empty" }]]);
+    }
+  });
+
+  /** @covers mutants-unknown */
+  test("unchanged tests make a change unknown", (t) => {
+    const root = project(t);
+    // A real pair of runs: the mutated file imports a bound from a file Stryker does not mutate, which changed; the tests did not.
+    const { code, report } = mutants(root, "reports/floor-before.json", "reports/floor-after.json");
+    assert.equal(code, 0);
+    assert.deepEqual([report.comparable, report.lost.length, report.unknown.length], [true, 0, 1]);
+    assert.equal(report.unknown[0].replacement, "left < FLOOR");
+    assert.equal(report.unknown[0].reason, `tests unchanged: "${BOUNDARY}" and its file ${TESTS} are the same in both reports; the change is outside the reports — code outside "mutate", dependencies or the environment`);
+    // Without the source of the test file, whether it changed is not shown.
+    const bare = derived(root, "floor-after", "no-test-source", (report) => {
+      delete report.testFiles[TESTS].source;
+    });
+    assert.match(mutants(root, "reports/floor-before.json", bare).report.unknown[0].reason!, /^a report does not carry the source of src\/quota\.test\.ts/);
+    // Without a test that killed it, or with one the report does not list, neither.
+    const silent = derived(root, "vitest-before", "no-killer", (report) => {
+      boundaryMutant(report).killedBy = [];
+    });
+    assert.match(mutants(root, silent, "reports/vitest-after.json").report.unknown[0].reason!, /^the before report names no test that killed it/);
+    const unlisted = derived(root, "vitest-before", "unlisted-killer", (report) => {
+      boundaryMutant(report).killedBy = ["999"];
+    });
+    assert.match(mutants(root, unlisted, "reports/vitest-after.json").report.unknown[0].reason!, /^the before report does not list test "999"/);
   });
 
   /** @covers mutants-unknown */
@@ -113,11 +216,16 @@ describe("mutants", () => {
     });
     const { code, report } = mutants(root, "reports/vitest-before.json", after);
     assert.equal(code, 0);
-    assert.equal(report.lost.length, 0);
-    assert.equal(report.unknown.length, 1);
+    assert.deepEqual([report.lost.length, report.unknown.length], [0, 1]);
     assert.match(report.unknown[0].reason!, /the source of src\/memory-quota\.ts differs/);
     assert.deepEqual(report.files.map((entry) => entry.source), ["different"]);
     assert.match(cli(root, "mutants", "reports/vitest-before.json", after).stdout, /^unknown \(1\):$/m);
+    const missing = derived(root, "vitest-after", "missing-source", (report) => {
+      delete report.files[IMPLEMENTATION].source;
+    });
+    const without = mutants(root, "reports/vitest-before.json", missing).report;
+    assert.deepEqual([without.lost.length, without.files[0].source], [0, "missing"]);
+    assert.match(without.unknown[0].reason!, /a report does not carry the source of src\/memory-quota\.ts/);
   });
 
   /** @covers mutants-unknown */
@@ -137,28 +245,72 @@ describe("mutants", () => {
     const lost = mutants(root, "reports/vitest-before.json", uncovered);
     assert.equal(lost.code, 1);
     assert.deepEqual(lost.report.lost.map((mutant) => [mutant.line, mutant.before.status, mutant.after.status]), [[boundaryPlace(root).line, "Killed", "NoCoverage"]]);
+
+    // The same indefinite status on both sides is no change and no result: counted, not listed.
+    const timeouts = derived(root, "vitest-before", "timeout-before", (report) => {
+      Object.assign(boundaryMutant(report), { status: "Timeout" });
+    });
+    const both = mutants(root, timeouts, timeout).report;
+    assert.deepEqual([both.counts.withoutResult, both.counts.unknown, both.unknown.length], [1, 0, 0]);
+
+    // Two mutants of one report under one key match nothing for sure.
+    const doubled = derived(root, "vitest-after", "doubled", (report) => {
+      report.files[IMPLEMENTATION].mutants.push({ ...boundaryMutant(report), id: "99" });
+    });
+    const ambiguous = mutants(root, "reports/vitest-before.json", doubled).report;
+    assert.deepEqual([ambiguous.lost.length, ambiguous.unknown.map((mutant) => mutant.reason)], [0, ["2 mutants of one report share this file, place, mutator and replacement"]]);
   });
 
-  /** @covers mutants-unknown */
-  test("missing configuration or incremental mode makes the change unknown", (t) => {
+  /** @covers mutants-unknown exit-codes */
+  test("reports that are not comparable are refused with the reason", (t) => {
     const root = project(t);
-    const bare = derived(root, "vitest-after", "no-config", (report) => {
-      delete report.config;
+    const refused = (name: string, edit: (report: Json) => void, from = "vitest-after") => {
+      const after = derived(root, from, name, edit);
+      const [before, other] = from === "vitest-after" ? ["reports/vitest-before.json", after] : [after, "reports/vitest-after.json"];
+      const { code, report } = mutants(root, before, other);
+      assert.equal(code, 2, name);
+      assert.deepEqual([report.ok, report.comparable, report.lost.length, report.unknown.length], [true, false, 0, 1], name);
+      assert.deepEqual(report.diagnostics.map((diagnostic) => diagnostic.code), ["E_ENVIRONMENT"], name);
+      assert.match(report.diagnostics[0].message, /^the reports are not comparable: /);
+      return report.preconditions.filter((condition) => condition.required && condition.status !== "holds").map((condition) => [condition.check, condition.status, condition.detail]);
+    };
+    assert.deepEqual(refused("no-config", (report) => delete report.config), [
+      ["config", "not-verifiable", "the after report does not record the Stryker configuration"],
+      ["fresh-results", "not-verifiable", "the after report does not record whether incremental mode reused earlier results"],
+    ]);
+    assert.deepEqual(refused("incremental-after", (report) => (report.config.incremental = true)), [
+      ["config", "fails", "the Stryker configuration differs in incremental"],
+      ["fresh-results", "fails", "incremental mode is on in the after run: results may be reused from an earlier run"],
+    ]);
+    assert.deepEqual(refused("incremental-before", (report) => (report.config.incremental = true), "vitest-before").map(([check, status]) => [check, status]), [["config", "fails"], ["fresh-results", "fails"]]);
+    assert.match(refused("incremental-before-detail", (report) => (report.config.incremental = true), "vitest-before")[1][2] as string, /on in the before run/);
+    assert.deepEqual(refused("concurrency", (report) => (report.config.concurrency = 4)), [["config", "fails", "the Stryker configuration differs in concurrency"]]);
+    assert.deepEqual(refused("mutate", (report) => (report.config.mutate = ["src/**/*.ts"])), [["config", "fails", "the Stryker configuration differs in mutate"]]);
+    assert.deepEqual(refused("framework-version", (report) => (report.framework.version = "10.2.0")), [["framework", "fails", "StrykerJS 10.1.1 with typescript 5.9.3 before, StrykerJS 10.2.0 with typescript 5.9.3 after"]]);
+    assert.deepEqual(refused("framework-name", (report) => (report.framework.name = "Stryker.NET")).map(([check, status]) => [check, status]), [["framework", "fails"]]);
+    assert.deepEqual(refused("framework-dependencies", (report) => (report.framework.dependencies = { typescript: "6.0.3" })).map(([check, status]) => [check, status]), [["framework", "fails"]]);
+    assert.deepEqual(refused("no-framework", (report) => delete report.framework), [["framework", "not-verifiable", "the after report does not record the framework"]]);
+    // A system one report records is not verifiable and not required; two different ones fail.
+    const linux = derived(root, "vitest-before", "linux", (report) => {
+      report.system = { os: { platform: "linux" } };
     });
-    const missing = mutants(root, "reports/vitest-before.json", bare);
-    assert.equal(missing.code, 0);
-    assert.equal(missing.report.comparable, false);
-    assert.deepEqual(missing.report.preconditions.filter((condition) => condition.required && condition.status !== "holds").map((condition) => [condition.check, condition.status]), [["config", "not-verifiable"], ["fresh-results", "not-verifiable"]]);
-    assert.equal(missing.report.unknown.length, 1);
-    assert.match(missing.report.unknown[0].reason!, /config: the after report does not record the Stryker configuration/);
-
-    const incremental = derived(root, "vitest-after", "incremental", (report) => {
-      report.config.incremental = true;
+    assert.equal(mutants(root, linux, "reports/vitest-after.json").code, 1);
+    const darwin = derived(root, "vitest-after", "darwin", (report) => {
+      report.system = { os: { platform: "darwin" } };
     });
-    const reused = mutants(root, "reports/vitest-before.json", incremental);
-    assert.equal(reused.code, 0);
-    assert.deepEqual(reused.report.preconditions.find((condition) => condition.check === "fresh-results")!.status, "fails");
-    assert.match(reused.report.unknown[0].reason!, /incremental mode is on in the after run/);
+    const systems = mutants(root, linux, darwin);
+    assert.deepEqual([systems.code, systems.report.preconditions.find((condition) => condition.check === "environment")!.status], [2, "fails"]);
+    // A reporting setting changes nothing that a test kills.
+    const reporting = derived(root, "vitest-after", "reporting", (report) => {
+      report.config.jsonReporter = { fileName: "elsewhere.json" };
+      report.config.reporters = ["json"];
+    });
+    assert.deepEqual(mutants(root, "reports/vitest-before.json", reporting).code, 1);
+    // Reports of two runners are not comparable: their configurations differ.
+    const mixed = mutants(root, "reports/tap-before.json", "reports/vitest-after.json");
+    assert.equal(mixed.code, 2);
+    assert.match(mixed.report.unknown[0].reason!, /config: the Stryker configuration differs in tap, testRunner, vitest/);
+    assert.match(cli(root, "mutants", "reports/tap-before.json", "reports/vitest-after.json").stdout, /^E_ENVIRONMENT: the reports are not comparable: config: /m);
   });
 
   /** @covers mutants-attribution */
@@ -167,47 +319,67 @@ describe("mutants", () => {
     const at = find(readFile(root, TESTS), 'it("refuses when nothing is left"');
     const { report } = mutants(root, "reports/vitest-before.json", "reports/vitest-after.json");
     assert.deepEqual(report.lost[0].attribution, [{
-      test: { id: boundaryMutant(readReport(root, "vitest-before")).killedBy[0], file: TESTS, name: BOUNDARY },
+      test: { id: testId(readReport(root, "vitest-before"), BOUNDARY), file: TESTS, name: BOUNDARY },
       inAfter: true,
       rule: { contract: "Quota", invariant: "empty" },
       declaration: { file: TESTS, line: at.line, column: at.column },
+      hooks: [],
       reason: null,
     }]);
     const text = cli(root, "mutants", "reports/vitest-before.json", "reports/vitest-after.json").stdout;
-    assert.match(text, new RegExp(`^    rule: Quota\\.empty \\(the test at ${TESTS}:${at.line}:${at.column}\\)$`, "m"));
-    // A test the after report no longer lists is still attributed while the project has it.
-    const gone = derived(root, "vitest-after", "test-gone", (report) => {
-      report.testFiles[TESTS].tests = report.testFiles[TESTS].tests.filter((entry: Json) => entry.name !== BOUNDARY);
+    assert.match(text, new RegExp(`^    rule: Quota\\.empty \\(the test at ${TESTS}:${at.line}:${at.column}\\), assuming the test's own body failed$`, "m"));
+    assert.doesNotMatch(text, /a hook in effect/);
+
+    // Jest and Mocha join suites and title with spaces (hand-derived from the Vitest reports).
+    const spaced = (from: string) => derived(root, from, `${from}-spaced`, (report) => {
+      for (const entry of report.testFiles[TESTS].tests as Json[]) entry.name = entry.name.replace(" > ", " ");
     });
-    const attribution = mutants(root, "reports/vitest-before.json", gone).report.lost[0].attribution![0];
-    assert.deepEqual([attribution.inAfter, attribution.rule], [false, { contract: "Quota", invariant: "empty" }]);
+    assert.deepEqual(lostRules(mutants(root, spaced("vitest-before"), spaced("vitest-after")).report), [{ contract: "Quota", invariant: "empty" }]);
+
+    // A test of the same name in another file is another test.
+    writeFile(root, "src/other.test.ts", readFile(root, TESTS).replace("/** @covers empty */", "/** @covers consume */"));
+    assert.deepEqual(lostRules(mutants(root, "reports/vitest-before.json", "reports/vitest-after.json").report), [{ contract: "Quota", invariant: "empty" }]);
+
+    // A hook in effect for the test may have failed in its place: the report does not tell, so it is named.
+    editFile(root, TESTS, (text) => text.replace('import { describe, it } from "vitest";', 'import { beforeEach, describe, it } from "vitest";').replace('describe("MemoryQuota", () => {\n', 'describe("MemoryQuota", () => {\n  beforeEach(() => {});\n'));
+    const hook = find(readFile(root, TESTS), "beforeEach(() => {});");
+    const hooked = mutants(root, beforeOfProject(root, "hooked"), "reports/vitest-after.json").report.lost[0].attribution![0];
+    assert.deepEqual([hooked.rule, hooked.hooks], [{ contract: "Quota", invariant: "empty" }, [{ file: TESTS, line: hook.line, column: hook.column }]]);
+    assert.match(cli(root, "mutants", beforeOfProject(root, "hooked"), "reports/vitest-after.json").stdout, new RegExp(`^    a hook in effect may have failed in its place, which the report does not tell: ${TESTS}:${hook.line}:${hook.column}$`, "m"));
   });
 
   /** @covers mutants-attribution */
   test("a test linked to two rules is not attributed", (t) => {
     const root = project(t);
     editFile(root, TESTS, (text) => text.replace("/** @covers empty */", "/** @covers empty consume */"));
-    const { code, report } = mutants(root, "reports/vitest-before.json", "reports/vitest-after.json");
+    const { code, report } = mutants(root, beforeOfProject(root, "two-rules"), "reports/vitest-after.json");
     assert.equal(code, 1);
-    const [attribution] = report.lost[0].attribution!;
-    assert.equal(attribution.rule, null);
-    assert.equal(attribution.reason, "the test covers 2 rules (Quota.consume, Quota.empty): which of them lost the detection is not shown");
-    assert.match(cli(root, "mutants", "reports/vitest-before.json", "reports/vitest-after.json").stdout, /^    not attributed: the test covers 2 rules/m);
+    assert.deepEqual(notAttributed(report), ["the test covers 2 rules (Quota.consume, Quota.empty): which of them lost the detection is not shown"]);
+    assert.match(cli(root, "mutants", beforeOfProject(root, "two-rules"), "reports/vitest-after.json").stdout, /^    not attributed: the test covers 2 rules/m);
+    editFile(root, TESTS, (text) => text.replace("  /** @covers empty consume */\n", ""));
+    assert.deepEqual(notAttributed(mutants(root, beforeOfProject(root, "no-rule"), "reports/vitest-after.json").report), ["the test covers no rule"]);
   });
 
   /** @covers mutants-attribution */
   test("a renamed test is not attributed", (t) => {
     const root = project(t);
-    const renamed = "MemoryQuota > refuses below zero";
     editFile(root, TESTS, (text) => text.replace('it("refuses when nothing is left"', 'it("refuses below zero"'));
     const after = derived(root, "vitest-after", "renamed", (report) => {
-      report.testFiles[TESTS].tests.find((entry: Json) => entry.name === BOUNDARY).name = renamed;
+      (report.testFiles[TESTS].tests as Json[]).find((entry) => entry.name === BOUNDARY)!.name = "MemoryQuota > refuses below zero";
     });
-    const { code, report } = mutants(root, "reports/vitest-before.json", after);
+    // The before run listed the old name; the project and the after run have the new one.
+    const { code, report } = mutants(root, beforeOfProject(root, "renamed-before"), after);
     assert.equal(code, 1);
     const [attribution] = report.lost[0].attribution!;
     assert.deepEqual([attribution.inAfter, attribution.rule, attribution.declaration], [false, null, null]);
     assert.equal(attribution.reason, `no test of a contract in ${TESTS} is named "${BOUNDARY}" in the project`);
+    // A control character of a report's test name is shown escaped in text.
+    const escaped = derived(root, "vitest-before", "escape", (report) => {
+      (report.testFiles[TESTS].tests as Json[]).find((entry) => entry.name === BOUNDARY)!.name = "\u001b[31mred";
+    });
+    const text = cli(root, "mutants", escaped, after).stdout;
+    assert.ok(!text.includes("\u001b"));
+    assert.match(text, /killed before by "\\u001b\[31mred"/);
   });
 
   /** @covers mutants-attribution mutants-compare */
@@ -221,11 +393,38 @@ describe("mutants", () => {
     const [attribution] = report.lost[0].attribution!;
     assert.deepEqual([attribution.test.name, attribution.rule], [TESTS, null]);
     assert.match(attribution.reason!, /whole file as one test: a result of the suite/);
-    // Reports of two runners are not comparable: their configurations differ.
-    const mixed = mutants(root, "reports/tap-before.json", "reports/vitest-after.json");
-    assert.equal(mixed.code, 0);
-    assert.equal(mixed.report.comparable, false);
-    assert.match(mixed.report.unknown[0].reason!, /config: the Stryker configuration differs in tap, testRunner, vitest/);
+  });
+
+  /** @covers mutants-attribution */
+  test("a test file at --root other than the one the before run used is not attributed", (t) => {
+    const root = project(t);
+    editFile(root, TESTS, (text) => `${text}// edited after the run\n`);
+    const { code, report } = mutants(root, "reports/vitest-before.json", "reports/vitest-after.json");
+    assert.equal(code, 1);
+    assert.deepEqual(notAttributed(report), ["the test file at --root is not the one the before run used: run with --root at the checkout of the before run"]);
+    fs.rmSync(path.join(root, TESTS));
+    assert.deepEqual(notAttributed(mutants(root, "reports/vitest-before.json", "reports/vitest-after.json").report), [`${TESTS} is not in the project at --root`]);
+    const bare = derived(root, "vitest-before", "no-source", (report) => {
+      delete report.testFiles[TESTS].source;
+    });
+    const sourceless = derived(root, "vitest-after", "no-source-after", (report) => {
+      report.testFiles[TESTS].tests = (report.testFiles[TESTS].tests as Json[]).filter((entry) => entry.name !== BOUNDARY);
+    });
+    assert.deepEqual(notAttributed(mutants(root, bare, sourceless).report), [`the before report does not carry the source of ${TESTS}: the file at --root is not shown to be the one the before run used`]);
+  });
+
+  /** @covers mutants-attribution */
+  test("a name several tests share is not attributed", (t) => {
+    const root = project(t);
+    // In the report: an untagged sibling of the same name, which the project's links do not show, is a test the runner ran.
+    const shared = derived(root, "vitest-before", "shared-name", (report) => {
+      report.testFiles[TESTS].tests.push({ id: "99", name: BOUNDARY });
+    });
+    assert.deepEqual(notAttributed(mutants(root, shared, "reports/vitest-after.json").report), [`2 tests of the before report in ${TESTS} share the name "${BOUNDARY}": which one killed it is not shown`]);
+    // In the project: two declarations of the name.
+    editFile(root, TESTS, (text) => text.replace('  /** @covers consume */\n  it("takes exactly one send"', '  /** @covers consume */\n  it("refuses when nothing is left"'));
+    const lines = readFile(root, TESTS).split("\n").flatMap((line, index) => (line.includes('it("refuses when nothing is left"') ? [index + 1] : []));
+    assert.deepEqual(notAttributed(mutants(root, beforeOfProject(root, "project-shared"), "reports/vitest-after.json").report), [`2 tests in ${TESTS} are named "${BOUNDARY}" (lines ${lines.join(", ")}): which one killed it is not shown`]);
   });
 
   /** @covers mutants-input exit-codes */
@@ -235,6 +434,9 @@ describe("mutants", () => {
     fs.writeFileSync(path.join(root, "check.json"), JSON.stringify({ schemaVersion: 1, command: "check", diagnostics: [] }));
     const future = derived(root, "vitest-after", "schema-2", (report) => {
       report.schemaVersion = "2";
+    });
+    const twice = derived(root, "vitest-after", "id-twice", (report) => {
+      report.testFiles["src/other.test.ts"] = { tests: [{ id: report.testFiles[TESTS].tests[0].id, name: "Other" }] };
     });
     const refused = (after: string) => {
       const run = cli(root, "mutants", "reports/vitest-before.json", after, "--format", "json");
@@ -248,11 +450,19 @@ describe("mutants", () => {
     assert.deepEqual(refused("not-json.json").map(({ code }) => code), ["E_CONFIG"]);
     assert.deepEqual(refused("check.json"), [{ code: "E_CONFIG", message: 'check.json is not a Stryker mutation-testing report: no "files" object' }]);
     assert.deepEqual(refused(future), [{ code: "E_CONFIG", message: `${future}: schema version "2" is not supported; expected 1 (mutation-testing-report-schema 1.x)` }]);
+    assert.deepEqual(refused(twice), [{ code: "E_CONFIG", message: `${twice} is not a Stryker mutation-testing report: test id "0" is listed twice` }]);
     const text = cli(root, "mutants", "reports/vitest-before.json", "check.json");
     assert.equal(text.code, 2);
     assert.match(text.stdout, /^E_CONFIG: check\.json is not a Stryker mutation-testing report/m);
-    const usage = cli(root, "mutants", "reports/vitest-before.json");
-    assert.equal(usage.code, 2);
-    assert.match(usage.stderr, /mutants needs two Stryker reports/);
+    for (const args of [["reports/vitest-before.json"], ["reports/vitest-before.json", "reports/vitest-after.json", "reports/tap-after.json"]]) {
+      const usage = cli(root, "mutants", ...args);
+      assert.equal(usage.code, 2);
+      assert.match(usage.stderr, /mutants needs two Stryker reports/);
+    }
+    // An unusable configuration of the project refuses the command, as every command does.
+    writeFile(root, ".cage/config.json", "{ nope");
+    const config = cli(root, "mutants", "reports/vitest-before.json", "reports/vitest-after.json", "--format", "json");
+    assert.equal(config.code, 2);
+    assert.deepEqual((JSON.parse(config.stdout) as MutantsReport).diagnostics.map(({ code }) => code), ["E_CONFIG"]);
   });
 });

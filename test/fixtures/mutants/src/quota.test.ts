@@ -6,7 +6,7 @@ import { MemoryQuota } from "./memory-quota.ts";
 describe("MemoryQuota", () => {
   /** @covers empty */
   it("refuses when nothing is left", () => {
-    const quota = new MemoryQuota({ a: -1 });
+    const quota = new MemoryQuota({ a: 0 });
     assert.equal(quota.take("a"), false);
   });
 

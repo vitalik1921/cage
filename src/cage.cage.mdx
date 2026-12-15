@@ -1313,64 +1313,84 @@ Feature: Keeping TypeScript specs, code and tests in sync
       Then the target receives exactly the content without its header, the draft is consumed and existing reviews and locks are not rewritten
 
   @Cli
-  Rule: mutants-compare — `mutants <before> <after>` reads two recorded Stryker reports (`mutation-testing-report-schema` 1.x JSON) and matches their mutants by file, start and end, mutator and replacement, never by id; a file's path matches with `\` read as `/` and in the same case. A matched mutant Killed before and Survived or NoCoverage after is a lost detection with its place, mutator, original text and replacement, exit 1; the reverse is a gained detection; a mutant only one report has, or a key two mutants of one report share, is never a loss. It runs no test and no mutant, writes nothing, and is no part of `check` or `gate`.
+  Rule: mutants-compare — `mutants <before> <after>` reads two recorded Stryker reports (`mutation-testing-report-schema` 1.x JSON) and matches their mutants by file, start and end, mutator and replacement, never by id; a file's path matches with `\` read as `/`, a path under the report's project root made relative, and in the same case. A matched mutant Killed before and Survived or NoCoverage after is a lost detection with its place, mutator, original text and replacement, exit 1; the reverse is a gained detection; a mutant only one report has, or a key two mutants of one report share, is never a loss; the lists are ordered by place. It runs no test and no mutant, writes nothing, and is no part of `check` or `gate`.
     Example: a loosened boundary test loses the detection of the mutant it killed
       Given two Stryker reports of one implementation, the boundary test loosened between them
       When the reports are compared
       Then the mutant killed before and surviving after is one lost detection at its place with its original text, the exit code is 1 and nothing is written
     Example: the reports the other way round show the detection gained
-      Given the same two reports in the other order
+      Given the same two reports in the other order, and an after report whose killing test was there unchanged before
       When the reports are compared
-      Then the mutant is one gained detection, nothing is lost and the exit code is 0
+      Then the first shows one gained detection and nothing lost, the second no gain but an unknown change
     Example: a mutant of one report is unmatched, never lost
-      Given an after report without one mutant the before report killed
+      Given an after report without one mutant the before report killed, one with the mutant's start or end moved, and Survived turned NoCoverage
       When the reports are compared
-      Then the mutant is listed as only in the before report and nothing is lost
+      Then the mutant is listed as only in one report, nothing is lost, and Survived to NoCoverage is unchanged
+    Example: lost, unknown and unmatched mutants are listed in the order of their places
+      Given reports whose mutants come in reverse order, several of them lost or only in one report
+      When the reports are compared
+      Then each list is ordered by file, start, end, mutator and replacement
     Example: paths with backslashes match, paths that differ in case do not
-      Given a before report whose paths use backslashes and an after report naming the file in another case
+      Given a before report whose paths use backslashes or the absolute project root, an after report naming the file in another case, and one naming a file twice
       When the reports are compared
-      Then the backslash paths match the forward-slash ones, and the file in another case is a file of its own
+      Then the backslash and absolute paths match, the file in another case is a file of its own, and a file named twice refuses the report
+    Example: a test deleted between the runs loses its detections
+      Given a real after run without the boundary test
+      When the reports are compared
+      Then every mutant only that test killed is lost and put on its rule, the test not in the after report
 
   @Cli
-  Rule: mutants-unknown — A change of detection is claimed only when both reports record the same framework with its dependencies and the same Stryker configuration (reporting settings aside) without incremental mode, both carry the same source of the file, and both statuses are Killed, Survived or NoCoverage; a change otherwise, and every Timeout, RuntimeError, CompileError, Ignored or Pending status, is unknown with its reason, and unknown alone exits 0.
+  Rule: mutants-unknown — A change of detection is claimed only when every required precondition holds — both reports record the same framework with its recorded dependencies and the same Stryker configuration (reporting settings aside) without incremental mode, and mutate the same files — when both carry the same source of the file, both statuses are Killed, Survived or NoCoverage, and every test that detected the mutant on the detecting side is gone from the other report or its file's source differs between them; otherwise the change is unknown with its reason. Reports a required precondition does not hold for are refused with `E_ENVIRONMENT` (exit 2), their changed statuses listed as unknown; unknown alone exits 0; the same indefinite status on both sides is counted as unchanged without a result, not listed.
+    Example: unchanged tests make a change unknown
+      Given real runs whose tests are the same while a file the mutated one imports changed, and reports without the test file's source or the killing test
+      When the reports are compared
+      Then the change is unknown because the tests did not change, or because whether they changed is not shown, and nothing is lost
     Example: a changed source makes the change unknown
-      Given an after report whose source of the mutated file differs
+      Given an after report whose source of the mutated file differs, and one without it
       When the reports are compared
       Then the changed mutant is unknown because of the source, nothing is lost and the exit code is 0
     Example: a timeout is unknown, no coverage after a kill is lost
-      Given an after report where the mutant timed out, and one where no test covers it
+      Given an after report where the mutant timed out, one where no test covers it, timeouts on both sides, and a mutant twice in one report
       When each is compared with the before report
-      Then the timeout is unknown and the missing coverage is a lost detection
-    Example: missing configuration or incremental mode makes the change unknown
-      Given an after report without its configuration, and one from a run in incremental mode
-      When each is compared with the before report
-      Then the precondition is not verifiable or fails, and the change is unknown with that reason
+      Then the timeout and the doubled mutant are unknown, the missing coverage is a lost detection, and two timeouts are counted without a result
+    Example: reports that are not comparable are refused with the reason
+      Given reports that differ in configuration, incremental mode on either side, concurrency, mutated files, framework name, version or dependencies, or lack the configuration or the framework
+      When they are compared
+      Then each is refused with `E_ENVIRONMENT` and exit 2 naming the precondition, while a reporting setting changes nothing
 
   @Cli
-  Rule: mutants-attribution — A lost detection names a rule only through a test the before report lists as its killer that the project at `--root` has under the same file and name and links to exactly one invariant; a whole test file reported as one test, a test the project does not have, a name several tests share and a test linked to no or to several invariants are not attributed, each with its reason, and no result of a suite is put on a rule.
+  Rule: mutants-attribution — A lost detection names a rule only through a test the before report lists as its killer, under a name no other test of its file in the report shares, whose file at `--root` is byte for byte the source the before report carries, and that the project has as one test of that file and name linked to exactly one invariant; it names the runner hooks in effect for the test, which may have failed in its place. A whole test file reported as one test, a test file at `--root` other than the one the before run used, a test the project does not have, a name several tests share and a test linked to no or to several invariants are not attributed, each with its reason, and no result of a suite is put on a rule.
     Example: the killing test's one rule is named
-      Given a lost detection whose killing test covers one rule in the project
+      Given a lost detection whose killing test covers one rule in the project, named with spaces or with " > ", a test of the same name in another file, and a hook in effect
       When the reports are compared
-      Then the rule and the test's place are named, and whether the after report still lists the test
+      Then the rule and the test's place are named with whether the after report still lists the test, and the hook is named as what may have failed instead
     Example: a test linked to two rules is not attributed
-      Given the killing test covering two rules in the project
+      Given the killing test covering two rules, then none, in the before run's checkout
       When the reports are compared
-      Then the loss is reported without a rule, naming both
+      Then the loss is reported without a rule, naming both, then saying it covers none
     Example: a renamed test is not attributed
       Given the killing test renamed in the after report and in the project
       When the reports are compared
-      Then the loss is reported without a rule because the project has no test of the old name
+      Then the loss is reported without a rule because the project has no test of the old name, and a control character of a name is shown escaped
     Example: a whole-file result of the tap runner is not attributed
       Given reports of the tap runner, which reports each test file as one test
       When the reports are compared
       Then the loss is reported without a rule, as a result of a suite
+    Example: a test file at --root other than the one the before run used is not attributed
+      Given a test file edited after the run, a missing test file, and a report without the test file's source
+      When the reports are compared
+      Then the loss is reported without a rule, saying the file at --root is not shown to be the one that ran
+    Example: a name several tests share is not attributed
+      Given a before report listing two tests of the killing test's name, and a project with two declarations of it
+      When the reports are compared
+      Then the loss is reported without a rule, naming the shared name
 
   @Cli
-  Rule: mutants-input — A report that cannot be read is `E_ENVIRONMENT`, one that is not JSON, not a Stryker report or of another schema major version is `E_CONFIG`, and either exits 2 with the reports not compared; a call without exactly two reports is a usage error.
+  Rule: mutants-input — A report that cannot be read is `E_ENVIRONMENT`; one that is not JSON, not a Stryker report, of another schema major version, naming a file twice or listing a test id twice is `E_CONFIG`; so is an unusable project configuration; each exits 2 with the reports not compared; a call without exactly two reports is a usage error.
     Example: a file that is not a Stryker report is refused
-      Given a missing file, a file that is not JSON, a JSON file without mutants and a report of schema version 2
+      Given a missing file, a file that is not JSON, a JSON file without mutants, a report of schema version 2, a report listing a test id twice, three reports and a broken project configuration
       When each is compared
-      Then each is refused with its code and exit code 2, and a call with one report is a usage error
+      Then each is refused with its code and exit code 2, and a call with one or three reports is a usage error
 
   @Codes
   Rule: legend — One line per code the harness can emit, each with what it means and what to do about it; every code the source emits is in it, and nothing else.

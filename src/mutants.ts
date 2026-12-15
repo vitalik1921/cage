@@ -25,16 +25,24 @@ export interface MutantSide {
   killedBy: MutantTest[];
 }
 
+/** A place in a project file: line and column from 1, UTF-16 columns. */
+export interface MutantPlace {
+  file: string;
+  line: number;
+  column: number;
+}
+
 /**
  * Why a lost detection is, or is not, put on a rule: for each test that killed the mutant before, the rule it is linked to
- * in the project (`rule`, with the test's `declaration`), or null with the `reason`. `inAfter`: whether the after report
- * lists a test of the same file and name.
+ * in the project (`rule`, with the test's `declaration` and the runner `hooks` in effect for it, any of which may have
+ * failed in its place), or null with the `reason`. `inAfter`: whether the after report lists a test of the same file and name.
  */
 export interface MutantAttribution {
   test: MutantTest;
   inAfter: boolean;
   rule: { contract: string; invariant: string } | null;
-  declaration: { file: string; line: number; column: number } | null;
+  declaration: MutantPlace | null;
+  hooks: MutantPlace[];
   reason: string | null;
 }
 
@@ -73,11 +81,12 @@ export interface UnmatchedMutant {
 }
 
 /**
- * A condition under which a change of status means a change of the tests. `required`: a claim (lost, gained) needs it to
- * hold; `not-verifiable` means the reports do not carry what it needs, `assumed` that it is taken from how Stryker works.
+ * A condition under which a change of status means a change of the tests. `required`: no claim (lost, gained) is made
+ * unless it holds; `not-verifiable` means the reports do not carry what it needs, `assumed` that it is taken from how
+ * Stryker works.
  */
 export interface MutantPrecondition {
-  check: "framework" | "config" | "fresh-results" | "environment" | "unmutated-run";
+  check: "framework" | "dependencies" | "config" | "fresh-results" | "mutated-files" | "environment" | "unmutated-run";
   status: "holds" | "fails" | "not-verifiable" | "assumed";
   required: boolean;
   detail: string;
@@ -96,12 +105,13 @@ export interface MutantsReport {
   command: "mutants";
   /** Both reports and the project's configuration were read; false with an `E_CONFIG` or `E_ENVIRONMENT` diagnostic, and then nothing else is filled. */
   ok: boolean;
-  /** Whether every required precondition holds: only then is any transition claimed. */
+  /** Whether every required precondition holds: only then is any transition claimed; otherwise an `E_ENVIRONMENT` says why (exit 2). */
   comparable: boolean;
   reports: { before: ReportSummary | null; after: ReportSummary | null };
   preconditions: MutantPrecondition[];
   files: MutantFile[];
-  counts: { matched: number; lost: number; gained: number; unchanged: number; unknown: number; onlyBefore: number; onlyAfter: number };
+  /** `withoutResult`: matched mutants with the same indefinite status on both sides (Timeout → Timeout): no change, and no result. */
+  counts: { matched: number; lost: number; gained: number; unchanged: number; withoutResult: number; unknown: number; onlyBefore: number; onlyAfter: number };
   lost: MutantComparison[];
   gained: MutantComparison[];
   unknown: MutantComparison[];
@@ -118,6 +128,8 @@ export interface ReportSummary {
 }
 
 export interface MutantsOptions {
+  /** The project root: where a killing test's file is read to see that it is the one the before run used. */
+  root: string;
   /** The project whose test links attribute a lost detection; asked for only when there is one to attribute. */
   project: () => ImplementationPhaseOptions;
   /** What is wrong with the project's configuration: the command then refuses, as every command does. */
@@ -135,14 +147,19 @@ interface ReadMutant { id: string; mutator: string; replacement: string | null; 
 interface ReadFile { file: string; source: string | null; mutants: ReadMutant[] }
 interface ReadReport {
   summary: ReportSummary;
-  projectRoot: string | null;
   framework: Record<string, unknown> | null;
   config: Record<string, unknown> | null;
   system: unknown;
   files: Map<string, ReadFile>;
   /** Tests by id. */
   tests: Map<string, { file: string; name: string }>;
+  /** How many tests each test file lists under a name, by `testKey`. */
+  testNames: Map<string, number>;
+  /** The source of each test file, null when the report does not carry it. */
+  testSources: Map<string, string | null>;
 }
+
+const testKey = (file: string, name: string) => `${file}\0${name}`;
 
 class ReportError extends Error {
   readonly code: "E_CONFIG" | "E_ENVIRONMENT";
@@ -154,7 +171,10 @@ class ReportError extends Error {
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** A report path as a POSIX path: `\` becomes `/`, a leading `./` goes, and a path under the report's project root becomes relative. Case is kept. */
+/**
+ * A report path as a POSIX path: `\` becomes `/`, a leading `./` goes, and a path under the report's project root
+ * becomes relative to it. Case is kept. The project root itself is never compared: it names the machine that ran.
+ */
 export function reportPath(file: string, projectRoot: string | null): string {
   let posix = file.replace(/\\/g, "/").replace(/^(\.\/)+/, "");
   const root = projectRoot?.replace(/\\/g, "/").replace(/\/+$/, "");
@@ -209,13 +229,22 @@ function readReport(given: string, file: string): ReadReport {
     files.set(name, { file: name, source: typeof entry.source === "string" ? entry.source : null, mutants });
   }
   const tests = new Map<string, { file: string; name: string }>();
+  const testNames = new Map<string, number>();
+  const testSources = new Map<string, string | null>();
   if (json.testFiles !== undefined) {
     if (!isRecord(json.testFiles)) throw not('"testFiles" is not an object');
     for (const [key, entry] of Object.entries(json.testFiles)) {
-      if (!isRecord(entry) || !Array.isArray(entry.tests)) throw not(`testFiles[${JSON.stringify(key)}] has no "tests" array`);
+      const where = `testFiles[${JSON.stringify(key)}]`;
+      if (!isRecord(entry) || !Array.isArray(entry.tests)) throw not(`${where} has no "tests" array`);
+      const file = reportPath(key, projectRoot);
+      if (testSources.has(file)) throw not(`two entries of "testFiles" name ${file}`);
+      testSources.set(file, typeof entry.source === "string" ? entry.source : null);
       for (const test of entry.tests as unknown[]) {
-        if (!isRecord(test) || typeof test.id !== "string" || typeof test.name !== "string") throw not(`testFiles[${JSON.stringify(key)}] has a test without "id" or "name"`);
-        tests.set(test.id, { file: reportPath(key, projectRoot), name: test.name });
+        if (!isRecord(test) || typeof test.id !== "string" || typeof test.name !== "string") throw not(`${where} has a test without "id" or "name"`);
+        // An id names one test: listed twice, a killedBy that names it could mean either.
+        if (tests.has(test.id)) throw not(`test id ${JSON.stringify(test.id)} is listed twice`);
+        tests.set(test.id, { file, name: test.name });
+        testNames.set(testKey(file, test.name), (testNames.get(testKey(file, test.name)) ?? 0) + 1);
       }
     }
   }
@@ -228,7 +257,7 @@ function readReport(given: string, file: string): ReadReport {
       framework: framework && typeof framework.name === "string" ? { name: framework.name, version: typeof framework.version === "string" ? framework.version : null } : null,
       testRunner: config && typeof config.testRunner === "string" ? config.testRunner : null,
     },
-    projectRoot, framework, config, system: json.system, files, tests,
+    framework, config, system: json.system, files, tests, testNames, testSources,
   };
 }
 
@@ -247,16 +276,17 @@ function canonical(value: unknown): string {
 
 function preconditions(before: ReadReport, after: ReadReport): MutantPrecondition[] {
   const result: MutantPrecondition[] = [];
-  // The framework: its name, version and the versions of the dependencies it records (TypeScript, the runner's).
+  // The framework: its name, version and the versions of the dependencies it records (Stryker's own: TypeScript).
   const frameworkOf = (report: ReadReport) => report.framework && { name: report.framework.name, version: report.framework.version, dependencies: report.framework.dependencies ?? null };
   const [fb, fa] = [frameworkOf(before), frameworkOf(after)];
   const describe = (framework: NonNullable<typeof fb>) => {
     const dependencies = isRecord(framework.dependencies) ? Object.entries(framework.dependencies).sort(([a], [b]) => compareText(a, b)).map(([name, version]) => `${name} ${String(version)}`) : [];
-    return `${String(framework.name)} ${String(framework.version)}${dependencies.length > 0 ? ` (${dependencies.join(", ")})` : ""}`;
+    return `${String(framework.name)} ${String(framework.version)}${dependencies.length > 0 ? ` with ${dependencies.join(", ")}` : ""}`;
   };
   if (!fb || !fa) result.push({ check: "framework", status: "not-verifiable", required: true, detail: `the ${!fb && !fa ? "reports do" : !fb ? "before report does" : "after report does"} not record the framework` });
-  else if (canonical(fb) === canonical(fa)) result.push({ check: "framework", status: "holds", required: true, detail: `${describe(fb)} in both` });
+  else if (canonical(fb) === canonical(fa)) result.push({ check: "framework", status: "holds", required: true, detail: `${describe(fb)}, as recorded, in both` });
   else result.push({ check: "framework", status: "fails", required: true, detail: `${describe(fb)} before, ${describe(fa)} after` });
+  result.push({ check: "dependencies", status: "not-verifiable", required: false, detail: "the test runner's and the project's dependencies are not recorded: a change of them alone shows as unchanged tests, never as a loss" });
 
   const [cb, ca] = [before.config, after.config];
   if (!cb || !ca) {
@@ -274,6 +304,11 @@ function preconditions(before: ReadReport, after: ReadReport): MutantPreconditio
       ? { check: "fresh-results", status: "holds", required: true, detail: "incremental mode is off in both runs: every result was computed in its run" }
       : { check: "fresh-results", status: "fails", required: true, detail: `incremental mode is on in the ${reused.join(" and ")} run: results may be reused from an earlier run` });
   }
+  const only = (mine: ReadReport, theirs: ReadReport) => [...mine.files.keys()].filter((file) => !theirs.files.has(file)).sort(compareText);
+  const [onlyBefore, onlyAfter] = [only(before, after), only(after, before)];
+  result.push(onlyBefore.length === 0 && onlyAfter.length === 0
+    ? { check: "mutated-files", status: "holds", required: true, detail: `the same ${before.files.size === 1 ? "mutated file" : `${before.files.size} mutated files`} in both` }
+    : { check: "mutated-files", status: "fails", required: true, detail: `${[onlyBefore.length > 0 ? `only the before report mutates ${onlyBefore.join(", ")}` : null, onlyAfter.length > 0 ? `only the after report mutates ${onlyAfter.join(", ")}` : null].filter(Boolean).join("; ")}: the implementation is not shown to be the same` });
   if (before.system === undefined || after.system === undefined) {
     result.push({ check: "environment", status: "not-verifiable", required: false, detail: "the reports do not record the Node.js version or the platform: hold them fixed between the runs" });
   } else if (canonical(before.system) === canonical(after.system)) {
@@ -294,13 +329,18 @@ function detection(status: string): Detection | null {
   return status === "Killed" ? "detected" : status === "Survived" || status === "NoCoverage" ? "undetected" : null;
 }
 
-const mutantKey = (file: string, mutant: ReadMutant) => JSON.stringify([file, mutant.start.line, mutant.start.column, mutant.end.line, mutant.end.column, mutant.mutator, mutant.replacement]);
+const mutantKey = (mutant: ReadMutant) => JSON.stringify([mutant.start.line, mutant.start.column, mutant.end.line, mutant.end.column, mutant.mutator, mutant.replacement]);
 
-/** The text between two report positions (line and column from 1, end exclusive, UTF-16 columns); null outside the source. */
-export function sourceText(source: string | null, start: Position, end: Position): string | null {
-  if (source === null) return null;
+/** The offsets at which the lines of a text start. */
+export function lineStarts(source: string): number[] {
   const starts = [0];
   for (const match of source.matchAll(/\r\n|[\n\r\u2028\u2029]/g)) starts.push(match.index + match[0].length);
+  return starts;
+}
+
+/** The text between two report positions (line and column from 1, end exclusive, UTF-16 columns); null outside the source. */
+export function sourceText(source: string | null, starts: readonly number[], start: Position, end: Position): string | null {
+  if (source === null) return null;
   const offset = ({ line, column }: Position) => line >= 1 && line <= starts.length && column >= 1 ? starts[line - 1] + column - 1 : -1;
   const [from, to] = [offset(start), offset(end)];
   if (from < 0 || to < from || to > source.length) return null;
@@ -325,11 +365,49 @@ const namedAs = (test: TestDeclaration, name: string) => {
   return parts.join(" > ") === name || parts.join(" ") === name;
 };
 
-function attribute(killer: MutantTest, after: ReadReport, links: () => ProjectLinks): MutantAttribution {
-  const inAfter = killer.file !== null && [...after.tests.values()].some((test) => test.file === killer.file && test.name === killer.name);
-  const none = (reason: string): MutantAttribution => ({ test: killer, inAfter, rule: null, declaration: null, reason });
+/**
+ * Whether the tests that killed a mutant on one side changed on the other: each is gone from the other report, or the
+ * source of its file differs between the reports. A test whose file is the same in both and that is still there killed
+ * on one side and not on the other for a reason the reports do not hold. Null when every killer changed; else why not.
+ */
+function killersChanged(killers: readonly string[], side: ReadReport, other: ReadReport, sideName: "before" | "after"): string | null {
+  if (killers.length === 0) return `the ${sideName} report names no test that killed it: whether the tests that detected it changed is not shown`;
+  for (const id of killers) {
+    const test = side.tests.get(id);
+    if (!test) return `the ${sideName} report does not list test ${JSON.stringify(id)}: whether it changed is not shown`;
+    if (!other.testNames.has(testKey(test.file, test.name))) continue;
+    const [mine, theirs] = [side.testSources.get(test.file) ?? null, other.testSources.get(test.file) ?? null];
+    if (mine === null || theirs === null) return `a report does not carry the source of ${test.file}: whether ${JSON.stringify(test.name)} changed is not shown`;
+    if (mine === theirs) return `tests unchanged: ${JSON.stringify(test.name)} and its file ${test.file} are the same in both reports; the change is outside the reports — code outside "mutate", dependencies or the environment`;
+  }
+  return null;
+}
+
+/** Reads a project file, null when it cannot be read or is not inside the root. */
+function projectFile(root: string, file: string): string | null {
+  const absolute = path.resolve(root, file);
+  const relative = path.relative(root, absolute);
+  if (relative === "" || relative.startsWith("..") || path.isAbsolute(relative)) return null;
+  try {
+    return fs.readFileSync(absolute, "utf8");
+  } catch {
+    return null;
+  }
+}
+
+function attribute(killer: MutantTest, before: ReadReport, after: ReadReport, root: string, links: () => ProjectLinks): MutantAttribution {
+  const inAfter = killer.file !== null && killer.name !== null && after.testNames.has(testKey(killer.file, killer.name));
+  const none = (reason: string): MutantAttribution => ({ test: killer, inAfter, rule: null, declaration: null, hooks: [], reason });
   if (killer.file === null || killer.name === null) return none(`the before report does not list test ${JSON.stringify(killer.id)}`);
   if (killer.name === killer.file) return none("the runner reports the whole file as one test: a result of the suite, not of a test of one rule");
+  const sharing = before.testNames.get(testKey(killer.file, killer.name)) ?? 0;
+  if (sharing > 1) return none(`${sharing} tests of the before report in ${killer.file} share the name ${JSON.stringify(killer.name)}: which one killed it is not shown`);
+  // The links are those of the test as it ran: the file at --root must be the one the before run used.
+  const used = before.testSources.get(killer.file) ?? null;
+  if (used === null) return none(`the before report does not carry the source of ${killer.file}: the file at --root is not shown to be the one the before run used`);
+  const present = projectFile(root, killer.file);
+  if (present === null) return none(`${killer.file} is not in the project at --root`);
+  if (present !== used) return none(`the test file at --root is not the one the before run used: run with --root at the checkout of the before run`);
   const { tests, problem } = links();
   if (tests === null) return none(problem!);
   const named = tests.filter((test) => test.location.file === killer.file && namedAs(test, killer.name!));
@@ -341,14 +419,15 @@ function attribute(killer: MutantTest, after: ReadReport, links: () => ProjectLi
   if (rules.length === 0) return { ...none("the test covers no rule"), declaration };
   if (rules.length > 1) return { ...none(`the test covers ${rules.length} rules (${rules.join(", ")}): which of them lost the detection is not shown`), declaration };
   const covering = named.find((test) => test.covers.length > 0)!;
-  return { test: killer, inAfter, rule: { contract: covering.contract, invariant: covering.covers[0] }, declaration, reason: null };
+  const hooks = covering.setup.map(({ file, line, column }) => ({ file, line, column }));
+  return { test: killer, inAfter, rule: { contract: covering.contract, invariant: covering.covers[0] }, declaration, hooks, reason: null };
 }
 
 function emptyReport(): MutantsReport {
   return {
     schemaVersion: 1, command: "mutants", ok: false, comparable: false,
     reports: { before: null, after: null }, preconditions: [], files: [],
-    counts: { matched: 0, lost: 0, gained: 0, unchanged: 0, unknown: 0, onlyBefore: 0, onlyAfter: 0 },
+    counts: { matched: 0, lost: 0, gained: 0, unchanged: 0, withoutResult: 0, unknown: 0, onlyBefore: 0, onlyAfter: 0 },
     lost: [], gained: [], unknown: [], unmatched: [], diagnostics: [],
   };
 }
@@ -377,9 +456,19 @@ export function runMutants(options: MutantsOptions): MutantsReport {
   report.preconditions = preconditions(before, after);
   const blocking = report.preconditions.filter((condition) => condition.required && condition.status !== "holds");
   report.comparable = blocking.length === 0;
+  if (!report.comparable) {
+    report.diagnostics.push({ code: "E_ENVIRONMENT", severity: "error", message: `the reports are not comparable: ${blocking.map((condition) => `${condition.check}: ${condition.detail}`).join("; ")}` });
+  }
 
   let links: ProjectLinks | undefined;
   const readLinks = () => (links ??= projectLinks(options.project()));
+  // A killer's attribution depends on the test alone: worked out once per test id.
+  const attributions = new Map<string, MutantAttribution>();
+  const attributed = (id: string) => {
+    let attribution = attributions.get(id);
+    if (!attribution) attributions.set(id, (attribution = attribute(testOf(before, id), before, after, options.root, readLinks)));
+    return attribution;
+  };
   const testOf = (side: ReadReport, id: string): MutantTest => {
     const test = side.tests.get(id);
     return { id, file: test?.file ?? null, name: test?.name ?? null };
@@ -389,10 +478,16 @@ export function runMutants(options: MutantsOptions): MutantsReport {
     const [fb, fa] = [before.files.get(file), after.files.get(file)];
     const source = !fb || !fa ? "one-report" : fb.source === null || fa.source === null ? "missing" : fb.source === fa.source ? "same" : "different";
     report.files.push({ file, source, mutantsBefore: fb?.mutants.length ?? 0, mutantsAfter: fa?.mutants.length ?? 0 });
+    const starts = fb?.source ? lineStarts(fb.source) : [];
     // Mutants by key; a key two mutants of one report share matches nothing for sure.
     const keyed = (read: ReadFile | undefined) => {
       const map = new Map<string, ReadMutant[]>();
-      for (const mutant of read?.mutants ?? []) map.set(mutantKey(file, mutant), [...(map.get(mutantKey(file, mutant)) ?? []), mutant]);
+      for (const mutant of read?.mutants ?? []) {
+        const key = mutantKey(mutant);
+        const list = map.get(key);
+        if (list) list.push(mutant);
+        else map.set(key, [mutant]);
+      }
       return map;
     };
     const [kb, ka] = [keyed(fb), keyed(fa)];
@@ -409,7 +504,7 @@ export function runMutants(options: MutantsOptions): MutantsReport {
       const m = listBefore[0], n = listAfter[0];
       const comparison: MutantComparison = {
         ...place(m),
-        original: sourceText(fb!.source, m.start, m.end),
+        original: sourceText(fb!.source, starts, m.start, m.end),
         before: { id: m.id, status: m.status, killedBy: m.killedBy.map((id) => testOf(before, id)) },
         after: { id: n.id, status: n.status, killedBy: n.killedBy.map((id) => testOf(after, id)) },
       };
@@ -423,25 +518,27 @@ export function runMutants(options: MutantsOptions): MutantsReport {
         continue;
       }
       if (db === null || da === null) {
-        unknown(`${[db === null ? `${m.status} before` : null, da === null ? `${n.status} after` : null].filter(Boolean).join(" and ")} is no definite result`);
+        if (m.status === n.status) report.counts.withoutResult++;
+        else unknown(`${[db === null ? `${m.status} before` : null, da === null ? `${n.status} after` : null].filter(Boolean).join(" and ")} is no definite result`);
         continue;
       }
       if (db === da) {
         report.counts.unchanged++;
         continue;
       }
-      // A change of detection is claimed only when the reports are comparable and the file is the same in both.
+      // A change of detection is claimed only when the reports are comparable, the file is the same in both, and the
+      // tests that detected it on the detecting side changed.
+      const killers = db === "detected" ? killersChanged(m.killedBy, before, after, "before") : killersChanged(n.killedBy, after, before, "after");
       const reasons = [
         ...blocking.map((condition) => `${condition.check}: ${condition.detail}`),
         ...(source === "different" ? [`the source of ${file} differs between the reports`] : source === "missing" ? [`a report does not carry the source of ${file}`] : []),
+        ...(killers === null ? [] : [killers]),
       ];
       if (reasons.length > 0) {
         unknown(reasons.join("; "));
         continue;
       }
-      if (db === "detected") report.lost.push({ ...comparison, attribution: m.killedBy.length === 0
-        ? [{ test: { id: "", file: null, name: null }, inAfter: false, rule: null, declaration: null, reason: "the before report names no test that killed it" }]
-        : m.killedBy.map((id) => attribute(testOf(before, id), after, readLinks)) });
+      if (db === "detected") report.lost.push({ ...comparison, attribution: m.killedBy.map(attributed) });
       else report.gained.push(comparison);
     }
   }
@@ -457,10 +554,17 @@ export function runMutants(options: MutantsOptions): MutantsReport {
   return report;
 }
 
+/** 2 when the reports could not be read or compared, 1 with a lost detection, 0 otherwise. */
+export function mutantsExitCode(report: MutantsReport): number {
+  return report.diagnostics.some((diagnostic) => diagnostic.severity === "error") ? 2 : report.lost.length > 0 ? 1 : 0;
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 // Text
 
-const at = (mutant: { file: string; line: number; column: number }) => `${mutant.file}:${mutant.line}:${mutant.column}`;
+/** Control characters of a report's strings (an ANSI escape in a test name) are shown escaped, never sent to a terminal. */
+const visible = (line: string) => line.replace(/[\u0000-\u001f\u007f-\u009f]/g, (character) => `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`);
+const at = (place: { file: string; line: number; column: number }) => `${place.file}:${place.line}:${place.column}`;
 const code = (text: string | null) => (text === null ? "?" : `\`${text.replace(/\s+/g, " ")}\``);
 const testLabel = (test: MutantTest) => (test.name === null ? `test id ${JSON.stringify(test.id)}` : `${JSON.stringify(test.name)} (${test.file})`);
 const statuses = (mutant: MutantComparison) => `${mutant.before.status} → ${mutant.after.status}`;
@@ -474,18 +578,20 @@ export function formatMutants(report: MutantsReport): string {
     lines.push(`  ${condition.check.padEnd(width)}  ${condition.status}${condition.required ? "" : " (not required)"}: ${condition.detail}`);
   }
   for (const file of report.files.filter((entry) => entry.source === "different" || entry.source === "missing")) {
-    lines.push(`  source        ${file.source === "different" ? "fails" : "not-verifiable"}: ${file.file} ${file.source === "different" ? "differs between the reports" : "is not carried by a report"}`);
+    lines.push(`  ${"source".padEnd(width)}  ${file.source === "different" ? "fails" : "not-verifiable"}: ${file.file} ${file.source === "different" ? "differs between the reports" : "is not carried by a report"}`);
   }
   if (!report.comparable) lines.push("The reports are not comparable: no change of detection is claimed; changed statuses are listed as unknown.");
   lines.push(`lost detection (${report.lost.length}):`);
   for (const mutant of report.lost) {
     lines.push(`  ${describeMutant(mutant)}`);
     for (const attribution of mutant.attribution ?? []) {
-      const killer = attribution.test.id === "" ? "killed before by no test the report names" : `killed before by ${testLabel(attribution.test)}, ${attribution.inAfter ? "still in the after report" : "not in the after report"}`;
-      lines.push(`    ${killer}`);
-      lines.push(attribution.rule
-        ? `    rule: ${attribution.rule.contract}.${attribution.rule.invariant} (the test at ${at(attribution.declaration!)})`
-        : `    not attributed: ${attribution.reason}`);
+      lines.push(`    killed before by ${testLabel(attribution.test)}, ${attribution.inAfter ? "still in the after report" : "not in the after report"}`);
+      if (!attribution.rule) {
+        lines.push(`    not attributed: ${attribution.reason}`);
+        continue;
+      }
+      lines.push(`    rule: ${attribution.rule.contract}.${attribution.rule.invariant} (the test at ${at(attribution.declaration!)}), assuming the test's own body failed`);
+      if (attribution.hooks.length > 0) lines.push(`    a hook in effect may have failed in its place, which the report does not tell: ${attribution.hooks.map(at).join(", ")}`);
     }
   }
   lines.push(`gained detection (${report.gained.length}):`);
@@ -493,8 +599,9 @@ export function formatMutants(report: MutantsReport): string {
   lines.push(`unknown (${report.unknown.length}):`);
   for (const mutant of report.unknown) lines.push(`  ${describeMutant(mutant)}`, `    ${mutant.reason}`);
   lines.push(`only in one report (${report.unmatched.length}):`);
-  for (const mutant of report.unmatched) lines.push(`  ${mutant.in === "before" ? "before" : "after"} only: ${at(mutant)} ${mutant.mutator} → ${code(mutant.replacement)}: ${mutant.status}`);
+  for (const mutant of report.unmatched) lines.push(`  ${mutant.in} only: ${at(mutant)} ${mutant.mutator} → ${code(mutant.replacement)}: ${mutant.status}`);
   const { counts } = report;
-  lines.push(`mutants: ${counts.matched} matched: ${counts.lost} lost, ${counts.gained} gained, ${counts.unchanged} unchanged, ${counts.unknown} unknown; ${counts.onlyBefore} only before, ${counts.onlyAfter} only after. Cage ran no test and no mutant: a recorded result is evidence only for the run that recorded it; re-run a lost mutant to confirm it.`);
-  return `${lines.join("\n")}\n`;
+  lines.push(...report.diagnostics.flatMap((diagnostic) => formatDiagnostic(diagnostic).split("\n")));
+  lines.push(`mutants: ${counts.matched} matched: ${counts.lost} lost, ${counts.gained} gained, ${counts.unchanged} unchanged, ${counts.withoutResult} unchanged without a result, ${counts.unknown} unknown; ${counts.onlyBefore} only before, ${counts.onlyAfter} only after. Cage ran no test and no mutant: a recorded result is evidence only for the run that recorded it; re-run a lost mutant to confirm it.`);
+  return `${lines.map(visible).join("\n")}\n`;
 }
