@@ -1,0 +1,439 @@
+import assert from "node:assert/strict";
+import { spawn, spawnSync } from "node:child_process";
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { test, type TestContext } from "node:test";
+import { BASELINE_CLI, CANDIDATE_CLI } from "./baseline-compare.ts";
+import { contract, copyFixture, data, designFile, designProject, editFile, mdx, readFile, scratchDirectory, writeFile } from "./helpers.ts";
+
+// The compatibility matrix between the 1.0.1 release (`cage-baseline`) and this build: who wrote a file a project
+// keeps × who reads it, and what a tool reads from either. Each cell is "identical" or a named difference; the table
+// in docs/reference.md, "Compatibility with 1.0.x", lists the same cells. A later change that breaks a cell edits the
+// cell here and the row there, on purpose. Designs and tests read by both are `test/baseline.test.ts`.
+
+const OLD = BASELINE_CLI;
+const NEW = CANDIDATE_CLI;
+const REVIEW_FILE = ".cage/review.json";
+const LOCK_FILE = ".cage/lock.json";
+
+interface Run { status: number | null; stdout: string; stderr: string }
+
+/** A process with its stdin, environment and working directory; never a shell unless the command is one. */
+function exec(file: string, args: readonly string[], options: { cwd: string; env?: Record<string, string>; stdin?: string }): Promise<Run> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(file, args, { cwd: options.cwd, env: { ...process.env, ...options.env }, stdio: ["pipe", "pipe", "pipe"] });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.setEncoding("utf8").on("data", (chunk: string) => (stdout += chunk));
+    child.stderr.setEncoding("utf8").on("data", (chunk: string) => (stderr += chunk));
+    child.on("error", reject);
+    child.on("close", (status) => resolve({ status, stdout, stderr }));
+    child.stdin.end(options.stdin ?? "");
+  });
+}
+
+/**
+ * The system temporary directory of every run, so that the gate's block counters of a test never reach the real one
+ * and are removed with the test.
+ */
+function temporary(t: TestContext): string {
+  return scratchDirectory(t, "compat-tmp");
+}
+
+/** One CLI on a project, `--root` last, with an isolated temporary directory. */
+const cage = (cli: string, root: string, args: readonly string[], tmp: string, stdin = "") =>
+  exec(process.execPath, [cli, ...args, "--root", root], { cwd: root, env: { TMPDIR: tmp }, stdin });
+
+/** Both CLIs on the same project, at once. */
+const both = (root: string, args: readonly string[], tmp: string, stdin = "") => Promise.all([cage(OLD, root, args, tmp, stdin), cage(NEW, root, args, tmp, stdin)]);
+
+/** Asserts that both CLIs give the same exit code, stdout and stderr for one command on one project. */
+async function same(root: string, args: readonly string[], tmp: string, stdin = ""): Promise<Run> {
+  const [old, now] = await both(root, args, tmp, stdin);
+  const label = `cage ${args.join(" ")} on ${path.basename(root)}`;
+  assert.equal(now.status, old.status, `${label}: exit code\n${now.stderr}`);
+  assert.equal(now.stderr, old.stderr, `${label}: stderr`);
+  assert.equal(now.stdout, old.stdout, `${label}: stdout`);
+  return now;
+}
+
+/** Every file of a project but its Git and node_modules directories, to see what a command wrote. */
+function files(root: string): Record<string, string> {
+  const found: Record<string, string> = {};
+  for (const entry of fs.readdirSync(root, { recursive: true, withFileTypes: true })) {
+    if (!entry.isFile()) continue;
+    const file = path.relative(root, path.join(entry.parentPath, entry.name)).split(path.sep).join("/");
+    if (file.startsWith(".git/") || file.split("/").includes("node_modules")) continue;
+    found[file] = fs.readFileSync(path.join(root, file), "utf8");
+  }
+  return found;
+}
+
+function git(cwd: string, ...args: string[]): string {
+  const result = spawnSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", ...args], { cwd, encoding: "utf8" });
+  assert.equal(result.status, 0, result.stderr);
+  return result.stdout;
+}
+/** Makes a scratch project its own repository, never the harness's, and commits everything on `main`. */
+function repository(root: string): void {
+  git(root, "init", "--quiet", "--initial-branch=main");
+  assert.equal(fs.realpathSync(git(root, "rev-parse", "--show-toplevel").trim()), fs.realpathSync(root));
+  git(root, "add", "--all");
+  git(root, "commit", "--quiet", "--message", "base");
+}
+
+/** The verdict file for Quota of the quota fixture, from one CLI's packet, outside the project. */
+async function verdictFile(cli: string, root: string, tmp: string): Promise<string> {
+  const packet = await cage(cli, root, ["review", "Quota", "--format", "json"], tmp);
+  assert.equal(packet.status, 0, packet.stderr);
+  const { fingerprint } = (JSON.parse(packet.stdout) as { contracts: { fingerprint: string }[] }).contracts[0];
+  const findings = JSON.parse(readFile(root, "review-findings.json"));
+  const file = path.join(tmp, `verdict-${crypto.randomUUID()}.json`);
+  fs.writeFileSync(file, JSON.stringify({ version: 1, verdicts: [{ contract: "Quota", fingerprint, findings }] }));
+  return file;
+}
+
+const stopInput = (session: string, active = false) => JSON.stringify({ session_id: session, transcript_path: "/nonexistent/transcript.jsonl", cwd: "/", hook_event_name: "Stop", stop_hook_active: active });
+const session = () => `compat-${crypto.randomUUID().slice(0, 8)}`;
+
+/** What a reader of `.cage/review.json` prints: the check, its gate, the review index and a packet. */
+const REVIEW_READERS: string[][] = [
+  ["check", "--format", "json", "--max-diagnostics", "all"],
+  ["check"],
+  ["gate"],
+  ["review", "--format", "json"],
+  ["review", "--all", "--format", "json"],
+  ["review", "Quota", "--format", "json"],
+  ["review", "Quota"],
+];
+
+/** @tests Cli
+ * @covers compatible-1-0 */
+test("a review file recorded or accepted by either version is the same bytes, and each version reads the other's with the same report", async (t) => {
+  const tmp = temporary(t);
+  const [byOld, byNew] = [copyFixture(t, "quota-gherkin"), copyFixture(t, "quota-gherkin")];
+  // The packets the verdicts are written from are the same, fingerprint included.
+  const [oldPacket, newPacket] = await Promise.all([cage(OLD, byOld, ["review", "Quota", "--format", "json"], tmp), cage(NEW, byNew, ["review", "Quota", "--format", "json"], tmp)]);
+  assert.equal(newPacket.stdout, oldPacket.stdout);
+  const [oldVerdict, newVerdict] = await Promise.all([verdictFile(OLD, byOld, tmp), verdictFile(NEW, byNew, tmp)]);
+  const [oldRecord, newRecord] = await Promise.all([cage(OLD, byOld, ["review", "--record", oldVerdict], tmp), cage(NEW, byNew, ["review", "--record", newVerdict], tmp)]);
+  assert.deepEqual([newRecord.status, newRecord.stdout, newRecord.stderr], [oldRecord.status, oldRecord.stdout, oldRecord.stderr]);
+  assert.equal(oldRecord.status, 0, oldRecord.stderr);
+  assert.equal(readFile(byNew, REVIEW_FILE), readFile(byOld, REVIEW_FILE));
+
+  // Each reads the file the other wrote as it reads its own: an upgraded project finds its reviews fresh, and a
+  // teammate on 1.0.1 reads what this build recorded.
+  await Promise.all([byOld, byNew].flatMap((root) => REVIEW_READERS.map((args) => same(root, args, tmp, args[0] === "gate" ? stopInput(session()) : ""))));
+  const upgraded = await cage(NEW, byOld, ["check", "--format", "json"], tmp);
+  assert.equal(upgraded.status, 0, upgraded.stdout);
+  const report = JSON.parse(upgraded.stdout) as { diagnostics: { code: string }[]; invariants: { review: string | null }[] };
+  assert.deepEqual(report.diagnostics.filter(({ code }) => code.includes("REVIEW")), []);
+  assert.deepEqual(new Set(report.invariants.map(({ review }) => review)), new Set(["adequate"]));
+
+  // Accepted without a review: the same bytes, read alike.
+  const [acceptedByOld, acceptedByNew] = [copyFixture(t, "quota-gherkin"), copyFixture(t, "quota-gherkin")];
+  const [oldAccept, newAccept] = await Promise.all([cage(OLD, acceptedByOld, ["review", "--accept"], tmp), cage(NEW, acceptedByNew, ["review", "--accept"], tmp)]);
+  assert.deepEqual([newAccept.status, newAccept.stdout, newAccept.stderr], [oldAccept.status, oldAccept.stdout, oldAccept.stderr]);
+  assert.equal(readFile(acceptedByNew, REVIEW_FILE), readFile(acceptedByOld, REVIEW_FILE));
+  await Promise.all([acceptedByOld, acceptedByNew].flatMap((root) => REVIEW_READERS.map((args) => same(root, args, tmp, args[0] === "gate" ? stopInput(session()) : ""))));
+
+  // A recorded review gone stale reads the same: the same changed parts, the same packet of changed lines.
+  editFile(byOld, "src/quota.test.ts", (text) => `${text}// a comment the fingerprint keeps out\n`);
+  editFile(byOld, "src/quota.cage.mdx", (text) => text.replace("# ", "# Changed: "));
+  const [stale] = await Promise.all(REVIEW_READERS.map((args) => same(byOld, args, tmp, args[0] === "gate" ? stopInput(session()) : "")));
+  assert.deepEqual((JSON.parse(stale.stdout) as { diagnostics: { code: string }[] }).diagnostics.map(({ code }) => code), ["E_REVIEW_STALE"]);
+});
+
+const ACCOUNT_ID = data("AccountId").replace(" * @data", " * @data\n * @final");
+const QUOTA = contract("Quota", "take(account: AccountId): boolean;", "@final", "@invariant empty An empty quota refuses.");
+const STORE = contract("Store", "get(key: string): string | null;", "@extendable", "@invariant miss An unknown key gives null.");
+
+/** @tests Cli
+ * @covers compatible-1-0 */
+test("a lock file written by either version is the same bytes, and check and check --base of each read the other's alike", async (t) => {
+  const tmp = temporary(t);
+  const [byOld, byNew] = [designProject(t, { m: mdx(ACCOUNT_ID, QUOTA, STORE) }), designProject(t, { m: mdx(ACCOUNT_ID, QUOTA, STORE) })];
+  const [oldLock, newLock] = await Promise.all([cage(OLD, byOld, ["lock"], tmp), cage(NEW, byNew, ["lock"], tmp)]);
+  assert.deepEqual([newLock.status, newLock.stdout, newLock.stderr], [oldLock.status, oldLock.stdout, oldLock.stderr]);
+  assert.equal(oldLock.status, 0, oldLock.stderr);
+  assert.equal(readFile(byNew, LOCK_FILE), readFile(byOld, LOCK_FILE));
+  for (const root of [byOld, byNew]) repository(root);
+
+  const readers = [["check", "--phase", "design", "--format", "json"], ["check", "--phase", "design"], ["check"], ["lock", "--format", "json"]];
+  await Promise.all([byOld, byNew].flatMap((root) => readers.map((args) => same(root, args, tmp))));
+  // Against the base: text the same while nothing was lost; JSON the same but for the one key `base` this build adds.
+  const sameAgainstBase = async (root: string) => {
+    const [oldText, newText] = await both(root, ["check", "--phase", "design", "--base", "main"], tmp);
+    assert.deepEqual([newText.status, newText.stdout, newText.stderr], [oldText.status, oldText.stdout, oldText.stderr]);
+    return onlyBaseAdded(root, ["check", "--phase", "design", "--format", "json", "--base", "main"], tmp);
+  };
+  for (const root of [byOld, byNew]) assert.equal((await sameAgainstBase(root)).status, 0);
+
+  // A lock lifted in the working tree (its tag removed), re-recorded by the version that did not write the base's lock file: the new
+  // lock files are the same bytes again, and both refuse the lifted lock against the base alike.
+  for (const root of [byOld, byNew]) {
+    editFile(root, designFile("m"), (text) => text.replace(" * @final\n * @invariant empty", " * @invariant empty"));
+    // The entry taken out of the lock file by hand, the way a lock is lifted; `lock` then writes the file again.
+    const lock = JSON.parse(readFile(root, LOCK_FILE)) as { locks: { name: string }[] };
+    writeFile(root, LOCK_FILE, JSON.stringify({ ...lock, locks: lock.locks.filter(({ name }) => name !== "Quota") }));
+  }
+  const [oldRelock, newRelock] = await Promise.all([cage(NEW, byOld, ["lock"], tmp), cage(OLD, byNew, ["lock"], tmp)]);
+  assert.deepEqual([newRelock.status, newRelock.stdout], [oldRelock.status, oldRelock.stdout]);
+  assert.equal(readFile(byNew, LOCK_FILE), readFile(byOld, LOCK_FILE));
+  for (const root of [byOld, byNew]) {
+    const refused = await sameAgainstBase(root);
+    assert.equal(refused.status, 1);
+    assert.deepEqual((JSON.parse(refused.stdout) as { diagnostics: { code: string }[] }).diagnostics.map(({ code }) => code), ["E_LOCK_BASE"]);
+  }
+});
+
+/**
+ * Runs a command with `--base` in JSON on both and asserts that this build's report is 1.0.1's with exactly one
+ * top-level key more, `base`; returns this build's run.
+ */
+async function onlyBaseAdded(root: string, args: readonly string[], tmp: string): Promise<Run> {
+  const [old, now] = await both(root, args, tmp);
+  assert.equal(now.status, old.status, now.stderr);
+  assert.equal(now.stderr, old.stderr);
+  const [before, after] = [JSON.parse(old.stdout) as Record<string, unknown>, JSON.parse(now.stdout) as Record<string, unknown>];
+  assert.deepEqual(Object.keys(after).filter((key) => !(key in before)), ["base"]);
+  assert.deepEqual(Object.keys(before).filter((key) => !(key in after)), []);
+  const { base: _, ...rest } = after;
+  assert.deepEqual(rest, before);
+  return now;
+}
+
+/** Every key the 1.0.1 reference documents, each set to something other than its default. */
+const EVERY_KEY = {
+  version: 1,
+  tsconfig: "tsconfig.json",
+  designImportableTypes: [],
+  designs: ["src/**/*.cage.mdx"],
+  implementations: ["src/**/*.ts"],
+  tests: ["src/**/*.test.ts"],
+  exclude: ["**/node_modules/**", "**/generated/**"],
+  testAdapter: "node:test",
+  review: "require",
+  coverage: "off",
+  examples: "warn",
+  lint: { severity: { W_MODULE_SIZE: "error" }, limits: { contractsPerModule: 0, membersPerContract: 7, rulesPerContract: 7 }, historyPatterns: ["\\bformerly\\b"] },
+  reviewDependencies: { depth: 2, maxFiles: 30, exclude: ["src/vendor/**"] },
+  maxDiagnostics: 20,
+};
+
+/** @tests Cli
+ * @covers compatible-1-0 */
+test("every documented configuration key is read alike, and an unknown key is E_CONFIG for both", async (t) => {
+  const tmp = temporary(t);
+  const configure = (config: unknown) => {
+    const root = copyFixture(t, "quota-gherkin");
+    writeFile(root, ".cage/config.json", `${JSON.stringify(config, null, 2)}\n`);
+    return root;
+  };
+  const every = configure(EVERY_KEY);
+  const lintOff = configure({ ...EVERY_KEY, lint: false, maxDiagnostics: "all", testAdapter: "vitest" });
+  // A key 1.0.1 does not know, at the top and inside an object: what a later version adds must be opt-in for this reason.
+  const unknown = configure({ ...EVERY_KEY, hooks: { stop: "gate" } });
+  const nested = configure({ ...EVERY_KEY, reviewDependencies: { depth: 2, follow: "all" } });
+  const wrong = configure({ ...EVERY_KEY, review: "block", maxDiagnostics: -1 });
+  const commands = [["check", "--format", "json", "--max-diagnostics", "all"], ["check"], ["check", "--phase", "lint", "--format", "json"], ["gate"], ["review", "--format", "json"]];
+  const runs = await Promise.all([every, lintOff, unknown, nested, wrong].flatMap((root) => commands.map((args) => same(root, args, tmp, args[0] === "gate" ? stopInput(session()) : ""))));
+  const [checkEvery] = runs;
+  // The keys were applied, not ignored: the module is over its lint limit of no contract, an error now.
+  assert.deepEqual((JSON.parse(checkEvery.stdout) as { diagnostics: { code: string; severity: string }[] }).diagnostics.map(({ code, severity }) => `${code} ${severity}`), ["E_REVIEW_MISSING error", "W_MODULE_SIZE error"]);
+  for (const [root, field] of [[unknown, 'unknown field "hooks"'], [nested, '"reviewDependencies" must be']] as const) {
+    const run = await cage(OLD, root, ["check", "--format", "json"], tmp);
+    assert.equal(run.status, 2);
+    const { diagnostics } = JSON.parse(run.stdout) as { diagnostics: { code: string; message: string }[] };
+    assert.deepEqual(diagnostics.map(({ code }) => code), ["E_CONFIG"]);
+    assert.ok(diagnostics[0].message.includes(field), diagnostics[0].message);
+    // The gate of 1.0.1 blocks on it: a key it does not know stops every agent of a team member still on 1.0.1.
+    const gate = await cage(OLD, root, ["gate"], tmp, stopInput(session()));
+    assert.equal(gate.status, 2);
+    assert.ok(gate.stderr.includes("E_CONFIG"), gate.stderr);
+  }
+});
+
+const generator = path.join(import.meta.dirname, "..", "scripts", "generate-project.mjs");
+
+/** @tests Cli
+ * @covers compatible-1-0 */
+test("the JSON of check, review, graph and codes and every exit code are 1.0.1's, and check --base adds only its own key and lines", async (t) => {
+  const tmp = temporary(t);
+  const generated = scratchDirectory(t, "compat-generated");
+  const made = spawnSync(process.execPath, [generator, "--contracts", "8", "--out", generated], { encoding: "utf8" });
+  assert.equal(made.status, 0, made.stderr);
+  // Without --base: the same bytes (`check --format json` on the fixtures and this project is test/baseline.test.ts).
+  const commands = [
+    ["review", "--format", "json"], ["review", "--all", "--format", "json"], ["review", "Unit0001", "--format", "json"], ["review", "Unit0001", "Unit0002", "--format", "json", "--files", "all"],
+    ["graph", "--format", "json"], ["graph", "Unit0001", "--used-by", "--format", "json"], ["graph", "--format", "mermaid"],
+    ["codes"], ["codes", "--format", "json"], ["lock", "--format", "json"], ["check", "--format", "json", "--max-diagnostics", "0"],
+  ];
+  const [, , , , graph, , , codes, codesJson] = await Promise.all(commands.map((args) => same(generated, args, tmp)));
+  assert.equal(graph.status, 0);
+  assert.equal(codes.status, 0);
+  // `codes` takes no --format: both refuse it alike, a usage error.
+  assert.deepEqual([codesJson.status, codesJson.stdout], [2, ""]);
+
+  // Exit codes: success, a violated rule, a configuration error, an environment error, a usage error.
+  const quota = copyFixture(t, "quota-gherkin");
+  repository(quota);
+  const broken = (config: unknown) => {
+    const root = copyFixture(t, "quota-gherkin");
+    writeFile(root, ".cage/config.json", JSON.stringify(config));
+    return root;
+  };
+  const exits: [string, string[], number][] = [
+    [generated, ["check"], 0],
+    [quota, ["check"], 1],
+    [broken({ version: 2 }), ["check"], 2],
+    [broken({ version: 1, tsconfig: "missing.json" }), ["check"], 2],
+    [quota, ["check", "--base", "no-such-revision"], 2],
+    [quota, ["check", "--no-such-option"], 2],
+    [quota, ["no-such-command"], 2],
+    [quota, ["review", "NoSuchContract", "--format", "json"], 1],
+  ];
+  const ran = await Promise.all(exits.map(([root, args]) => same(root, args, tmp)));
+  assert.deepEqual(ran.map(({ status }) => status), exits.map(([, , status]) => status));
+
+  // With --base and nothing lost: JSON one key more, text and gate the same.
+  await onlyBaseAdded(quota, ["check", "--format", "json", "--base", "main"], tmp);
+  await same(quota, ["check", "--base", "main"], tmp);
+  // With a rule removed: this build's text is 1.0.1's with the comparison before the summary line and the summary
+  // saying what it found; its JSON one key more; the gate prints what 1.0.1 printed.
+  editFile(quota, "src/quota.cage.mdx", (text) => text.replace(/\n {2}@Quota\.take\n {2}Rule: consume[\s\S]*?(?=\n```)/, ""));
+  const [oldText, newText] = await both(quota, ["check", "--base", "main"], tmp);
+  assert.equal(newText.status, oldText.status);
+  const summary = oldText.stdout.trimEnd().split("\n").at(-1)!;
+  const commit = git(quota, "rev-parse", "--short=12", "main").trim();
+  const block = [
+    `Compared with main (${commit}):`,
+    `  removed guarantee Quota.consume (base src/quota.cage.mdx:${find(git(quota, "show", "main:src/quota.cage.mdx"), "Rule: consume")})`,
+    `    with its test "MemoryQuota > takes exactly one send" (base src/quota.test.ts:${find(readFile(quota, "src/quota.test.ts"), 'it("takes exactly one send"')})`,
+    "  added: 0 guarantees, 0 test links, not listed",
+  ];
+  assert.equal(newText.stdout, oldText.stdout.replace(`${summary}\n`, [...block, `${summary} Against main: 1 guarantee removed.`, ""].join("\n")));
+  await onlyBaseAdded(quota, ["check", "--format", "json", "--base", "main"], tmp);
+  await same(quota, ["gate", "--base", "main"], tmp, stopInput(session()));
+});
+
+/** The line of the first line holding `needle`, counted independently of the harness. */
+function find(text: string, needle: string): number {
+  const at = text.split("\n").findIndex((line) => line.includes(needle));
+  assert.ok(at >= 0, `${needle} not found`);
+  return at + 1;
+}
+
+/** The installed `cage` of a project as a hook finds it: a script that runs one of the two CLIs. */
+function install(root: string, cli: string): void {
+  const bin = path.join(root, "node_modules", ".bin", "cage");
+  writeFile(root, "node_modules/.bin/cage", `#!/bin/sh\nexec '${process.execPath}' '${cli}' "$@"\n`);
+  fs.chmodSync(bin, 0o755);
+}
+
+/** The quota fixture before `init`: no configuration, its own repository, with a CLI installed. */
+function uninitialised(t: TestContext, cli: string): string {
+  const root = copyFixture(t, "quota-gherkin");
+  fs.rmSync(path.join(root, ".cage"), { recursive: true });
+  fs.rmSync(path.join(root, "review-findings.json"));
+  git(root, "init", "--quiet", "--initial-branch=main");
+  assert.equal(fs.realpathSync(git(root, "rev-parse", "--show-toplevel").trim()), fs.realpathSync(root));
+  install(root, cli);
+  return root;
+}
+
+/** The Stop hook commands `init` wrote: Claude Code's from its settings, Codex's from its TOML. */
+function hookCommands(root: string): { claude: string; codex: string } {
+  const settings = JSON.parse(readFile(root, ".claude/settings.json")) as { hooks: { Stop: { hooks: { command: string }[] }[] } };
+  const [claude] = settings.hooks.Stop.flatMap(({ hooks }) => hooks.map(({ command }) => command));
+  const codex = /^command = (".*")$/m.exec(readFile(root, ".codex/config.toml"));
+  assert.ok(codex, readFile(root, ".codex/config.toml"));
+  return { claude, codex: JSON.parse(codex[1]) as string };
+}
+
+/** @tests Cli
+ * @covers compatible-1-0 */
+test("the hooks 1.0.1's init wrote run this build's gate with the same exit code and feedback, and this build's init changes nothing there", async (t) => {
+  const tmp = temporary(t);
+  const AGENTS = ["init", "--agent", "claude", "--agent", "codex"];
+  const [byOld, byNew] = [uninitialised(t, OLD), uninitialised(t, NEW)];
+  const [oldInit, newInit] = await Promise.all([cage(OLD, byOld, AGENTS, tmp), cage(NEW, byNew, AGENTS, tmp)]);
+  assert.deepEqual([newInit.status, newInit.stdout, newInit.stderr], [oldInit.status, oldInit.stdout, oldInit.stderr]);
+  assert.equal(oldInit.status, 0, oldInit.stdout);
+  // The same files, byte for byte: configuration, settings, Codex configuration, CLAUDE.md, AGENTS.md, skills.
+  const written = files(byOld);
+  assert.deepEqual(files(byNew), written);
+  assert.deepEqual(Object.keys(written).filter((file) => !file.startsWith("src/")).sort(), [
+    ".agents/skills/cage-design/SKILL.md", ".agents/skills/cage-review/SKILL.md", ".cage/config.json", ".claude/settings.json",
+    ".claude/skills/cage-design/SKILL.md", ".claude/skills/cage-review/SKILL.md", ".codex/config.toml", "AGENTS.md", "CLAUDE.md", "package.json", "tsconfig.json",
+  ]);
+
+  // The commands 1.0.1 wrote, run as each environment runs them, with 1.0.1 installed and then this build.
+  const { claude, codex } = hookCommands(byOld);
+  const stop = async (cli: string) => {
+    install(byOld, cli);
+    const env = { CLAUDE_PROJECT_DIR: byOld, TMPDIR: tmp };
+    return [
+      await exec("/bin/sh", ["-c", claude], { cwd: byOld, env, stdin: stopInput(session()) }),
+      await exec("/bin/sh", ["-c", codex], { cwd: byOld, env: { TMPDIR: tmp }, stdin: stopInput(session()) }),
+    ];
+  };
+  const passing = [await stop(OLD), await stop(NEW)];
+  assert.deepEqual(passing[1], passing[0]);
+  assert.deepEqual(passing[0].map(({ status }) => status), [0, 0]);
+  fs.rmSync(path.join(byOld, "src/memory-quota.ts"));
+  const blocking = [await stop(OLD), await stop(NEW)];
+  assert.deepEqual(blocking[1], blocking[0]);
+  assert.deepEqual(blocking[0].map(({ status }) => status), [2, 2]);
+  assert.ok(blocking[0][0].stderr.startsWith("cage gate: blocked"), blocking[0][0].stderr);
+
+  // This build's init over the project 1.0.1 initialised keeps every file and says what 1.0.1's own second run says.
+  install(byNew, OLD);
+  for (const agents of [AGENTS, ["init", "--agent", "none"]]) {
+    const before = [files(byOld), files(byNew)];
+    const [again, over] = await Promise.all([cage(OLD, byNew, agents, tmp), cage(NEW, byOld, agents, tmp)]);
+    assert.deepEqual([over.status, over.stdout, over.stderr], [again.status, again.stdout, again.stderr]);
+    assert.equal(over.status, 0, over.stdout);
+    assert.deepEqual([files(byOld), files(byNew)], before);
+  }
+});
+
+/** @tests Cli
+ * @covers compatible-1-0 */
+test("the gate's block counter of a session is one file that either version reads and carries on", async (t) => {
+  const tmp = temporary(t);
+  // Under "review": "require" a contract without a review blocks the gate.
+  const root = copyFixture(t, "quota-gherkin");
+  const counter = (id: string) => path.join(tmp, `cage-gate-${id}-${crypto.createHash("sha256").update(path.resolve(root)).digest("hex").slice(0, 12)}`);
+  const releases: string[] = [];
+  for (const order of [[OLD, NEW, OLD, NEW], [NEW, OLD, NEW, OLD]]) {
+    const id = session();
+    const seen: [number | null, string | null][] = [];
+    for (const [at, cli] of order.entries()) {
+      const run = await cage(cli, root, ["gate"], tmp, stopInput(id, at > 0));
+      seen.push([run.status, fs.existsSync(counter(id)) ? fs.readFileSync(counter(id), "utf8") : null]);
+      if (at === 3) releases.push(run.stderr);
+    }
+    // Three blocks counted in one file whichever version counted, and the fourth stop is let go.
+    assert.deepEqual(seen, [[2, "1"], [2, "2"], [2, "3"], [0, "3"]]);
+    assert.deepEqual(fs.readdirSync(tmp).filter((name) => name.startsWith("cage-gate-")), [path.basename(counter(id))]);
+    fs.rmSync(counter(id));
+  }
+  assert.equal(releases[1], releases[0]);
+  assert.ok(releases[0].startsWith("cage gate: `cage check` still fails after 3 attempts; letting the agent stop.\n"), releases[0]);
+
+  // A stop that passes removes the counter, whichever version counted the blocks.
+  for (const [blocker, passer] of [[OLD, NEW], [NEW, OLD]]) {
+    const id = session();
+    const project = copyFixture(t, "quota-gherkin");
+    const blocked = await cage(blocker, project, ["gate"], tmp, stopInput(id));
+    assert.equal(blocked.status, 2);
+    const name = `cage-gate-${id}-${crypto.createHash("sha256").update(path.resolve(project)).digest("hex").slice(0, 12)}`;
+    assert.ok(fs.existsSync(path.join(tmp, name)));
+    const recorded = await cage(passer, project, ["review", "--record", await verdictFile(passer, project, tmp)], tmp);
+    assert.equal(recorded.status, 0, recorded.stderr);
+    assert.equal((await cage(passer, project, ["gate"], tmp, stopInput(id, true))).status, 0);
+    assert.ok(!fs.existsSync(path.join(tmp, name)));
+  }
+});

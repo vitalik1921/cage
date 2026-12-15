@@ -439,6 +439,33 @@ Feature: Keeping TypeScript specs, code and tests in sync
       Then only blocking diagnostics appear in that feedback
 
   @Cli
+  Rule: compatible-1-0 — Files a project keeps that 1.0.x wrote — reviews, locks, the configuration, the hooks and agent files of `init`, the gate's block counter — are read with the same result as 1.0.x reads them, and the files this version writes are readable by 1.0.x with the same result, unless the reference's compatibility table names the exception.
+    Example: a review file recorded or accepted by either version is the same bytes, and each version reads the other's with the same report
+      Given two copies of a project, one reviewed and one accepted by 1.0.1 and the others by this build from the same verdict
+      When check, gate, the review index and a review packet of each version read each file, also after the reviewed material changed
+      Then the files are byte-identical and every report, exit code and stderr is the same
+    Example: a lock file written by either version is the same bytes, and check and check --base of each read the other's alike
+      Given locks recorded by each version on equal projects committed as the base, and a lock then lifted and recorded by the other version
+      When check, lock and check --base of each version read them
+      Then the lock files are byte-identical, the reports are the same, and the JSON of check --base differs only by this build's base key
+    Example: every documented configuration key is read alike, and an unknown key is E_CONFIG for both
+      Given configurations with every documented key, with lint off, with an unknown key at the top and inside an object, and with wrong values
+      When check, its lint phase, gate and review of each version read them
+      Then the reports are the same, and an unknown key is E_CONFIG with exit 2 that blocks the gate of 1.0.1
+    Example: the JSON of check, review, graph and codes and every exit code are 1.0.1's, and check --base adds only its own key and lines
+      Given a generated project and the quota project in a repository
+      When review, graph, codes and lock print JSON, each kind of exit is provoked, and check --base runs before and after a rule is removed
+      Then the output is the same, and check --base differs only by the base key in JSON and by its comparison lines and summary in text
+    Example: the hooks 1.0.1's init wrote run this build's gate with the same exit code and feedback, and this build's init changes nothing there
+      Given a project initialised for Claude Code and Codex by 1.0.1 and one by this build
+      When the Stop hook commands run with either version installed on a passing and a blocking project, and this build's init runs over the 1.0.1 project
+      Then the files written are byte-identical, every stop exits and says the same, and init keeps every file and reports what 1.0.1 reports
+    Example: the gate's block counter of a session is one file that either version reads and carries on
+      Given a project whose gate blocks
+      When the two versions stop in turn within one session, and a passing stop follows blocks counted by the other version
+      Then the blocks count one, two, three in one file, the fourth stop is let go with the same feedback, and the passing stop removes the file
+
+  @Cli
   Rule: profile-neutral — With `CAGE_PROFILE` naming a file, a command prints the same report with its diagnostics in the same order, writes the same files and ends with the same exit code as without it; the measurements go only to the named file, and a file that cannot be written changes nothing.
     Example: a profiled run prints and exits exactly as an unprofiled one and writes its measurements only to the named file
       Given a project and a profile file outside it
@@ -547,9 +574,9 @@ Feature: Keeping TypeScript specs, code and tests in sync
       When the child's invariant moves up into the parent, and when the parent's moves down into the child
       Then moving up loses nothing, and moving down loses only the parent's own guarantee, without the child's test
     Example: an unreadable document withholds only the losses it could decide, and a contract it does not name is stated as removed
-      Given a parent with three children, and a contract of its own elsewhere
-      When the parent loses a guarantee while one child's document cannot be read, and when the other contract is deleted while a document that does not name it cannot be read
-      Then the removal is stated for the parent and the readable children and withheld for the unreadable one, and the deleted contract's removal is stated
+      Given a parent with three children, a contract of its own elsewhere, and a contract with invariants alone in its module
+      When the parent loses a guarantee while one child's document cannot be read, when the other contract is deleted while a document that does not name it cannot be read, and when the lone contract is renamed while an unread document of the branch names its old name or one of the base names its new name
+      Then the removal is stated for the parent and the readable children and withheld for the unreadable one, the deleted contract's removal is stated, and the renamed contract is never paired: its loss is withheld and counted once beside the branch's document, and stated with the added guarantee counted beside the base's
     Example: a test retitled and changed at once is one fact, and tests with computed titles stay apart
       Given a linked test, linked tests in a suite whose titles are computed, and a test in a suite with a computed title
       When the test is retitled to a computed title and its body changed, and of the computed tests one is deleted, one edited, one skipped, one retitled and one moved to another file, and the computed suite title changes
@@ -568,12 +595,12 @@ Feature: Keeping TypeScript specs, code and tests in sync
       Then each is one fact naming the contract it no longer reaches, the declaration, and what changed there
     Example: a contract without invariants of its own renamed alone in its module is a rename, and two such are not paired
       Given two contracts without invariants of their own extending one parent, and a test of one of them
-      When one is renamed and its test follows, when both are renamed, and when one is renamed to extend another contract
+      When one is renamed and its test follows, when both are renamed, when one is renamed to extend another contract, and when one is renamed into another module
       Then the first is a rename and nothing is lost, and the others are removals
     Example: each unreadable file says what depends on it, and the section counts each withheld loss once
-      Given three contracts in three modules
-      When one is deleted while the documents of the other two, both naming it, cannot be read
-      Then each document says what depends on it, and the total counts the deleted contract's guarantee once
+      Given three contracts in three modules, one of them with a linked test
+      When it is deleted with its test while the documents of the other two, both naming it, cannot be read
+      Then each document says what depends on it, and the total counts the deleted contract's guarantee and its test link once each
     Example: on random projects and edits, the stated losses and what is withheld are exactly the guarantees and test links lost
       Given a thousand generated projects with inheritance chains, families, Gherkin rules, tests and several documents per module
       When each is edited at random and sometimes one of its files cannot be read

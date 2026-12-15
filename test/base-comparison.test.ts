@@ -720,6 +720,27 @@ test("an unreadable document withholds only the losses it could decide, and a co
   const named = compareFiles(before, { ...withoutLone, [designFile("spare")]: "# Spare, maybe Lone\n\n<div>\n" }).report;
   assert.deepEqual(named.removed, []);
   assert.deepEqual(named.notCompared.map(({ withholds }) => withholds), [{ guarantees: 2, links: 0 }]);
+
+  // Alpha renamed Beta while an unread document of the branch names Alpha: it may still declare Alpha, so no rename
+  // is paired, and Alpha's loss is withheld, counted once.
+  const alpha = files({ greek: mdx(declare("Alpha", "a1")), spare: mdx(declare("Spare", "s1")) });
+  const beta = { ...alpha, [designFile("greek")]: mdx(declare("Beta", "a1")) };
+  const branchNames = compareFiles(alpha, { ...beta, [designFile("spare")]: "# Spare, maybe Alpha\n\n<div>\n" });
+  assert.deepEqual([branchNames.report.removed, branchNames.report.moved], [[], []]);
+  assert.equal(branchNames.text.length, 2, branchNames.text.join("\n"));
+  assert.equal(branchNames.text[0], "  withheld: 2 lost guarantees and 0 lost test links, which depend on files not compared");
+  assert.ok(branchNames.text[1].startsWith(`  not compared: ${designFile("spare")}: `) && branchNames.text[1].endsWith("; 2 guarantees and 0 test links depend on it"), branchNames.text[1]);
+  assert.deepEqual(branchNames.report.notCompared.map(({ side, file, withholds }) => ({ side, file, withholds })), [{ side: "branch", file: designFile("spare"), withholds: { guarantees: 2, links: 0 } }]);
+  assert.deepEqual([branchNames.report.counts.withheldGuarantees, branchNames.report.counts.withheldLinks], [2, 0]);
+  // An unread document of the base names Beta: Beta may have been there, so no rename is paired; Alpha's loss is
+  // stated, and Beta's guarantee is counted as added.
+  const baseNames = compareFiles({ ...alpha, "src/other/other.cage.mdx": "# Other, maybe Beta\n\n<div>\n" }, beta);
+  assert.deepEqual(baseNames.report.moved, []);
+  assert.deepEqual(baseNames.report.removed.map(({ kind, contract, id }) => `${kind} ${contract}.${id}`), ["guarantee Alpha.a1"]);
+  assert.deepEqual(baseNames.text.slice(0, 2), [`  removed guarantee Alpha.a1 (base ${designFile("greek")}:${line(alpha[designFile("greek")], "@invariant a1")})`, "  added: 1 guarantee, 0 test links, not listed"]);
+  assert.equal(baseNames.text.length, 3, baseNames.text.join("\n"));
+  assert.ok(baseNames.text[2].startsWith("  not compared: base src/other/other.cage.mdx: "), baseNames.text[2]);
+  assert.deepEqual([baseNames.report.counts.addedGuarantees, baseNames.report.counts.withheldGuarantees], [1, 0]);
 });
 
 /** @tests Cli
@@ -806,21 +827,28 @@ test("a contract without invariants of its own renamed alone in its module is a 
   const moved = compareFiles(spare, { ...spare, [designFile("kids")]: mdx(`import type { Parent, Spare } from "../parent/parent.cage.mdx";`, extending("Kid", "Spare"), extending("K2", "Parent")), ...tests("Kid") }).report;
   assert.deepEqual(moved.moved, []);
   assert.deepEqual(moved.removed.filter((fact) => fact.kind === "extends").map(({ contract, gone }) => `${contract} ${gone}`), ["K1 true"]);
+  // Renamed into another module: alone there, but not in its own module, so a removal.
+  const elsewhere = compareFiles(before, { ...before, [designFile("kids")]: kids("K2"), [designFile("j")]: kids("Kid"), ...tests("Kid") });
+  assert.deepEqual(elsewhere.report.moved, []);
+  assert.deepEqual(elsewhere.report.removed.map(({ kind, contract, gone }) => `${kind} ${contract} ${gone}`), ["extends K1 true"]);
+  assert.ok(elsewhere.text[0].startsWith("  removed contract K1, which carried 1 guarantee of Parent: pp (base "), elsewhere.text.join("\n"));
 });
 
 /** @tests Cli
  * @covers base-losses */
 test("each unreadable file says what depends on it, and the section counts each withheld loss once", () => {
-  const before = files({ lone: mdx(declare("Lone", "l1")), a: mdx(declare("A", "a1")), b: mdx(declare("B", "b1")) });
-  const { [designFile("lone")]: _, ...after } = before;
+  const LONE_TESTS = "src/lone/lone.test.ts";
+  const before = files({ lone: mdx(declare("Lone", "l1")), a: mdx(declare("A", "a1")), b: mdx(declare("B", "b1")) }, { [LONE_TESTS]: testFile(suite("lone", "Lone", { t: "l1" })) });
+  const { [designFile("lone")]: _, [LONE_TESTS]: __, ...after } = before;
   const unreadable = (text: string) => text.replace("What the module is for.", "Maybe Lone.\n\n<div>");
   const { report, text } = compareFiles(before, { ...after, [designFile("a")]: unreadable(after[designFile("a")]), [designFile("b")]: unreadable(after[designFile("b")]) });
   assert.deepEqual(report.removed, []);
-  // Lone depends on both files: each says so, and it is one withheld guarantee with A's and B's own.
-  assert.deepEqual(report.notCompared.map(({ file, withholds }) => ({ file, withholds })), [{ file: designFile("a"), withholds: { guarantees: 2, links: 0 } }, { file: designFile("b"), withholds: { guarantees: 2, links: 0 } }]);
-  assert.deepEqual([report.counts.withheldGuarantees, report.counts.withheldLinks], [3, 0]);
-  assert.ok(text.includes("  withheld: 3 lost guarantees and 0 lost test links, which depend on files not compared"), text.join("\n"));
-  assert.ok(text.some((printed) => printed.includes(`${designFile("a")}`) && printed.includes("2 guarantees and 0 test links depend on it")), text.join("\n"));
+  // Lone depends on both files: each says so, and it is one withheld guarantee with A's and B's own, and one withheld
+  // test link, its test's, though both files withhold it.
+  assert.deepEqual(report.notCompared.map(({ file, withholds }) => ({ file, withholds })), [{ file: designFile("a"), withholds: { guarantees: 2, links: 1 } }, { file: designFile("b"), withholds: { guarantees: 2, links: 1 } }]);
+  assert.deepEqual([report.counts.withheldGuarantees, report.counts.withheldLinks], [3, 1]);
+  assert.ok(text.includes("  withheld: 3 lost guarantees and 1 lost test link, which depend on files not compared"), text.join("\n"));
+  assert.ok(text.some((printed) => printed.includes(`${designFile("a")}`) && printed.includes("2 guarantees and 1 test link depend on it")), text.join("\n"));
 });
 
 /** @tests Cli
