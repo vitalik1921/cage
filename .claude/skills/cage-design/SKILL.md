@@ -85,12 +85,30 @@ Use `@family` for promises shared by several implementations, and one concrete `
 
 ### Names and rules across modules
 
-Before changing contracts, or adding one next to those it will use, run `cage context <Name…>` for them (or `cage context --files <changed files…>`): it prints the sections of `.cage/context.md` that link it, its rules with linked tests, direct dependencies and consumers, its module's Glossary terms and the shared `.cage/glossary.md` entries the prose links, with aliases and recorded distinctions. Read `.cage/glossary.md` too when it exists. The CLI compares no meanings; you do:
+The CLI compares no meanings; you do. *Owning module* below is the module and contract a concept belongs to; the *domain owner* is the person who decides for that business area.
 
-- Compare each concept you add or change — a contract, a `@data` type, a Glossary term, a Rule — with the existing ones by meaning, not spelling: what identifies it (ID, key), who owns it (module, contract), its lifecycle (what creates, changes and ends it), and for a rule its conditions and outcome. Look both ways: two names for one thing (`Tenant` here and `Workspace` there with the same owner, ID and lifecycle), and one name for two things. Look for rules with opposite outcomes under the same conditions (one allows delivery after a pause, another forbids it).
-- Identical wording does not make two names one thing; different wording of one name is no conflict by itself; one name qualified in different domains (`Billing.Account`, `Mail.Account`) is allowed.
-- Raise only a grounded finding: two sources (`path:line` each), a concrete scenario where they meet or contradict, and a proposed action (an alias, a `Distinct from:` entry, a qualified name, rules to reconcile). Where owner, ID, lifecycle or a condition is not stated, ask an open question instead of proposing.
-- Never rename an API, merge types or change a rule because of a finding: whether two names are one thing is the domain owner's decision. Once a person decides, record it in `.cage/glossary.md` (`- Aliases: Tenant` under the entry, or `- Distinct from: Billing.Account — reason`), so it is in the context next time. A decision recorded there is closed: raise it again only when its grounds changed.
+Gather:
+
+- `cage context <Name…>` for the contracts you change; for a new contract, for the contracts it will use or whose terms it shares (`cage graph` lists them all when it uses none); or `cage context --files <changed files…>`. It prints the sections of `.cage/context.md` that link a contract, its rules with linked tests, direct dependencies and consumers, its module's prose and Glossary terms, and the `.cage/glossary.md` entries the prose links, with aliases and distinctions.
+- That is only what is linked. Search the other designs and `.cage/glossary.md` for the same entity or operation as well — its names and likely synonyms, its ID type, its key verbs (`grep -rn -i -E "refund|RefundId" --include=*.cage.mdx . .cage/glossary.md`): two modules that never link each other can still contradict.
+
+Compare each concept you add or change — a contract, a `@data` type, a Glossary term, a Rule — with what you found, by meaning, not spelling: what identifies it (ID, key), its owning module, its lifecycle (what creates, changes and ends it), and for a rule its conditions and outcome.
+
+- Both ways: two names for one thing (a `Client` in one module and a `Customer` in another, both created by the same registration and keyed by the same id), and one name for two things.
+- Rules with opposite outcomes under conditions that can hold at once, in whatever words (one module refunds an order within 14 days of purchase, another refuses any refund once the order has shipped: shipped on day 2, returned on day 5).
+- Identical wording does not make two names one thing; different wording of one name is no conflict by itself; one name qualified in different domains (`Catalog.Item`, `Order.Item`) is allowed.
+
+Report:
+
+- Only a grounded finding: two sources (`path:line` each; the plan you were given counts as one), a concrete scenario where they meet or contradict, and a proposed action (an alias, a `Distinct from:` entry, a qualified name, rules to reconcile). Where identity, owning module, lifecycle or a condition is not stated, ask an open question that names what is missing. No finding without grounds, and none that would change nothing.
+- An unresolved finding stays visible: put it under the design's `## Open questions` with both sources, and name it in your report as a decision for the domain owner.
+- Never rename an API, merge types or change a rule because of a finding.
+
+Record a decision only after the domain owner has made it explicitly, never on your own:
+
+- A name: in `.cage/glossary.md`, `- Aliases: Client` under the entry, or `- Distinct from: Catalog.Item — reason`.
+- A rule: one line of prose after the `gherkin design` block of the module whose rule is new or changed, linking the other contract: `Does not conflict with [Returns](cage:Returns): the refund window counts from delivery.` (or which rule prevails, and why). Then remove its Open question.
+- A decision recorded in either place is closed: do not raise it again unless its grounds changed.
 
 Rules of a `ts design` block:
 
@@ -136,4 +154,4 @@ Drafts are never designs: `cage check` and the gate ignore them, and no code may
 
 ## 4. Report
 
-Say which contracts you wrote, which invariants, which files you put in `.cageignore` and why, what is in "Open questions", and the findings and open questions about names and rules, each with its sources. The design is reviewed next (`cage review`); write it so that a stranger can judge it.
+Say which contracts you wrote, which invariants, which files you put in `.cageignore` and why, what is in "Open questions", and the findings and open questions about names and rules, each with its sources, naming those that wait for the domain owner's decision. The design is reviewed next (`cage review`); write it so that a stranger can judge it.
