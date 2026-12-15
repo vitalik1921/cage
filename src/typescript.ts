@@ -171,6 +171,13 @@ export interface Overlay {
 }
 
 /**
+ * Whether an overlay shares, between the questions of one run, the package scopes it has read and the answers of
+ * `resolveFrom`. Internal: the tests turn it off to compare every answer with one worked out afresh; neither a CLI
+ * option nor configuration reaches it.
+ */
+export const overlayResolutionSharing = { enabled: true };
+
+/**
  * A compiler host that serves in-memory texts in place of the disk: the
  * files need not exist, and a stale file on disk is never read instead of
  * them. File existence, reads and module resolution all go through it.
@@ -185,6 +192,12 @@ export function createOverlay(ts: TypeScript, options: ts.CompilerOptions, initi
   const key = (fileName: string) => base.getCanonicalFileName(path.resolve(fileName));
   const moduleResolutions = ts.createModuleResolutionCache(base.getCurrentDirectory(), base.getCanonicalFileName, options);
   const typeResolutions = ts.createTypeReferenceDirectiveResolutionCache(base.getCurrentDirectory(), base.getCanonicalFileName, options);
+  const sharing = overlayResolutionSharing.enabled;
+  // The module format of a file comes from the nearest package.json: read through the package scopes module resolution
+  // already keeps, not again for every question. `resolveFrom` answers depend only on the specifier and the file as
+  // written (its directory, its format); both caches belong to this overlay generation, like the resolution caches.
+  const packageScopes = sharing ? moduleResolutions.getPackageJsonInfoCache() : undefined;
+  const resolvedFrom = new Map<string, string | undefined>();
   const files = new Map<string, string>();
   // The directories of in-memory files, and their parents: module resolution asks before it looks for a file.
   const directories = new Set<string>();
@@ -196,6 +209,7 @@ export function createOverlay(ts: TypeScript, options: ts.CompilerOptions, initi
     // preferred target. A cache belongs only to this overlay generation.
     moduleResolutions.clear();
     typeResolutions.clear();
+    resolvedFrom.clear();
     for (const [fileName, text] of added) {
       files.set(key(fileName), text);
       parsed.delete(key(fileName));
@@ -245,7 +259,13 @@ export function createOverlay(ts: TypeScript, options: ts.CompilerOptions, initi
       return span("ts.create-program", () => ts.createProgram({ rootNames, options: alternative?.options ?? options, host, oldProgram: alternative?.oldProgram }), () => programKey(rootNames, alternative?.options ?? options));
     },
     resolveModule: (specifier, from) => resolve(specifier.text, from.fileName, ts.getModeForUsageLocation(from, specifier, options)),
-    resolveFrom: (specifier, fromFile) => resolve(specifier, fromFile, span("ts.implied-node-format", () => ts.getImpliedNodeFormatForFile(fromFile, undefined, host, options), fromFile)),
+    resolveFrom: (specifier, fromFile) => {
+      const known = `${fromFile}\0${specifier}`;
+      if (sharing && resolvedFrom.has(known)) return resolvedFrom.get(known);
+      const resolved = resolve(specifier, fromFile, span("ts.implied-node-format", () => ts.getImpliedNodeFormatForFile(fromFile, packageScopes, host, options), fromFile));
+      if (sharing) resolvedFrom.set(known, resolved);
+      return resolved;
+    },
     resolveModuleFull,
     resolveTypeReference: (name, fromFile, mode) => {
       return span("ts.resolve-type-reference", () => ts.resolveTypeReferenceDirective(name, fromFile, options, host, undefined, typeResolutions, mode).resolvedTypeReferenceDirective, () => `${name}\0${path.dirname(fromFile)}\0${mode}`);
