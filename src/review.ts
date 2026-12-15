@@ -6,7 +6,7 @@ import { compareDiagnostics, compareText, hasErrors, type Diagnostic } from "./d
 import { checkImplementationPhase, type ImplementationPhaseOptions, type ImplementationPhaseResult } from "./implementation-phase.ts";
 import { toProjectPath } from "./location.ts";
 import { collectMaterial, createFileReader, externalUses, fingerprintOf, partsForReview, type ExternalUse, type FileReader, type Material, type MaterialPart, type PacketFile } from "./review-material.ts";
-import { ASSESSMENTS, countAssessments, findsFault, firstSentence, notesOf, readReviewFile, materialErrors, VERDICTS_SCHEMA, type Assessment, type Finding, type ReviewEntry } from "./review-record.ts";
+import { ASSESSMENTS, countAssessments, describeDeclarationFile, findsFault, firstSentence, notesOf, readReviewFile, materialErrors, VERDICTS_SCHEMA, type Assessment, type Finding, type ReviewEntry } from "./review-record.ts";
 import type { Overlay, TypeScript } from "./typescript.ts";
 import { groupReviews, reviewCommand, type ReviewGroup } from "./review-groups.ts";
 import { reviewReferences } from "./review-references.ts";
@@ -692,7 +692,7 @@ function importsOutside(
 /** A changed part in one line: what it is, where, and what happened to it. */
 function describeChange(change: ChangedPart, file: (path: string) => string = (path) => path): string {
   const where = change.line === undefined ? file(change.file) : `${file(change.file)}:${change.line}`;
-  const what = change.kind === "contract" ? "the contract declaration" : change.kind === "design" ? "the prose of the design" : change.kind === "implementation" ? `implementation ${change.name}` : change.kind === "test" ? `test "${change.name}"` : change.kind === "package" ? `the types of package ${change.name}` : change.kind === "declaration" ? `declaration file ${change.name}` : "dependency";
+  const what = change.kind === "contract" ? "the contract declaration" : change.kind === "design" ? "the prose of the design" : change.kind === "implementation" ? `implementation ${change.name}` : change.kind === "test" ? `test "${change.name}"` : change.kind === "package" ? `the types of package ${change.name}` : change.kind === "declaration" ? describeDeclarationFile(`${change.name}`) : "dependency";
   return `${what} ${change.change} (${where})`;
 }
 

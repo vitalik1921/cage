@@ -130,3 +130,62 @@ test("following an augmentation into another package never authorizes that packa
     assert.ok(errors(root).some((d) => d.code === "E_DESIGN_IMPORT" && d.message.includes("not inside an installed package")), compiler);
   }
 });
+
+/**
+ * The reader project with an adequate review recorded under `"review": "require"`, whose package type reaches
+ * `src/globals.ts`, its helper `src/state.ts` (an ordinary source file with a function) and the script global
+ * `src/ambient.d.ts`; then `edit` and the stale review's wording in check, the gate and the review index.
+ */
+function changedWording(t: TestContext, edit: (root: string) => void): { check: string[]; gate: string[]; index: string[] } {
+  const root = project(t, "typescript", {
+    "src/globals.ts": 'import type { State } from "./state.ts";\nexport {};\ndeclare global { interface Window { cageState: State } }\n',
+    "src/state.ts": 'export function makeState() {\n  return { kind: "text" as const };\n}\nexport type State = ReturnType<typeof makeState>;\n',
+    "src/ambient.d.ts": "interface Window { extra: string }\n",
+  });
+  editFile(root, ".cage/config.json", (s) => JSON.stringify({ ...JSON.parse(s), review: "require" }));
+  const before = packet(root);
+  for (const file of ["src/globals.ts", "src/state.ts", "src/ambient.d.ts", "node_modules/browser-api/index.d.ts"]) assert.ok(before.files.some((f) => f.path === file), file);
+  writeFile(root, "verdict.json", JSON.stringify({ version: 1, verdicts: before.contracts.map((c) => ({ contract: c.contract, fingerprint: c.fingerprint, findings: [{ invariant: null, assessment: "adequate", reason: "Fixture attestation used only to test the wording.", evidence: "src/reader/impl.ts:1", suggestedChange: null }] })) }));
+  assert.equal(cli(root, "review", "--record", "verdict.json").code, 0);
+  fs.rmSync(path.join(root, "verdict.json"));
+  assert.deepEqual(errors(root), []);
+  edit(root);
+  const check = cli(root, "check").stdout.split("\n").filter((line) => line.startsWith("  - "));
+  const gate = cli(root, "gate").stderr.split("\n").filter((line) => line.startsWith("  Changed: "));
+  const index = cli(root, "review").stdout.split("\n").filter((line) => line.startsWith("- Reader: "));
+  return { check, gate, index };
+}
+
+/** @tests Cli
+ * @covers review-stale */
+test("a changed project source file that package types reach is named a project source file, not a package declaration file", (t) => {
+  // Only the body of a function changes; the file is no declaration file and belongs to no package.
+  const said = changedWording(t, (root) => editFile(root, "src/state.ts", (s) => s.replace('  return { kind: "text" as const };', '  const kind = "text" as const;\n  return { kind };')));
+  assert.deepEqual(said, {
+    check: ["  - project source file src/state.ts changed"],
+    gate: ["  Changed: 1 project source file in src/state.ts."],
+    index: ["- Reader: project source file src/state.ts changed (src/state.ts)"],
+  });
+});
+
+/** @tests Cli
+ * @covers review-stale */
+test("a changed ambient declaration file of the project is named a project declaration file", (t) => {
+  const said = changedWording(t, (root) => editFile(root, "src/ambient.d.ts", (s) => s.replace("extra: string", "extra: string; more: number")));
+  assert.deepEqual(said, {
+    check: ["  - project declaration file src/ambient.d.ts changed"],
+    gate: ["  Changed: 1 project declaration file in src/ambient.d.ts."],
+    index: ["- Reader: project declaration file src/ambient.d.ts changed (src/ambient.d.ts)"],
+  });
+});
+
+/** @tests Cli
+ * @covers review-stale */
+test("a changed declaration file of an installed package is named by its package, version and path", (t) => {
+  const said = changedWording(t, (root) => editFile(root, "node_modules/browser-api/index.d.ts", (s) => s.replace("window: Window", "window: Window; title: string")));
+  assert.deepEqual(said, {
+    check: ["  - declaration file browser-api@1.0.0/index.d.ts changed"],
+    gate: ["  Changed: 1 package declaration file in browser-api@1.0.0/index.d.ts."],
+    index: ["- Reader: declaration file browser-api@1.0.0/index.d.ts changed (node_modules/browser-api/index.d.ts)"],
+  });
+});

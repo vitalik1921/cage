@@ -1,6 +1,7 @@
 import type { CheckReport } from "./check.ts";
 import type { Diagnostic } from "./diagnostic.ts";
 import { formatDiagnostic, formatGroup, formatOmitted, limitGroups, plural } from "./report.ts";
+import { isDeclarationPath } from "./review-record.ts";
 
 /** A literal excerpt, never an inferred diagnosis or a rewritten reviewer recommendation. */
 function excerpt(text: string): string {
@@ -8,23 +9,29 @@ function excerpt(text: string): string {
   return flat.length <= 360 ? flat : `${flat.slice(0, 360).replace(/\s+\S*$/, "")}… [excerpt]`;
 }
 
+/** What a part of each kind is called in the gate's feedback; a kind not listed is called by its name. */
+const NOUNS: Record<string, string> = { design: "design text", contract: "contract declaration", package: "package type", declaration: "package declaration file" };
+
 function changesOf(diagnostic: Diagnostic): string[] {
   const changes = diagnostic.review?.changes;
   if (!changes) return ["Recorded material changed; inspect the review packet."];
   if (changes.length === 0) return ["The fingerprint changed without a differing material part; inspect the review packet."];
-  const groups = new Map<string, { action: string; kind: string; file: string; count: number }>();
+  const groups = new Map<string, { action: string; kind: string; noun: string; file: string; count: number }>();
   for (const { part, change } of changes) {
     const match = /^(test|implementation|dependency|design|package|declaration) (.*)$/s.exec(part);
     const kind = match?.[1] ?? "contract";
     const rest = match?.[2] ?? "";
-    const file = kind === "test" ? rest.slice(0, rest.indexOf(":")) : kind === "implementation" ? rest.slice(0, rest.lastIndexOf("#")) : rest;
+    // A project file that package types reach through global types is `project/<path>`; a package's is `name@version/path`.
+    const project = kind === "declaration" && rest.startsWith("project/");
+    const file = kind === "test" ? rest.slice(0, rest.indexOf(":")) : kind === "implementation" ? rest.slice(0, rest.lastIndexOf("#")) : project ? rest.slice("project/".length) : rest;
     const action = { changed: "Changed", new: "Added", gone: "Removed" }[change];
-    const key = JSON.stringify([action, kind, file]);
-    const group = groups.get(key) ?? { action, kind, file, count: 0 };
+    const noun = project ? (isDeclarationPath(file) ? "project declaration file" : "project source file") : NOUNS[kind] ?? kind;
+    const key = JSON.stringify([action, noun, file]);
+    const group = groups.get(key) ?? { action, kind, noun, file, count: 0 };
     group.count++;
     groups.set(key, group);
   }
-  const all = [...groups.values()].map(({ action, kind, file, count }) => `${action}: ${plural(count, kind === "design" ? "design text" : kind === "contract" ? "contract declaration" : kind === "package" ? "package type" : kind === "declaration" ? "package declaration file" : kind, kind === "dependency" ? "dependencies" : undefined)}${file ? ` in ${file}` : ""}.`);
+  const all = [...groups.values()].map(({ action, kind, noun, file, count }) => `${action}: ${plural(count, noun, kind === "dependency" ? "dependencies" : undefined)}${file ? ` in ${file}` : ""}.`);
   return all.length <= 4 ? all : [...all.slice(0, 4), `${all.length - 4} more change groups; see the review packet.`];
 }
 

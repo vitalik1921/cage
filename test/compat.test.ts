@@ -572,3 +572,44 @@ test("after a design error in a project of Gherkin rules, 1.0.1 says their contr
   // The gate shows errors only: the same.
   await same(root, ["gate"], tmp, stopInput(session()));
 });
+
+/** @tests Cli
+ * @covers compatible-1-0 */
+test("for a changed project file that package types reach, 1.0.1 names a package declaration file and this build a project source or declaration file", async (t) => {
+  const tmp = temporary(t);
+  const root = designProject(t, { reader: mdx('import type { Page } from "browser-api";', contract("Reader", "read(page: Page): void;")) }, {
+    ".cage/config.json": JSON.stringify({ version: 1, review: "require", coverage: "off" }),
+    "src/globals.ts": 'import type { State } from "./state.ts";\nexport {};\ndeclare global { interface Window { cageState: State } }\n',
+    "src/state.ts": 'export function makeState() {\n  return { kind: "text" as const };\n}\nexport type State = ReturnType<typeof makeState>;\n',
+    "src/ambient.d.ts": "interface Window { extra: string }\n",
+    "src/reader/impl.ts": 'import type { Page } from "browser-api";\n/** @implements Reader */\nexport class Reader { read(page: Page): void {} }\n',
+    "node_modules/browser-api/package.json": JSON.stringify({ name: "browser-api", version: "1.0.0", types: "index.d.ts" }),
+    "node_modules/browser-api/index.d.ts": "export interface Page { window: Window }\n",
+  });
+  const packet = await cage(OLD, root, ["review", "Reader", "--format", "json"], tmp);
+  const { fingerprint } = (JSON.parse(packet.stdout) as { contracts: { fingerprint: string }[] }).contracts[0];
+  const verdicts = path.join(tmp, "reader-verdict.json");
+  fs.writeFileSync(verdicts, JSON.stringify({ version: 1, verdicts: [{ contract: "Reader", fingerprint, findings: [{ invariant: null, assessment: "adequate", reason: "Checked.", evidence: "src/reader/impl.ts:1", suggestedChange: null }] }] }));
+  assert.equal((await cage(OLD, root, ["review", "--record", verdicts], tmp)).status, 0);
+  await same(root, ["check"], tmp);
+  // A function body in the project's source and the project's ambient declarations change; neither is a package's.
+  editFile(root, "src/state.ts", (s) => s.replace('  return { kind: "text" as const };', '  const kind = "text" as const;\n  return { kind };'));
+  editFile(root, "src/ambient.d.ts", (s) => s.replace("extra: string", "extra: string; more: number"));
+  const [oldCheck, newCheck] = await both(root, ["check"], tmp);
+  assert.deepEqual([oldCheck.status, newCheck.status], [1, 1]);
+  const [oldGate, newGate] = await both(root, ["gate"], tmp, stopInput(session()));
+  const [oldIndex, newIndex] = await both(root, ["review"], tmp);
+  const before = { check: oldCheck.stdout, gate: oldGate.stderr, index: oldIndex.stdout };
+  assert.match(before.check, /^ {2}- declaration file project\/src\/ambient\.d\.ts changed\n {2}- declaration file project\/src\/state\.ts changed$/m);
+  assert.match(before.gate, /^ {2}Changed: 1 package declaration file in project\/src\/ambient\.d\.ts\.\n {2}Changed: 1 package declaration file in project\/src\/state\.ts\.$/m);
+  // The same reports with the files named as what they are, by their project paths.
+  const renamed = (text: string) => text
+    .replaceAll("package declaration file in project/src/ambient.d.ts", "project declaration file in src/ambient.d.ts").replaceAll("package declaration file in project/src/state.ts", "project source file in src/state.ts")
+    .replaceAll("declaration file project/src/ambient.d.ts", "project declaration file src/ambient.d.ts").replaceAll("declaration file project/src/state.ts", "project source file src/state.ts");
+  assert.deepEqual({ check: newCheck.stdout, gate: newGate.stderr, index: newIndex.stdout }, { check: renamed(before.check), gate: renamed(before.gate), index: renamed(before.index) });
+  assert.deepEqual([newGate.status, newIndex.status], [oldGate.status, oldIndex.status]);
+  // JSON: the same report, the message worded alike; the parts' keys in `review.changes` are 1.0.1's.
+  const [oldJson, newJson] = await both(root, ["check", "--format", "json", "--max-diagnostics", "all"], tmp);
+  assert.equal(newJson.stdout, renamed(oldJson.stdout));
+  assert.match(newJson.stdout, /"part": "declaration project\/src\/state\.ts"/);
+});

@@ -118,6 +118,20 @@ export const formatReviewFile = (entries: readonly ReviewEntry[]) => `${JSON.str
 
 const keyOf = ({ module, contract }: Pick<ReviewEntry, "module" | "contract">) => `${module}\n${contract}`;
 
+/**
+ * A `declaration` part by its identity, for a message. An installed package's file is `name@version/path`: a declaration
+ * file. A file of the project that package types reach through the global types it contributes is `project/<path>`: a
+ * project declaration file or an ordinary source file of the project, named by its project path.
+ */
+export function describeDeclarationFile(identity: string): string {
+  const project = /^project\/(.+)$/.exec(identity);
+  if (!project) return `declaration file ${identity}`;
+  return `${isDeclarationPath(project[1]) ? "project declaration file" : "project source file"} ${project[1]}`;
+}
+
+/** `x.d.ts`, `x.d.mts`, `x.d.cts` and declarations of other extensions (`x.d.css.ts`). */
+export const isDeclarationPath = (file: string) => /\.d\.(?:[^/]*\.)?[cm]?ts$/.test(file);
+
 /** A part of the material, for a message: `the contract`, `implementation Name (file)`, `test "title" (file)`. */
 function describePart(key: string): string {
   if (key === "contract") return "the contract declaration";
@@ -128,7 +142,7 @@ function describePart(key: string): string {
   const types = /^package (.+)$/.exec(key);
   if (types) return `the types of package ${types[1]}`;
   const declaration = /^declaration (.+)$/.exec(key);
-  if (declaration) return `declaration file ${declaration[1]}`;
+  if (declaration) return describeDeclarationFile(declaration[1]);
   const implementation = /^implementation (.+)#([^#]+)$/.exec(key);
   if (implementation) return `implementation ${implementation[2]} (${implementation[1]})`;
   const test = /^test ([^:]+):(.*)$/.exec(key);

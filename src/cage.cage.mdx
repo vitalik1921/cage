@@ -377,11 +377,23 @@ Feature: Keeping TypeScript specs, code and tests in sync
       Then the packet is incomplete and recording refuses without changing the existing review file
 
   @Cli
-  Rule: review-stale — A change to a contract, the prose of its module, or fingerprinted code, tests, setup or dependencies makes the recorded review outdated, and `check` names the changed parts.
+  Rule: review-stale — A change to a contract, the prose of its module, or fingerprinted code, tests, setup or dependencies makes the recorded review outdated, and `check` names the changed parts as what they are: a package's declaration file by its package, version and path, a file of the project that package types reach as a project source or declaration file by its project path, in `check`, the gate and the review index alike.
     Example: package-instance aliases, linked declarations, family promises and comparison boundaries remain review and lock material
       Given a recorded review of a package-instance contract inheriting a family promise
       When only the inherited promise changes
       Then check reports the contract review stale
+    Example: a changed project source file that package types reach is named a project source file, not a package declaration file
+      Given a recorded review of a contract whose package type reaches a project helper through a global augmentation
+      When only a function body in that helper changes
+      Then check, the gate and the review index name a project source file by its project path
+    Example: a changed ambient declaration file of the project is named a project declaration file
+      Given the same review and an ambient declaration file of the project that the package type reaches
+      When that file changes
+      Then check, the gate and the review index name a project declaration file by its project path
+    Example: a changed declaration file of an installed package is named by its package, version and path
+      Given the same review
+      When the package's declaration file changes
+      Then check and the review index name the declaration file and the gate a package declaration file, by package, version and path
 
   @Cli
   Rule: review-code-trivia — Under code-v1 and code-v2, ordinary code comments and spacing leave a recorded review current, while syntax, literal contents, annotations and significant directives remain fingerprinted; packets retain the authored source text.
@@ -483,6 +495,10 @@ Feature: Keeping TypeScript specs, code and tests in sync
       Given a generated project of Gherkin rules with a design that imports without `import type`
       When both versions run check in JSON, its design phase in text, and the gate
       Then 1.0.1 warns about every contract and counts no invariants, this build reports only the error and does not count them, and every other key and the gate are the same
+    Example: for a changed project file that package types reach, 1.0.1 names a package declaration file and this build a project source or declaration file
+      Given a review recorded by 1.0.1 of a contract whose package type reaches a project helper and an ambient declaration file of the project, both then changed
+      When both versions run check in text and JSON, the gate and the review index
+      Then the reports are the same but for those names, which 1.0.1 gives as package declaration files under project/ and this build as a project source file and a project declaration file by their project paths
 
   @Cli
   Rule: gate-session-record — `gate --session-start`, or `gate` with a `SessionStart` hook input, writes, only when the session starts or is cleared, once per session and project and only in the system temporary directory, a record of the project's state and of the errors `check` reports for that state with the inputs that check read, taken from a cache of known states whose inputs are unchanged or computed by a background worker that only the start's token makes one — once, only for a run without hook input, and never after its baseline is there — at most a few at once; it prints nothing and exits 0 whatever happens. A record that is there is kept and marked used by every start and Stop that uses it. A Stop never writes or replaces a record. A record that is missing, unreadable, not cage's, of another cage version, configuration or base, whose errors were not ready in time, whose worker is gone, never started, queued for a slot or past the longest a worker may run, or that were computed while the project changed, makes the gate strict, and the gate says why when it blocks; for a session without a record it says so only when a record of the project from another session shows the hook is installed, and otherwise prints what 1.0.x prints.
