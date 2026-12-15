@@ -135,6 +135,45 @@ describe("the gate remembers where a session started", () => {
 
   /** @tests Cli
    * @covers gate-new-errors */
+  test("an error of the start fixed while one of its code appears in the same file, for another invariant or another contract, is gone, and the new one blocks", (t) => {
+    const tmp = temporary(t);
+    const lines = (run: { stderr: string }) => run.stderr.split("\n").filter((line) => line.startsWith("cage gate: ") && !line.startsWith("cage gate: blocked"));
+    const DESIGN = "src/modules/campaigns/campaigns.cage.mdx";
+    // A second contract in Send's design document, implemented and tested.
+    const project = () => {
+      const root = repository(t);
+      editFile(root, DESIGN, (text) => `${text}\n\`\`\`ts design\n/**\n * @contract\n * @description Pauses sending.\n */\nexport interface Pause {\n  /**\n   * @description Pauses.\n   * @invariant paused Returns true.\n   */\n  pause(): boolean;\n}\n\`\`\`\n`);
+      writeFile(root, "src/modules/campaigns/pause.ts", "/** @implements Pause */\nexport class Pauser {\n  pause(): boolean {\n    return true;\n  }\n}\n");
+      writeFile(root, "src/modules/campaigns/pause.test.ts", 'import assert from "node:assert/strict";\nimport { describe, it } from "node:test";\nimport { Pauser } from "./pause.ts";\n\n/** @tests Pause */\ndescribe("Pause", () => {\n  /** @covers paused */\n  it("pauses", () => {\n    assert.equal(new Pauser().pause(), true);\n  });\n});\n');
+      unlinkSenderError(root);
+      commit(root, "a second contract, and a test missing");
+      return root;
+    };
+    // [what, the other link removed: the same code in the same file]
+    const cases: [string, string, string, RegExp][] = [
+      ["another invariant of the same contract", SEND_TEST, "/** @covers limit */", /^E_TEST_MISSING: .*\blimit\b/m],
+      ["another contract of the same design document", "src/modules/campaigns/pause.test.ts", "/** @covers paused */", /^E_TEST_MISSING: .*\bpaused\b/m],
+    ];
+    for (const [index, [what, file, link, error]] of cases.entries()) {
+      const root = project();
+      const before = cli(root, "check", "--format", "json");
+      const missing = (JSON.parse(before.stdout) as { diagnostics: { code: string; file: string; severity: string }[] }).diagnostics.filter((diagnostic) => diagnostic.severity === "error");
+      assert.deepEqual(missing.map(({ code, file: at }) => [code, at]), [["E_TEST_MISSING", DESIGN]], what);
+      assert.equal(start(root, tmp, `s${index}`).code, 0);
+      editFile(root, SEND_TEST, (text) => text.replace("/** unlinked */", "/** @covers sender-error */"));
+      editFile(root, file, (text) => text.replace(link, "/** unlinked */"));
+      const after = (JSON.parse(cli(root, "check", "--format", "json").stdout) as { diagnostics: { code: string; file: string; severity: string }[] }).diagnostics.filter((diagnostic) => diagnostic.severity === "error");
+      assert.deepEqual(after.map(({ code, file: at }) => [code, at]), [["E_TEST_MISSING", DESIGN]], `${what}: the same code in the same file`);
+      const run = stop(root, tmp, `s${index}`);
+      assert.equal(run.code, 2, what);
+      assert.match(run.stderr, error, what);
+      assert.doesNotMatch(run.stderr, /sender-error/, what);
+      assert.deepEqual(lines(run), ["cage gate: 1 error that was there when the session started is gone."], what);
+    }
+  });
+
+  /** @tests Cli
+   * @covers gate-new-errors */
   test("an error of no contract pairs with a current one only of the same TypeScript code in the same file", (t) => {
     const tmp = temporary(t);
     const lines = (run: { stderr: string }) => run.stderr.split("\n").filter((line) => line.startsWith("cage gate: ") && !line.startsWith("cage gate: blocked"));
@@ -459,7 +498,7 @@ describe("the gate remembers where a session started", () => {
   });
 
   /** @tests Cli
-   * @covers gate-session-record */
+   * @covers gate-session-record gate-checked-states */
   test("a record, a baseline and a states file of the previous format are never answered from: the Stop is strict, a start checks, and old states are replaced or swept", (t) => {
     const tmp = temporary(t);
     const root = repository(t, { version: 1, review: "require" });

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, test, type TestContext } from "node:test";
@@ -800,6 +801,38 @@ describe("what a checked state keeps", () => {
     };
     assert.equal(answers(1), false, "the least recently used state is the one dropped");
     for (const index of [0, 2, MAX_STATES - 1, MAX_STATES]) assert.equal(answers(index), true, `state ${index} is kept`);
+  });
+
+  /** @tests Cli
+   * @covers gate-checked-states */
+  test("plain check and a gate without a usable record never look at checked states", (t) => {
+    const tmp = temporary(t);
+    const root = repository(t, { version: 1, review: "require" });
+    const profile = path.join(tmp, "profile.json");
+    const spans = () => {
+      const names: string[] = [];
+      const walk = (span: { name: string; children: unknown[] }) => {
+        names.push(span.name);
+        for (const child of span.children) walk(child as typeof span);
+      };
+      walk(JSON.parse(fs.readFileSync(profile, "utf8")).spans);
+      return names;
+    };
+    assert.equal(start(root, tmp, "s1").code, 0);
+    assert.equal(storedStates(tmp), 1);
+    // The control: a state that answers a start in this state without a check.
+    assert.equal(start(root, tmp, "s2", { CAGE_GATE_SYNC_WORKER: "1", CAGE_PROFILE: profile }).code, 0);
+    assert.equal(ranCheck(profile), false);
+    // A Stop of a session that has no record is strict: it checks, and never looks for a checked state.
+    const strict = stop(root, tmp, "no-record", { CAGE_PROFILE: profile });
+    assert.equal(strict.code, 2);
+    assert.equal(ranCheck(profile), true);
+    assert.ok(!spans().includes("gate-states"), spans().join(", "));
+    // Plain check: the same.
+    const run = spawnSync(process.execPath, [path.join(repositoryRoot, "src/cli.ts"), "check", "--root", root], { encoding: "utf8", env: { ...process.env, TMPDIR: tmp, CAGE_PROFILE: profile } });
+    assert.equal(run.status, 1, run.stderr);
+    assert.equal(ranCheck(profile), true);
+    assert.ok(!spans().includes("gate-states"), spans().join(", "));
   });
 
   /** @tests Cli

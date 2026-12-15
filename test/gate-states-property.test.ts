@@ -434,7 +434,7 @@ const SESSION_STEPS = Number(process.env.CAGE_GATE_PROPERTY_STEPS ?? 60);
 const SEEDS = Number(process.env.CAGE_GATE_PROPERTY_SEEDS ?? 4);
 
 /** @tests Cli
- * @covers gate-checked-states */
+ * @covers gate-checked-states gate */
 test("on random edits of a monorepo, every answer from a checked state or an unchanged start is what a full check gives, and the gate answers as without checked states", (t) => {
   const kinds = new Map<string, number>();
   /** How many answers from a checked state held each review finding: missing, stale and weak, as errors and warnings. */

@@ -615,6 +615,10 @@ Feature: Keeping TypeScript specs, code and tests in sync
       Given a missing test link of one contract at the session start
       When the session fixes it and removes a test link of another contract
       Then the new missing link blocks, the fixed one is gone, and nothing is counted as changed
+    Example: an error of the start fixed while one of its code appears in the same file, for another invariant or another contract, is gone, and the new one blocks
+      Given a missing test link of one invariant at the session start, with a second invariant of its contract and a second contract in the same design document
+      When the session fixes the link and removes the link of the other invariant, or of the other contract's invariant
+      Then the new missing link blocks, the fixed one is gone, and nothing is counted as changed
     Example: an error of no contract pairs with a current one only of the same TypeScript code in the same file
       Given a type error at the session start
       When the session fixes it and brings in a type error of another TypeScript code in the same file, then one of the same code
@@ -677,6 +681,10 @@ Feature: Keeping TypeScript specs, code and tests in sync
       Given a state of a file installed in node_modules, one of a file linked there from outside it, and more states of one input than are kept, the first used again
       When each file is written again with the same bytes, and one more state is stored
       Then the installed file's state does not answer and the linked one's does, by content, and the state dropped is the least recently used
+    Example: plain check and a gate without a usable record never look at checked states
+      Given a checked state that answers a session start in the project's state
+      When a Stop of a session without a record and a plain check run there
+      Then both run the check and neither looks for a checked state
     Example: two versions of cage never share a states file or a state
       Given a project in a Git repository
       When sessions start there under one version, again under it, and under another
