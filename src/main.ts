@@ -9,6 +9,7 @@ import { DESIGN_SUFFIX, discoverDesigns, discoverSources } from "./discovery.ts"
 import { activateDraft, checkDraft, createDraft, formatDraftReport, type DraftAction } from "./draft.ts";
 import { DRAFT_SUFFIX, projectPathArgument } from "./draft-file.ts";
 import { formatGraph, runGraph } from "./graph-command.ts";
+import { formatContext, runContext } from "./context-command.ts";
 import { formatMigration, migrateGherkin } from "./migrate.ts";
 import { identifiedCheck, parseHookInput, runGate, type GateRun } from "./gate.ts";
 import { claimWorker, computeBaseline, configDigest, DEFAULT_WAIT_MS, MAX_DELAY_MS, MAX_WAIT_MS, SLOT_WAIT_MS, startConfiguration, startExclusions, startSession, workerLimit, type SessionContext } from "./gate-session.ts";
@@ -57,6 +58,10 @@ Commands:
                         Propose JSDoc rules as Gherkin through drafts; --dry-run prints content diffs
   graph [Name]          Declared contract/family and module type dependencies; --used-by reverses traversal;
                         --depth <n> bounds a named query; --format text|json|mermaid
+  context <name...>     What to read before changing a contract: the overview and the sections of .cage/context.md that link
+                        it, its design text, rules and examples, its dependencies, consumers and linked tests; writes nothing
+  context --files <path...>
+                        The same for the contracts the files implement (@implements) or test (@tests); paths relative to the root
   lock                  Record the declarations marked @final or @extendable in .cage/lock.json
   review                Suggested review groups and commands, plus the contracts without a fresh recorded review, what changed since the
                         recorded one and which invariants it touches; --all lists every contract. markdown (default) or json
@@ -178,7 +183,7 @@ function run(argv: readonly string[], io: CliIo): number {
 
   const [command, ...extra] = positionals;
   if (command === undefined) throw new UsageError("Missing command.");
-  const COMMANDS = ["init", "check", "lock", "review", "gate", "codes", "draft", "migrate", "graph"];
+  const COMMANDS = ["init", "check", "lock", "review", "gate", "codes", "draft", "migrate", "graph", "context"];
   if (!COMMANDS.includes(command)) throw new UsageError(`Unknown command "${command}".`);
   if (command !== "init" && (values.agent !== undefined || values["test-adapter"] !== undefined)) throw new UsageError("--agent and --test-adapter are options of the init command.");
   const agents = new Set<Agent>();
@@ -189,7 +194,7 @@ function run(argv: readonly string[], io: CliIo): number {
   if (values.agent?.includes("none") && agents.size > 0) throw new UsageError("--agent none means no Stop gate; do not combine it with an agent.");
   const testAdapter = values["test-adapter"];
   if (testAdapter !== undefined && testAdapter !== "node:test" && testAdapter !== "vitest") throw new UsageError(`Unknown test adapter "${testAdapter}"; expected node:test or vitest.`);
-  if (!["review", "draft", "migrate", "graph"].includes(command) && extra.length > 0) throw new UsageError(`Unexpected argument "${extra[0]}".`);
+  if (!["review", "draft", "migrate", "graph", "context"].includes(command) && extra.length > 0) throw new UsageError(`Unexpected argument "${extra[0]}".`);
   if (command !== "migrate" && values["dry-run"] !== undefined) throw new UsageError("--dry-run is an option of migrate gherkin.");
   if (command !== "graph" && (values["used-by"] !== undefined || values.depth !== undefined)) throw new UsageError("--used-by and --depth are options of graph.");
   if (command === "graph" && (extra.length > 1 || extra.some(name => !name.trim()))) throw new UsageError("graph takes at most one contract or family name.");
@@ -204,8 +209,10 @@ function run(argv: readonly string[], io: CliIo): number {
   if (values.record !== undefined && (values.all || extra.length > 0)) throw new UsageError("--record takes the verdicts file only; the contracts are those in it.");
   if (values.record !== undefined && values.record.trim() === "") throw new UsageError("--record needs the path of a verdicts file.");
   if (command !== "review" && values.accept) throw new UsageError("--accept is an option of the review command.");
-  if (values.files !== undefined && (command !== "review" || values.record !== undefined || values.accept || extra.length === 0)) throw new UsageError("--files is an option of review with the names of contracts.");
-  if (values.files !== undefined && values.files !== "all" && values.files !== "changed" && values.files !== "context" && values.files !== "none") throw new UsageError(`Unknown --files mode "${values.files}"; expected changed, context, all or none.`);
+  const contextFiles = command === "context" && values.files !== undefined ? parseContextFiles([values.files, ...extra]) : undefined;
+  if (command === "context" && contextFiles === undefined && (extra.length === 0 || extra.some((name) => !name.trim()))) throw new UsageError("context needs the names of contracts or families, or --files with project files.");
+  if (values.files !== undefined && command !== "context" && (command !== "review" || values.record !== undefined || values.accept || extra.length === 0)) throw new UsageError("--files is an option of review with the names of contracts.");
+  if (values.files !== undefined && command === "review" && values.files !== "all" && values.files !== "changed" && values.files !== "context" && values.files !== "none") throw new UsageError(`Unknown --files mode "${values.files}"; expected changed, context, all or none.`);
   if (values.accept && values.record !== undefined) throw new UsageError("--accept records acceptances, --record a reviewer's verdicts; pass one of them.");
   if (command !== "check" && command !== "gate" && values["max-diagnostics"] !== undefined) throw new UsageError("--max-diagnostics is an option of the check and gate commands.");
   const maxDiagnostics = parseMaxDiagnostics(values["max-diagnostics"]);
@@ -380,6 +387,13 @@ function run(argv: readonly string[], io: CliIo): number {
     const report = runGraph(scope, { name: extra[0], usedBy: values["used-by"], depth });
     return print(report, formatGraph(report, format === "mermaid" ? "mermaid" : "text"));
   }
+  if (command === "context") {
+    // Read-only: the designs, implementations and test links; nothing of reviews, locks or lint, nothing written.
+    const sources = diagnostics.length > 0 ? { implementations: [], tests: [] } : discoverSources(root, config);
+    const report = runContext({ ...scope, sources, testAdapter: config.testAdapter, coverage: config.coverage, examples: config.examples, reviewScope }, contextFiles ? { files: contextFiles } : { names: [...new Set(extra)] });
+    io.stdout(format === "json" ? `${JSON.stringify(report, null, 2)}\n` : formatContext(report));
+    return exitCode(report.diagnostics) === 2 ? 2 : report.ok ? 0 : 1;
+  }
   if (command === "lock") {
     const report = runLock(scope);
     return print(report, formatLockReport(report));
@@ -460,6 +474,16 @@ const reviewScopeOf = (config: Config) => ({ ...config.reviewDependencies, exclu
 
 /** A whole number from the environment, or undefined. */
 const wholeNumber = (text: string | undefined) => (text !== undefined && /^\d+$/.test(text) ? Number(text) : undefined);
+
+/** `context --files <path...>`: project-relative POSIX paths, each once; the form is checked before anything is read. */
+function parseContextFiles(files: readonly string[]): string[] {
+  return [...new Set(files.map((argument) => {
+    if (!argument.trim() || path.isAbsolute(argument) || /^[A-Za-z]:/.test(argument) || /[\0-\x1f]/.test(argument) || argument.split(/[\\/]/).includes("..")) throw new UsageError(`Invalid file "${argument}"; use a project-relative path without "..".`);
+    const file = argument.split(/[\\/]/).filter((part) => part && part !== ".").join("/");
+    if (file === "") throw new UsageError(`Invalid file "${argument}"; name a file of the project.`);
+    return file;
+  }))];
+}
 
 /** `draft <action> <path>`: the action and the path as a project-relative POSIX path; the path's form is checked before anything is read. */
 function parseMigrationArguments(extra: readonly string[]): string[] {

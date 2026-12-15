@@ -27,6 +27,9 @@ design-phase.ts
 metadata.ts
 extraction.ts
 graph.ts
+# The navigation document (.cage/context.md) and cage context; behind Cli (context-*).
+context.ts
+context-command.ts
 discovery.ts
 location.ts
 typescript.ts

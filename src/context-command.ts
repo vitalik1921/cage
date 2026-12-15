@@ -1,0 +1,275 @@
+import path from "node:path";
+import { CONTEXT_FILE, readNavigation, validateLinks, type ContextLink, type ContextSection, type NavigationDocument } from "./context.ts";
+import type { Contract, SourceLocation, TestStatus } from "./design-model.ts";
+import { compareText, isError, type Diagnostic } from "./diagnostic.ts";
+import { pathExists } from "./file-view.ts";
+import { rulePacket } from "./gherkin-review.ts";
+import { designGraph, type GraphEdge, type GraphNode } from "./graph-command.ts";
+import { checkImplementationPhase, testsLinkedTo, type ImplementationPhaseOptions } from "./implementation-phase.ts";
+import { proseOf } from "./review-material.ts";
+import { moduleHeader } from "./extraction.ts";
+import { formatDiagnostic } from "./report.ts";
+
+/** What `cage context` is asked about: contracts or families by name, or the project files whose contracts are meant. */
+export type ContextQuery = { names: readonly string[] } | { files: readonly string[] };
+
+/** A test declaration linked to an invariant or an example: its file, place, title and what its text shows. */
+export interface ContextTest {
+  file: string;
+  line: number;
+  column: number;
+  title: string;
+  status: TestStatus;
+}
+
+/** A graph edge with the labels of its ends, for a reader that does not hold the graph's nodes. */
+export interface ContextEdge extends GraphEdge {
+  fromLabel: string;
+  toLabel: string;
+}
+
+/**
+ * One selected contract or family: its declaration and description, the navigation sections that link it, its rules
+ * with their examples and linked tests, its direct dependencies and consumers (graph edges of depth one, from the
+ * contract and from its module), its implementations and test files. The prose of its module is in `modules`, once per
+ * module. `selectedBy`: for `--files`, the given files that implement or test it. `terms`: always null — there is no
+ * glossary of explicit terms yet; the field is where it will go.
+ */
+export interface ContextContract {
+  name: string;
+  kind: "contract" | "family";
+  module: string;
+  description: string | null;
+  location: SourceLocation;
+  selectedBy?: { file: string; as: "implementation" | "test" }[];
+  declaration: string;
+  sections: { title: string; location: SourceLocation }[];
+  invariants: {
+    id: string;
+    text: string;
+    member: string | null;
+    location: SourceLocation;
+    inheritedFrom?: { contract: string; module: string };
+    examples?: { title: string; location: SourceLocation; tests: ContextTest[] }[];
+    tests: ContextTest[] | null;
+  }[];
+  dependencies: ContextEdge[];
+  consumers: ContextEdge[];
+  implementations: { name: string; kind: "class" | "function" | "const"; location: SourceLocation }[] | null;
+  testFiles: string[] | null;
+  terms: null;
+}
+
+/**
+ * The report of `cage context`. `ok`: the context could be made — every name or file is known and the designs were
+ * indexed. `navigation`: null without `.cage/context.md`; with it, the overview and the sections that link a selected
+ * contract, in document order, each once and with all its links. `modules`: the prose of the selected contracts'
+ * modules, `ts design` blocks replaced by markers, sorted by module. `contracts`: sorted by name, each once.
+ * `diagnostics`: what kept the context from being made, and the navigation document's link problems. Writes nothing.
+ */
+export interface ContextReport {
+  schemaVersion: 1;
+  command: "context";
+  ok: boolean;
+  query: { names: string[] } | { files: string[] };
+  navigation: { file: string; overview: NavigationDocument["overview"]; sections: ContextSection[] } | null;
+  modules: { module: string; designs: { file: string; prose: string }[] }[];
+  contracts: ContextContract[];
+  diagnostics: Diagnostic[];
+}
+
+/**
+ * What to read before changing a contract, read-only: the implementation phase of the check (designs, implementations,
+ * test links), nothing of reviews, locks or lint. An unknown name or file refuses the whole query.
+ */
+export function runContext(options: ImplementationPhaseOptions, query: ContextQuery): ContextReport {
+  const root = path.resolve(options.root);
+  const report: ContextReport = {
+    schemaVersion: 1, command: "context", ok: false,
+    query: "names" in query ? { names: [...query.names] } : { files: [...query.files] },
+    navigation: null, modules: [], contracts: [], diagnostics: [],
+  };
+  if ((options.problems?.length ?? 0) > 0) {
+    report.diagnostics.push(...options.problems!);
+    return report;
+  }
+  const result = checkImplementationPhase(options);
+  const { index, linking, modules } = result;
+  // Only what keeps the context from being made: an unusable environment, or designs that could not be indexed.
+  const blocking = index === null ? result.diagnostics.filter(isError) : result.diagnostics.filter((diagnostic) => diagnostic.code === "E_ENVIRONMENT" || diagnostic.code === "E_CONFIG");
+  report.diagnostics.push(...blocking);
+  if (index === null || blocking.length > 0) return report;
+
+  // The selection: each contract once, with the files that brought it in.
+  const selected = new Map<string, Contract>();
+  const selectedBy = new Map<string, { file: string; as: "implementation" | "test" }[]>();
+  const unknown = (message: string) => report.diagnostics.push({ code: "E_REFERENCE_UNKNOWN", severity: "error", message });
+  if ("names" in query) {
+    for (const name of query.names) {
+      const contract = index.contracts.find((candidate) => candidate.name === name);
+      if (contract) selected.set(name, contract);
+      else unknown(`context: no contract or family named ${name}`);
+    }
+  } else if (linking === null) {
+    // Without sound designs the implementations and tests were not read: which contract a file serves is not known.
+    report.diagnostics.push(...result.diagnostics.filter(isError));
+    return report;
+  } else {
+    for (const file of query.files) {
+      const by = [
+        ...linking.implementations.filter((implementation) => implementation.location.file === file).map((implementation) => ({ contract: implementation.contract, as: "implementation" as const })),
+        ...linking.tests.filter((test) => test.location.file === file).map((test) => ({ contract: test.contract, as: "test" as const })),
+      ];
+      if (by.length === 0) {
+        unknown(pathExists(path.join(root, file)) ? `context: ${file} implements no contract and tests none` : `context: no file ${file}`);
+        continue;
+      }
+      for (const { contract: name, as } of by) {
+        const contract = index.contracts.find((candidate) => candidate.name === name);
+        if (!contract) continue;
+        selected.set(name, contract);
+        const list = selectedBy.get(name) ?? [];
+        if (!list.some((entry) => entry.file === file && entry.as === as)) list.push({ file, as });
+        selectedBy.set(name, list);
+      }
+    }
+  }
+  if (report.diagnostics.some(isError)) return report;
+
+  const { navigation, diagnostics: unreadable } = readNavigation(root);
+  report.diagnostics.push(...unreadable);
+  if (unreadable.length > 0) return report;
+  if (navigation && result.designSound) report.diagnostics.push(...validateLinks(navigation, index));
+
+  const names = new Set(selected.keys());
+  const linksTo = (links: readonly ContextLink[], name: string) => links.some((link) => link.target === name);
+  if (navigation) {
+    report.navigation = { file: CONTEXT_FILE, overview: navigation.overview, sections: navigation.sections.filter((section) => [...names].some((name) => linksTo(section.links, name))) };
+  }
+
+  const graph = designGraph(index, modules.map((module) => module.moduleId));
+  const label = labeller(graph.nodes);
+  const withLabels = (edge: GraphEdge): ContextEdge => ({ ...edge, fromLabel: label(edge.from), toLabel: label(edge.to) });
+  const documents = modules.flatMap((module) => module.documents);
+  const testRef = ({ location, title, status }: { location: SourceLocation; title: string; status: TestStatus }): ContextTest => ({ file: location.file, line: location.line, column: location.column, title, status });
+
+  for (const contract of [...selected.values()].sort((a, b) => compareText(a.name, b.name))) {
+    const ids = [`contract:${contract.name}`, `module:${contract.module}`];
+    const declarations = linking ? linking.tests.filter((test) => test.contract === contract.name) : null;
+    report.contracts.push({
+      name: contract.name,
+      kind: contract.family ? "family" : "contract",
+      module: contract.module,
+      description: contract.description,
+      location: contract.location,
+      ...(selectedBy.has(contract.name) ? { selectedBy: [...selectedBy.get(contract.name)!].sort((a, b) => compareText(a.file, b.file) || compareText(a.as, b.as)) } : {}),
+      // The first declaration of a module carries the virtual module's header line in its leading trivia; it is no text of the design.
+      declaration: contract.source.startsWith(HEADER) ? contract.source.slice(contract.source.indexOf("\n") + 1).trimStart() : contract.source,
+      sections: navigation ? navigation.sections.filter((section) => linksTo(section.links, contract.name)).map(({ title, location }) => ({ title, location })) : [],
+      invariants: index.invariants.filter((invariant) => invariant.contract === contract.name).map((invariant) => {
+        const { id, text, member, location, inheritedFrom } = invariant;
+        const design = invariant.gherkin ? documents.find((document) => document.file === location.file)?.gherkin : undefined;
+        const examples = design && declarations ? rulePacket(invariant, declarations, design).examples.map((example) => ({ title: example.title, location: example.location, tests: example.tests.map(({ file, line, column, title, status }) => ({ file, line, column, title, status })) })) : undefined;
+        return {
+          id, text, member, location,
+          ...(inheritedFrom ? { inheritedFrom } : {}),
+          ...(examples ? { examples } : {}),
+          tests: declarations ? testsLinkedTo(declarations, contract.name, id).map(testRef) : null,
+        };
+      }),
+      dependencies: graph.edges.filter((edge) => ids.includes(edge.from)).map(withLabels),
+      consumers: graph.edges.filter((edge) => ids.includes(edge.to)).map(withLabels),
+      implementations: linking ? linking.implementations.filter((implementation) => implementation.contract === contract.name).map(({ name, kind, location }) => ({ name, kind, location })) : null,
+      testFiles: declarations ? [...new Set(declarations.map((test) => test.location.file))].sort(compareText) : null,
+      terms: null,
+    });
+  }
+  const moduleIds = [...new Set(report.contracts.map((contract) => contract.module))].sort(compareText);
+  report.modules = moduleIds.map((id) => ({
+    module: id,
+    designs: modules.find((module) => module.moduleId === id)!.documents.map((document) => ({ file: document.file, prose: proseOf(document.source, document.blocks) })),
+  }));
+  report.ok = true;
+  return report;
+}
+
+/** The start of the line `moduleHeader` writes at the top of a virtual design module. */
+const HEADER = moduleHeader([]).replace(/ \n$/, "");
+
+/** The label `graph` prints for a node: `contract Quota`, `family Base`, `data AccountId`, `module "src/quota"`. */
+function labeller(nodes: readonly GraphNode[]): (id: string) => string {
+  const byId = new Map(nodes.map((node) => [node.id, node]));
+  return (id) => {
+    const node = byId.get(id);
+    return !node ? id : node.kind === "module" ? `module ${JSON.stringify(node.name)}` : `${node.kind} ${node.name}`;
+  };
+}
+
+const at = (location: SourceLocation) => `${location.file}:${location.line}:${location.column}`;
+
+/** A fence longer than any run of backticks in the text, so that the text cannot close it. */
+function fenced(text: string, language: string): string[] {
+  const longest = Math.max(2, ...[...text.matchAll(/`+/g)].map((run) => run[0].length));
+  const fence = "`".repeat(longest + 1);
+  return [`${fence}${language}`, text.replace(/\n+$/, ""), fence];
+}
+
+/** The text form: Markdown, every item with its source; the same facts as JSON. */
+export function formatContext(report: ContextReport): string {
+  const query = "names" in report.query ? report.query.names.join(" ") : `--files ${report.query.files.join(" ")}`;
+  const lines: string[] = [...report.diagnostics.map(formatDiagnostic)];
+  if (!report.ok) {
+    lines.push(`context: ${query}: not available`, "");
+    return lines.join("\n");
+  }
+  lines.unshift(`# Context: ${query}`, "");
+  if (report.diagnostics.length > 0) lines.push("");
+  const linkList = (links: readonly ContextLink[]) => links.map((link) => `cage:${link.target} (${at(link.location)})`).join(", ");
+  if (report.navigation) {
+    const { overview, sections } = report.navigation;
+    lines.push(`## Navigation (${report.navigation.file})`, "");
+    if (overview) {
+      lines.push(`### ${overview.title ?? "(before the first heading)"}${overview.location ? ` (${at(overview.location)})` : ""}`, "");
+      if (overview.text !== "") lines.push(overview.text, "");
+    }
+    for (const section of sections) {
+      lines.push(`### ${[...section.path, section.title].join(" › ")} (${at(section.location)})`, "");
+      if (section.text !== "") lines.push(section.text, "");
+      lines.push(`Links: ${linkList(section.links)}`, "");
+    }
+  } else lines.push(`## Navigation: no ${CONTEXT_FILE}`, "");
+  for (const contract of report.contracts) {
+    lines.push(`## ${contract.kind} ${contract.name} (${at(contract.location)})`, "");
+    if (contract.description !== null) lines.push(contract.description, "");
+    if (contract.selectedBy) lines.push(`Selected by: ${contract.selectedBy.map((entry) => `${entry.file} (${entry.as})`).join(", ")}`, "");
+    lines.push(`Sections: ${contract.sections.length > 0 ? contract.sections.map((section) => `${section.title} (${at(section.location)})`).join(", ") : "none"}`, "");
+    lines.push(...fenced(contract.declaration, "ts"), "");
+    lines.push("### Rules", "");
+    if (contract.invariants.length === 0) lines.push("none", "");
+    for (const invariant of contract.invariants) {
+      lines.push(`- ${invariant.id}${invariant.member ? ` (${invariant.member})` : ""}: ${invariant.text} (${at(invariant.location)})${invariant.inheritedFrom ? `, from ${invariant.inheritedFrom.contract}` : ""}`);
+      for (const example of invariant.examples ?? []) {
+        lines.push(`  - example "${example.title}" (${at(example.location)})`);
+        for (const test of example.tests) lines.push(`    - test "${test.title}" (${test.file}:${test.line}:${test.column})${test.status === "active" ? "" : ` ${test.status}`}`);
+      }
+      if (invariant.tests === null) lines.push("  - tests: not checked");
+      else if (invariant.tests.length === 0) lines.push("  - tests: none");
+      else for (const test of invariant.tests) lines.push(`  - test "${test.title}" (${test.file}:${test.line}:${test.column})${test.status === "active" ? "" : ` ${test.status}`}`);
+    }
+    if (contract.invariants.length > 0) lines.push("");
+    const edges = (title: string, list: readonly ContextEdge[]) => {
+      lines.push(`### ${title}`, "", ...(list.length > 0 ? list.map((edge) => `- ${edge.fromLabel} --${edge.kind}--> ${edge.toLabel} (${at(edge.location)})`) : ["none"]), "");
+    };
+    edges("Dependencies", contract.dependencies);
+    edges("Consumers", contract.consumers);
+    lines.push("### Implementations", "", ...(contract.implementations === null ? ["not checked"] : contract.implementations.length > 0 ? contract.implementations.map((implementation) => `- ${implementation.kind} ${implementation.name} (${at(implementation.location)})`) : ["none"]), "");
+    lines.push("### Test files", "", ...(contract.testFiles === null ? ["not checked"] : contract.testFiles.length > 0 ? contract.testFiles.map((file) => `- ${file}`) : ["none"]), "");
+    lines.push("### Terms", "", "no glossary", "");
+  }
+  for (const module of report.modules) {
+    lines.push(`## Module ${module.module}`, "");
+    for (const design of module.designs) lines.push(`### ${design.file}`, "", ...fenced(design.prose, "mdx"), "");
+  }
+  return `${lines.join("\n").replace(/\n+$/, "")}\n`;
+}
+

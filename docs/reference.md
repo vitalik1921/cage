@@ -607,6 +607,7 @@ What every diagnostic means and what to do about it; `cage codes` prints the sam
 | `E_INVARIANT_DUPLICATE` | two invariants of one contract have one id | rename one |
 | `E_REFERENCE_UNKNOWN` | @uses, @implements, @tests, @covers or a verdict names a contract or invariant that does not exist | fix the name |
 | `E_REFERENCE_AMBIGUOUS` | a test is tagged for two contracts that both have the invariant @covers names | give the test its own @tests naming one contract |
+| `E_CONTEXT_LINK` | a cage: link in .cage/context.md is empty, is not a name, or names no contract, family or data type, or several | fix the link; the navigation document promises nothing, it only points |
 | `E_NO_CONTRACTS` | the designs declare data types only | mark the interfaces the code implements @contract |
 | `W_NO_INVARIANTS` | a contract promises no rule; only its types are checked | write @invariant rules, each with a linked test |
 | `W_HISTORY_REFERENCE` | design prose or a rule contains explicit historical notation | keep the current promise in the design and move history to git or the review record |

@@ -1,6 +1,7 @@
 import { checkLint } from "./lint.ts";
 import path from "node:path";
 import { checkDesignPhase } from "./design-phase.ts";
+import { readNavigation, validateLinks } from "./context.ts";
 import type { Edge, LockLevel, SourceLocation } from "./design-model.ts";
 import { compareDiagnostics, hasErrors, type Diagnostic } from "./diagnostic.ts";
 import { DEFAULT_REVIEW_SCOPE, checkImplementationPhase, testsLinkedTo, type ImplementationPhaseOptions, type ImplementationPhaseResult } from "./implementation-phase.ts";
@@ -136,6 +137,15 @@ export function runCheck(options: ImplementationPhaseOptions, phase: Phase, { lo
   // Locks are compared with designs that are sound: a rejected declaration would look like a lock that was lifted.
   const designsAreSound = index !== null && result.designSound;
   const configured = (options.problems?.length ?? 0) === 0;
+  // The navigation document's links name declarations of sound designs only: a rejected declaration would look unknown.
+  // Without the document nothing is added; with it, it is never material of a review or a lock.
+  if (phase !== "lint" && configured && designsAreSound) span("navigation", () => {
+    const { navigation, diagnostics: unreadable } = readNavigation(root);
+    const found = [...unreadable, ...(navigation ? validateLinks(navigation, index!) : [])];
+    if (found.length === 0) return;
+    diagnostics.push(...found);
+    diagnostics.sort(compareDiagnostics);
+  });
   if (phase !== "lint" && configured && (designsAreSound || lockBase !== undefined)) span("locks", () => {
     const lockFile = readLockFile(root);
     diagnostics.push(...lockFile.diagnostics);

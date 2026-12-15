@@ -200,6 +200,38 @@ test("a review file recorded or accepted by either version is the same bytes, an
   assert.deepEqual((JSON.parse(stale.stdout) as { diagnostics: { code: string }[] }).diagnostics.map(({ code }) => code), ["E_REVIEW_STALE"]);
 });
 
+/** The published release `cage-stable` pins (1.1.0 at this writing), beside 1.0.1: neither knows the navigation document. */
+const STABLE = path.join(import.meta.dirname, "..", "node_modules/cage-stable/dist/cli.js");
+
+/** @tests Cli
+ * @covers compatible-1-0 context-not-material */
+test("a navigation document .cage/context.md changes nothing for 1.0.1 and 1.1.0, and a review either records stays fresh in this build", async (t) => {
+  const tmp = temporary(t);
+  const root = copyFixture(t, "quota-gherkin");
+  const verdict = await verdictFile(OLD, root, tmp);
+  assert.equal((await cage(OLD, root, ["review", "--record", verdict], tmp)).status, 0);
+  const readers = (cli: string) => Promise.all(REVIEW_READERS.map((args) => cage(cli, root, args, tmp, args[0] === "gate" ? stopInput(session()) : "")));
+  const [oldBefore, stableBefore] = await Promise.all([readers(OLD), readers(STABLE)]);
+  assert.equal(oldBefore[0].status, 0, oldBefore[0].stdout);
+
+  // A sound document: this build reads it without a finding and prints what 1.0.1 prints, every reader of the review file alike.
+  writeFile(root, ".cage/context.md", "# Platform\n\nTeams take quota.\n\n## Sending\n\n- [Quota](cage:Quota)\n");
+  await Promise.all(REVIEW_READERS.map((args) => same(root, args, tmp, args[0] === "gate" ? stopInput(session()) : "")));
+  // A broken link: 1.0.1 and 1.1.0 still print what they printed without the file; this build reports the link and nothing else.
+  writeFile(root, ".cage/context.md", "# Platform\n\n## Sending\n\n- [Quota](cage:Quota)\n- [Gone](cage:Gone)\n");
+  const [oldAfter, stableAfter] = await Promise.all([readers(OLD), readers(STABLE)]);
+  assert.deepEqual(oldAfter, oldBefore);
+  assert.deepEqual(stableAfter, stableBefore);
+  const now = await cage(NEW, root, ["check", "--format", "json"], tmp);
+  assert.equal(now.status, 1);
+  const report = JSON.parse(now.stdout) as { diagnostics: { code: string; file?: string; line?: number; column?: number }[]; invariants: { review: string | null }[] };
+  assert.deepEqual(report.diagnostics.map(({ code, file, line, column }) => ({ code, file, line, column })), [{ code: "E_CONTEXT_LINK", file: ".cage/context.md", line: 6, column: 3 }]);
+  assert.deepEqual(new Set(report.invariants.map(({ review }) => review)), new Set(["adequate"]));
+  // The packet and its fingerprint are 1.0.1's: the document is no part of the material.
+  const [oldPacket, newPacket] = await both(root, ["review", "Quota", "--format", "json"], tmp);
+  assert.equal(newPacket.stdout, oldPacket.stdout);
+});
+
 const ACCOUNT_ID = data("AccountId").replace(" * @data", " * @data\n * @final");
 const QUOTA = contract("Quota", "take(account: AccountId): boolean;", "@final", "@invariant empty An empty quota refuses.");
 const STORE = contract("Store", "get(key: string): string | null;", "@extendable", "@invariant miss An unknown key gives null.");
@@ -362,11 +394,17 @@ test("the JSON of check, review, graph and codes and every exit code are 1.0.1's
   const commands = [
     ["review", "--format", "json"], ["review", "--all", "--format", "json"], ["review", "Unit0001", "--format", "json"], ["review", "Unit0001", "Unit0002", "--format", "json", "--files", "all"],
     ["graph", "--format", "json"], ["graph", "Unit0001", "--used-by", "--format", "json"], ["graph", "--format", "mermaid"],
-    ["codes"], ["codes", "--format", "json"], ["lock", "--format", "json"], ["check", "--format", "json", "--max-diagnostics", "0"],
+    ["codes", "--format", "json"], ["lock", "--format", "json"], ["check", "--format", "json", "--max-diagnostics", "0"],
   ];
-  const [, , , , graph, , , codes, codesJson] = await Promise.all(commands.map((args) => same(generated, args, tmp)));
+  const [, , , , graph, , , codesJson] = await Promise.all(commands.map((args) => same(generated, args, tmp)));
   assert.equal(graph.status, 0);
-  assert.equal(codes.status, 0);
+  // The legend is 1.0.1's with the one line of the navigation document's code; the width of its column is the same.
+  const [oldCodes, newCodes] = await both(generated, ["codes"], tmp);
+  assert.deepEqual([newCodes.status, newCodes.stderr], [oldCodes.status, oldCodes.stderr]);
+  assert.equal(oldCodes.status, 0);
+  const contextCode = newCodes.stdout.split("\n").filter((line) => line.startsWith("E_CONTEXT_LINK "));
+  assert.equal(contextCode.length, 1);
+  assert.equal(newCodes.stdout.replace(`${contextCode[0]}\n`, ""), oldCodes.stdout);
   // `codes` takes no --format: both refuse it alike, a usage error.
   assert.deepEqual([codesJson.status, codesJson.stdout], [2, ""]);
 
@@ -399,12 +437,13 @@ test("the JSON of check, review, graph and codes and every exit code are 1.0.1's
   const [, newPlain] = await both(quota, ["check"], tmp);
   assert.equal(newStaged.status, 1);
   assert.equal(newStaged.stdout.replace("Checked the Git index (what the next commit holds), not the working tree.\n", ""), newPlain.stdout);
-  // Its help is 1.0.1's with the option's one line, and the gate's session start in three lines.
+  // Its help is 1.0.1's with the option's one line, the gate's session start in three lines and the context command in four.
   const [oldHelp, newHelp] = await both(quota, ["--help"], tmp);
   const added = [
     "  check --staged        Check what the Git index holds (the next commit) instead of the working tree; writes nothing\n",
     "                        With --session-start (the SessionStart hook) it records where the session started, when it starts or\n                        is cleared (prints nothing, exits 0); at the stop of that session only the errors it brought in block\n",
     "  --session-start   gate: the SessionStart hook's run (records where the session started; prints nothing, exits 0)\n",
+    "  context <name...>     What to read before changing a contract: the overview and the sections of .cage/context.md that link\n                        it, its design text, rules and examples, its dependencies, consumers and linked tests; writes nothing\n  context --files <path...>\n                        The same for the contracts the files implement (@implements) or test (@tests); paths relative to the root\n",
   ];
   for (const lines of added) assert.equal(newHelp.stdout.split(lines).length, 2, lines);
   assert.equal(added.reduce((help, lines) => help.replace(lines, ""), newHelp.stdout), oldHelp.stdout);

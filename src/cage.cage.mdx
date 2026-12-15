@@ -271,6 +271,66 @@ Feature: Keeping TypeScript specs, code and tests in sync
       Then each format represents the same ordered edges deterministically
 
   @Cli
+  Rule: context-navigation — The opt-in navigation document is `.cage/context.md` under the project root, read as plain Markdown: a leading level-1 heading with its text is the overview, every other heading a section up to the next heading, and its links are the `[text](cage:Name)` links, autolinks and reference links of its syntax tree, so that an example in a code block, in inline code or in HTML is never a link.
+    Example: parses the overview and the sections by heading, takes links from lists, prose and references, and none from code
+      Given a navigation document with text before its first heading, nested sections, links in lists, prose and references, and links in code and HTML
+      When it is parsed
+      Then the overview, each section's title, level, path and links are taken with their places, and nothing inside code becomes a link
+
+  @Cli
+  Rule: context-links — When the designs are sound, `check` and its design phase report every navigation link that is empty, is no identifier, names no contract, family or data type, or names several, as one `E_CONTEXT_LINK` at the link's start; the lint phase does not read the document, and a link error stops no later part of the check.
+    Example: check reports an unknown, an ambiguous and a malformed link at its place, and nothing for a sound one
+      Given a navigation document with a sound, an unknown, an ambiguous, an empty and a dotted link, and one inside code
+      When check and its design and lint phases run
+      Then each faulty link is one E_CONTEXT_LINK at its place, the ambiguous one names both declarations, and the lint phase reports none
+    Example: a broken link is an error of check that stops nothing after it: implementations, tests and reviews are still checked
+      Given a project whose navigation document has a broken link
+      When the full check runs
+      Then the link is reported and implementations, test links and reviews are checked as without it
+
+  @Cli
+  Rule: context-command — `context <Name...>` and `context --files <path...>` print, read-only, in Markdown or JSON, the overview and every section that links a selected contract (each section once, with all its links), and for each selected contract once its declaration, sections, rules with examples and linked tests, direct dependencies and consumers, implementations and test files, each with its source, and the prose of its module once; `--files` selects what the files implement or test. An unknown name or file refuses the query with `E_REFERENCE_UNKNOWN` (exit 1), a malformed path is a usage error, and the output does not depend on the order in which files are created or discovered.
+    Example: context <Name> gives the overview, the sections that link it, its rules, dependencies, consumers and tests, each with its source
+      Given a project of two modules with a navigation document linking one contract from two sections
+      When context is asked for that contract in JSON and in text
+      Then both carry exactly the overview, the two sections, the contract's text, rules, tests, consumer, implementation and module prose with their places, and nothing is written
+    Example: context --files takes the contracts an implementation file implements and a test file tests
+      Given an implementation file and a test file of contracts
+      When context is asked for the files
+      Then it selects the contracts they implement and test, says which file brought each in, and gives what context gives for the name
+    Example: two paths to one contract keep every link and print its text once
+      Given a contract linked by two sections and used by another selected contract
+      When context is asked for both, by files and by repeated names
+      Then each section and each contract's text appear once and every link stays
+    Example: an unknown name or file refuses the query; a malformed path is a usage error; nothing is written
+      Given unknown names, a missing file, a file that binds no contract and malformed paths
+      When context is asked for them
+      Then the unknown ones refuse the whole query with E_REFERENCE_UNKNOWN and exit 1, the malformed ones are usage errors, and nothing is written
+    Example: the report is the same bytes whatever order the files were created or discovered in
+      Given the same project created in another order, and its files handed over in reverse
+      When context runs on both
+      Then the reports are the same bytes
+    Example: without the navigation document the context has no navigation and says so
+      Given a project without .cage/context.md
+      When context runs
+      Then the report has no navigation and the text says there is none
+
+  @Cli
+  Rule: context-not-material — The navigation document is no material: it adds no implementation, inheritance, test requirement, review part or lock entry; with a sound document every command prints what it prints without one, but for `graph`, which adds only its `navigation` (the sections with the nodes their links name), and adding, editing or breaking it leaves review fingerprints and recorded reviews as they were — for 1.0.1 and 1.1.0, which do not read it, too.
+    Example: with a sound navigation document every command prints what it prints without one, and graph adds only its navigation
+      Given the same project with and without a sound navigation document
+      When check, its design phase, review, lock, codes, the gate and graph run
+      Then every output is the same, and graph differs only by its navigation key
+    Example: adding, changing or breaking the navigation document leaves recorded reviews fresh and fingerprints as they were
+      Given a project whose contracts were accepted
+      When the navigation document is added, edited and broken
+      Then the fingerprints and the review file stay as they were and check reports only the broken link
+    Example: a navigation document .cage/context.md changes nothing for 1.0.1 and 1.1.0, and a review either records stays fresh in this build
+      Given a project with a review recorded by 1.0.1
+      When a sound and then a broken navigation document is added
+      Then 1.0.1 and 1.1.0 print what they printed before, this build prints 1.0.1's output for the sound one, and for the broken one reports only the link with the review still adequate
+
+  @Cli
   Rule: package-instances — Only an explicit package-instance contract may omit inherited installed-package class members from exact member comparison. Its single package class identity and type arguments, all authored members and all project-added or overridden members remain checked. Project classes and structural lookalikes do not qualify. Package declarations, inherited promises and the explicit boundary remain review and lock material; ordinary contracts retain full exact checking.
     Example: explicit package instances omit only inherited library methods and retain exact class arguments and declared members on TS5/6
       Given a contract explicitly bound to an installed generic package class
@@ -534,7 +594,7 @@ Feature: Keeping TypeScript specs, code and tests in sync
     Example: the JSON of check, review, graph and codes and every exit code are 1.0.1's, and check --base adds only its own key and lines
       Given a generated project and the quota project in a repository
       When review, graph, codes and lock print JSON, each kind of exit is provoked, check --staged and --help run, and check --base runs before and after a rule is removed
-      Then the output is the same, check --base differs only by the base key in JSON and by its comparison lines and summary in text, and after the rule is removed by listing the review error after the other error, 1.0.1 refuses check --staged as an unknown option, and the help differs by that option's line
+      Then the output is the same, check --base differs only by the base key in JSON and by its comparison lines and summary in text, and after the rule is removed by listing the review error after the other error, 1.0.1 refuses check --staged as an unknown option, the help differs by that option's line, the session start's and the context command's, and the legend of codes by the line of E_CONTEXT_LINK
     Example: the hooks 1.0.1's init wrote run this build's gate with the same exit code and feedback, and this build's init adds only the SessionStart entry
       Given a project initialised for Claude Code and Codex by 1.0.1 and one by this build
       When the Stop hook commands run with either version installed on a passing and a blocking project, the SessionStart command runs with either installed, and this build's init runs over the 1.0.1 project
@@ -557,6 +617,10 @@ Feature: Keeping TypeScript specs, code and tests in sync
       Then under a limit 1.0.1 shows only reviews and counts the type error among those left out while this build shows the type error first, and with nothing left out both list the same diagnostics, 1.0.1 the error last and this build first
       And with warnings among the reviews and after the error, under coverage warn and lint limits, each warning keeps its place among the other diagnostics while the reviews move after the error
       And for a weak finding and for missing reviews beside an undesigned export, 1.0.1 shows the review error under a limit of one and this build the undesigned export, which it also lists first with nothing left out
+    Example: a navigation document .cage/context.md changes nothing for 1.0.1 and 1.1.0, and a review either records stays fresh in this build
+      Given a project with a review recorded by 1.0.1
+      When a sound and then a broken navigation document is added
+      Then 1.0.1 and 1.1.0 print what they printed before, and this build reads it with 1.0.1's output or, for the broken link, one E_CONTEXT_LINK and the review still adequate
 
   @Cli
   Rule: gate-session-record — `gate --session-start`, or `gate` with a `SessionStart` hook input, writes, only when the session starts or is cleared, once per session and project and only in the system temporary directory, a record of where the session started and of the errors `check` reports for that state with the inputs that check read, taken from a checked state whose inputs are as they were (gate-checked-states) or computed by a background worker that only the start's token makes one — once, only for a run without hook input, and never after its baseline is there — at most a few at once; it prints nothing and exits 0 whatever happens. A record that is there is kept and marked used by every start and Stop that uses it. A Stop never writes or replaces a record. A record that is missing, unreadable, not cage's, of another cage version, configuration or base, whose errors were not ready in time, whose worker is gone, never started, queued for a slot or past the longest a worker may run, or that were computed while what the check read changed, makes the gate strict, and the gate says why when it blocks; for a session without a record it says so only when a record of the project from another session shows the hook is installed, and otherwise prints what 1.0.x prints.

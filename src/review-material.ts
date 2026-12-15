@@ -312,7 +312,7 @@ export function collectMaterial(result: ImplementationPhaseResult, name: string,
  * declarations are parts of their own; the prose is the business context a reviewer judges against,
  * and a change in it is a change of what every contract of the module promises.
  */
-function proseOf(source: string, blocks: readonly { sourceStart: number; sourceEnd: number; order: number }[]): string {
+export function proseOf(source: string, blocks: readonly { sourceStart: number; sourceEnd: number; order: number }[]): string {
   let prose = "";
   let at = 0;
   for (const block of [...blocks].sort((a, b) => a.sourceStart - b.sourceStart)) {
