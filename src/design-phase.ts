@@ -200,15 +200,36 @@ export function checkDesignPhase(options: DesignPhaseOptions): DesignPhaseResult
    */
   const stopped = (bound: boolean) => {
     const designOf = new Map(designs.map((design) => [design.sourceFile, design]));
-    const same = (entry: { module: string; name: string; location: SourceLocation }, design: DesignSourceFile, declaration: ts.DeclarationStatement & { name: ts.Identifier }) => {
-      const at = design.locate(declaration.name.getStart(design.sourceFile));
-      return entry.module === design.moduleId && entry.name === declaration.name.text && entry.location.file === at.file && entry.location.line === at.line && entry.location.column === at.column;
+    const same = (entry: { module: string; name: string; location: SourceLocation }, design: DesignSourceFile, name: ts.Identifier | ts.StringLiteral) => {
+      const at = design.locate(name.getStart(design.sourceFile));
+      return entry.module === design.moduleId && entry.name === name.text && entry.location.file === at.file && entry.location.line === at.line && entry.location.column === at.column;
     };
-    /** What the index holds of a top-level interface or type alias of a design: a contract, a data type, or nothing. */
-    const indexedAs = (design: DesignSourceFile, declaration: ts.InterfaceDeclaration | ts.TypeAliasDeclaration): "contract" | "data" | undefined =>
-      indexed.index.contracts.some((contract) => same(contract, design, declaration)) ? "contract" : indexed.index.data.some((data) => same(data, design, declaration)) ? "data" : undefined;
+    /** What the index holds of a name a design declares at its top level: a contract, a data type, or nothing. */
+    const indexedAs = (design: DesignSourceFile, name: ts.Identifier | ts.StringLiteral): "contract" | "data" | undefined =>
+      indexed.index.contracts.some((contract) => same(contract, design, name)) ? "contract" : indexed.index.data.some((data) => same(data, design, name)) ? "data" : undefined;
     const isContract = (module: string, name: string) => indexed.index.contracts.some((contract) => contract.module === module && contract.name === name);
-    const declarationsOf = (design: DesignSourceFile) => design.sourceFile.statements.filter((node) => ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node));
+    /** The names a binding pattern of a variable declares. */
+    const boundNames = (name: ts.BindingName): ts.Identifier[] =>
+      ts.isIdentifier(name) ? [name] : name.elements.flatMap((element) => (ts.isOmittedExpression(element) ? [] : boundNames(element.name)));
+    /**
+     * Every name a design declares or re-exports at its top level, with the statement that does: whatever
+     * `isDeclarationStatement` covers (interface, type alias, class, enum, function, namespace, `import … =`, an export
+     * declaration's names, `export as namespace`), and the variables of a variable statement. Imports only bring names in;
+     * `export default` and `export =` name a declaration made elsewhere.
+     */
+    const declarationsOf = (design: DesignSourceFile): { name: ts.Identifier | ts.StringLiteral; node: ts.Statement }[] =>
+      design.sourceFile.statements.flatMap((node): { name: ts.Identifier | ts.StringLiteral; node: ts.Statement }[] => {
+        if (ts.isVariableStatement(node)) return node.declarationList.declarations.flatMap((declaration) => boundNames(declaration.name)).map((name) => ({ name, node }));
+        if (ts.isExportDeclaration(node)) {
+          const clause = node.exportClause;
+          const names = !clause ? [] : ts.isNamedExports(clause) ? clause.elements.map((element) => element.name) : [clause.name];
+          return names.flatMap((name) => (ts.isIdentifier(name) || ts.isStringLiteral(name) ? [{ name, node }] : []));
+        }
+        // `export default X` and `export = X` name what is declared elsewhere.
+        if (!ts.isDeclarationStatement(node) || ts.isExportAssignment(node)) return [];
+        const name = ts.getNameOfDeclaration(node);
+        return name && (ts.isIdentifier(name) || ts.isStringLiteral(name)) ? [{ name, node }] : [];
+      });
     const checker = overlay.program.getTypeChecker();
     /**
      * Whether a base may bring invariants: a contract, a declaration of a design the index does not hold, or one the
@@ -219,15 +240,16 @@ export function checkDesignPhase(options: DesignPhaseOptions): DesignPhaseResult
       const design = designOf.get(declaration.getSourceFile());
       if (!design) return false;
       if (!((ts.isInterfaceDeclaration(declaration) || ts.isTypeAliasDeclaration(declaration)) && declaration.parent === design.sourceFile)) return true;
-      const kind = indexedAs(design, declaration);
+      const kind = indexedAs(design, declaration.name);
       if (kind !== "data") return true;
       // A `@data` alias hands on no invariants, whatever it names.
       if (!ts.isInterfaceDeclaration(declaration) || seen.has(declaration)) return false;
       seen.add(declaration);
       return basesMayBring(declaration, seen);
     };
-    const basesMayBring = (node: ts.InterfaceDeclaration, seen: Set<ts.Node>): boolean =>
-      (node.heritageClauses ?? []).filter((clause) => clause.token === ts.SyntaxKind.ExtendsKeyword).flatMap((clause) => clause.types).some((type) => {
+    /** An interface's bases; of a class, which may be meant as an interface, what it extends and implements alike. */
+    const basesMayBring = (node: ts.InterfaceDeclaration | ts.ClassLikeDeclaration, seen: Set<ts.Node>): boolean =>
+      (node.heritageClauses ?? []).filter((clause) => ts.isClassLike(node) || clause.token === ts.SyntaxKind.ExtendsKeyword).flatMap((clause) => clause.types).some((type) => {
         let symbol = checker.getSymbolAtLocation(ts.isPropertyAccessExpression(type.expression) ? type.expression.name : type.expression);
         if (symbol && symbol.flags & ts.SymbolFlags.Alias) symbol = checker.getAliasedSymbol(symbol);
         const declarations = symbol?.declarations ?? [];
@@ -243,18 +265,18 @@ export function checkDesignPhase(options: DesignPhaseOptions): DesignPhaseResult
         if (rule.assumption || !rule.carrier) continue;
         const carrier = rule.carrier.contract;
         if (isContract(module.moduleId, carrier)) named.add(`${module.moduleId}\n${carrier}`);
-        else if (designs.some((design) => design.moduleId === module.moduleId && declarationsOf(design).some((node) => node.name.text === carrier && indexedAs(design, node) === undefined))) unknownCarrier = true;
+        else if (designs.some((design) => design.moduleId === module.moduleId && declarationsOf(design).some(({ name }) => name.text === carrier && indexedAs(design, name) === undefined))) unknownCarrier = true;
       }
     }
     const moduleOf = (diagnostic: Diagnostic) => indexed.index.contracts.find((contract) => contract.name === diagnostic.contract && contract.location.file === diagnostic.file)?.module;
     if (!bound) for (let i = diagnostics.length - 1; i >= 0; i--) {
       if (diagnostics[i].code === "W_NO_INVARIANTS" && named.has(`${moduleOf(diagnostics[i])}\n${diagnostics[i].contract}`)) diagnostics.splice(i, 1);
     }
-    const open = designs.some((design) => declarationsOf(design).some((node) => {
-      const kind = indexedAs(design, node);
+    const open = designs.some((design) => declarationsOf(design).some(({ name, node }) => {
+      const kind = indexedAs(design, name);
       if (kind === "data") return false;
       if (kind === undefined && /@invariant\b/.test(node.getFullText(design.sourceFile))) return true;
-      return ts.isInterfaceDeclaration(node) && basesMayBring(node, new Set([node]));
+      return (ts.isInterfaceDeclaration(node) || (kind === undefined && ts.isClassDeclaration(node))) && basesMayBring(node, new Set([node]));
     }));
     if ((!bound && (named.size > 0 || unknownCarrier)) || open) result.invariantsIncomplete = true;
     return done();

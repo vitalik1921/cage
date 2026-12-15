@@ -501,6 +501,38 @@ test("a declaration the index does not hold leaves the invariants uncounted: a b
 
 /** @tests Cli
  * @covers not-examined */
+test("a declaration of any kind the index does not hold leaves the invariants uncounted: a class with an invariant, a declared class or an enum a rule names, a function with an invariant, a variable a rule names; once fixed, the true number is counted", (t) => {
+  const real = contract("Real", "run(): void;", "@invariant once Real runs once.");
+  const rule = (name: string) => ["```gherkin design", `Feature: ${name}`, `  What ${name} does.`, "", `  @${name}.run`, `  Rule: first — ${name} does the first thing`, "```", ""].join("\n");
+  const doc = (tags: string[]) => ["/**", ...tags.map((tag) => ` * ${tag}`), " */"].join("\n");
+  const asInterface = (name: string) => `${doc(["@contract", `@description ${name}.`])}\nexport interface ${name} {\n  run(): void;\n}`;
+  const cases: [string, string, string, string, number][] = [
+    // Once K is an interface, its invariant is the second.
+    ["class with an invariant", mdx(real, `${doc(["@contract", "@description K.", "@invariant base-one K runs."])}\nexport class K {\n  run(): void {}\n}`), `${doc(["@contract", "@description K.", "@invariant base-one K runs."])}\nexport class K {\n  run(): void {}\n}`, `${doc(["@contract", "@description K.", "@invariant base-one K runs."])}\nexport interface K {\n  run(): void;\n}`, 2],
+    // Once the rule's carrier is an interface, the rule is the second.
+    ["declared class a rule names", `${mdx(real, `${doc(["@contract", "@description K."])}\nexport declare class K {\n  run(): void;\n}`)}\n${rule("K")}`, `${doc(["@contract", "@description K."])}\nexport declare class K {\n  run(): void;\n}`, asInterface("K"), 2],
+    ["enum a rule names", `${mdx(real, "export enum Ghost {\n  A,\n}")}\n${rule("Ghost")}`, "export enum Ghost {\n  A,\n}", asInterface("Ghost"), 2],
+    // Kinds beyond class and enum: a function, a variable.
+    ["function with an invariant", mdx(real, `${doc(["@contract", "@description F.", "@invariant once F runs once."])}\nexport declare function F(): void;`), "export declare function F(): void;", "export interface F {\n  run(): void;\n}", 2],
+    ["variable a rule names", `${mdx(real, "export declare const Ghost: number;")}\n${rule("Ghost")}`, "export declare const Ghost: number;", asInterface("Ghost"), 2],
+  ];
+  for (const [name, design, from, to, fixed] of cases) {
+    const root = designProject(t, { a: design });
+    const broken = invariantCount(root);
+    assert.ok(broken.errors.length > 0, name);
+    assert.equal(broken.count, null, name);
+    assert.match(broken.text, /, invariants not checked; \d+ errors?/, name);
+    const { stdout } = cli(root, "check", "--format", "json", "--phase", "design");
+    assert.equal((JSON.parse(stdout) as CheckReport).counts.invariants, null, name);
+    editFile(root, "src/a/a.cage.mdx", (text) => text.replace(from, to));
+    const whole = invariantCount(root);
+    assert.deepEqual(whole.errors, [], name);
+    assert.equal(whole.count, fixed, name);
+  }
+});
+
+/** @tests Cli
+ * @covers not-examined */
 test("a design error leaves the invariants uncounted for a contract reaching a contract through a data interface, or extending a base the compiler cannot resolve", (t) => {
   const broken = contract("Broken", "run(): Missing;");
   const base = contract("Base", "run(): void;", "@invariant once Base runs once.");
