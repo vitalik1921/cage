@@ -1,5 +1,63 @@
 # Changelog
 
+## 1.1.0 (2026-12-15)
+
+### Added
+
+- The gate blocks only on errors the session brought in (Claude Code). `cage gate --session-start`, run by a `SessionStart` hook, records where the session started — when it starts or is cleared, not on resume, compaction or fork: the errors `check` reports for that state and every file and directory the check read. It prints nothing, exits 0 and writes only to the system temporary directory, never into the project. At the Stop of that session: when nothing the start's check read has changed, the gate answers without a check, and the errors that were there at the start are one line of counts; after changes, only errors that were not there at the start block, and lines count the errors of the start that do not block, those that changed with the session's edits and now block, and those that are gone. An error of the start becomes the session's when the session changes the source line it points at, the locked declaration it names, or the material of the contract whose review it is about.
+- Checked states: a Stop with a session-start record that runs the check stores what it read and found (the eight most recent per project, cage version, configuration and `--base` commit, in the system temporary directory). A later Stop or session start whose every input is as it was then — the same identity, or outside `node_modules` the same bytes, as after an undo or a checkout back — is answered from it without a check, so an edit in one project of a repository costs the next Stop of the other projects a look at their inputs, not a check.
+- Without a session id or without a usable record the gate is strict, exactly as in 1.0.1: every error blocks. When records of other sessions of the project exist (evidence that the hook is installed), the strict gate's report ends with one line saying why it is strict. `cage check`, and so CI, never uses records or checked states. What the session-start record does not protect against is stated in the reference ("The session-start record").
+- `cage init --agent claude` writes the `SessionStart` entry beside the Stop gate: the Stop command with `--session-start`, timeout 30 s. Its last line names both hooks. Codex gets no session-start entry; its gate stays strict. The Claude Code plugin's SessionStart hook records the session start for every cage project of the repository, with the project's installed cage (or `npx cage-ts` of the plugin's version). The rules for the agent (`plugin/rules.md`) say what blocks with a session-start record and when an error that was there becomes the session's.
+- `cage check --staged` checks what the Git index holds — what the next commit will contain — instead of the working tree, for a pre-commit hook; a partly staged file is judged by its staged part. Every file the check reads goes through the index (designs, tests, implementations, `.cage/*`, `.cageignore`, the tsconfig and what it extends, `package.json` files, the compiler's sources); ignored files such as `node_modules` are read from disk. It writes nothing, combines with `--phase`, `--format json`, `--max-diagnostics` and `--base`, reads the index a pre-commit hook names in `GIT_INDEX_FILE` (also the temporary index of `git commit -a` and `git commit <paths>`), and works in linked worktrees. The text has one line more before the summary, `Checked the Git index (what the next commit holds), not the working tree.`; JSON has `scope.staged: true`. An index with unmerged paths, or a root outside a Git work tree, is `E_ENVIRONMENT`. `gate` refuses the option. Known limits are in the reference.
+- `cage check --base <ref>` also states what the branch lost against the base: guarantees (invariants and Gherkin rules, own and inherited) whose declaration was removed, whose contract is gone or no longer extends the contract that declares them; Examples and test links removed; statements, Examples and linked tests changed; linked tests that became skipped, todo or empty. Renames and moves are recognised and not stated as losses; files that could not be compared are listed with the reason. These are facts, not diagnostics: they never change the exit code or `ok`. Text: a `Compared with <ref> (<commit>):` block before the summary line and `Against <ref>: …` at its end; JSON: a top-level `base` key. `gate --base` does not print the comparison. To forbid a removal rather than see it, lock the contract.
+
+### Performance
+
+- `check` walks the package symbol graph once per resolver: selections of package declarations with other names or entries replay the steps of one walk against their own visited sets, with the same files, order and routes as a walk of their own.
+- Review material collection reads each package scope once per compiler overlay: the module format of an importing file is looked up through the overlay's package.json cache, and each resolution answer is kept for the overlay, instead of being read again for every import of every contract.
+
+### Fixed
+
+- A design error that stops the design phase before the Gherkin rules are bound or inheritance is resolved no longer reports `W_NO_INVARIANTS` for a contract a Gherkin rule of its module names. The invariant count is then `null` (`invariants not checked`) unless it is provably complete; 1.0.1 counted only the JSDoc invariants (`0 invariants` in a project of Gherkin rules).
+- A changed file of the project that package types reach through global types is named as a project file: `project source file src/x.ts` (`project declaration file src/x.d.ts` for an ambient declaration file), in `check`, `gate` and `review`. 1.0.1 called it `declaration file project/src/x.ts` (in the gate `Changed: 1 package declaration file in project/src/x.ts.`). A package's declaration file is named as before.
+- Under `"review": "require"`, review errors are listed directly after the other errors, at every limit including `all`, and a limit leaves them out before any other error, so the error a review waits on is shown while there is room for one. 1.0.1 listed reviews in the check's order and ranked every error alike, so outdated reviews could take every place and leave out the error that made them outdated.
+
+### Changed against 1.0.1
+
+The reference section "Compatibility with 1.0.x" lists every difference; `test/compat.test.ts` checks each one. Nothing else 1.1.0 writes or prints differs from 1.0.1 on a project that uses only what 1.0.1 knows.
+
+- `check --base`: JSON has one top-level key more, `base`; every other key and value is the same. Text is 1.0.1's when the comparison has nothing to state, otherwise it has the comparison's block and the summary's `Against <ref>: …`. A tool that refuses unknown keys must accept `base`.
+- `check --staged` and `gate --session-start` are new options; 1.0.1 refuses both as a usage error (exit 2). `--help` has four lines more.
+- `init` writes the `SessionStart` entry and the new rules text; every other byte it writes is the same, and its report differs only in its last line (`init: Stop gate and SessionStart hook for claude; Stop gate for codex.`).
+- The gate with a session-start record lets errors that were there at the start pass and adds lines that count them. To keep every error blocking, leave out the `SessionStart` entry: without a record the gate is 1.0.1's. Its report differs from 1.0.1's only by the closing line saying why it is strict, printed in a session without a record when the project has records of other sessions; a project only 1.0.1 set up has none.
+- The three fixes above: no `W_NO_INVARIANTS` and a `null` invariant count after such a design error (a tool reading `counts.invariants` must accept `null`, as it already had to when an error stopped the check before the designs were indexed); the new name of a project file reached by package types, in text and the JSON `message` (the keys in `review.changes` and the fingerprints are unchanged); and the order of review errors under `"review": "require"` (the diagnostics themselves are the same; under `"review": "warn"` the output is 1.0.1's). A tool that depends on the old message text or the old order should match the new one.
+
+### Getting the new gate in an existing project
+
+- Install 1.1.0 in the project first, then run `npx cage init --agent claude` again (`--agent claude --agent codex` when both are set up). In a project 1.0.1's `init` set up, it adds one `SessionStart` entry to `.claude/settings.json` — the Stop command 1.0.1 wrote, with `--session-start`, timeout 30 — and changes nothing else: `updated .claude/settings.json`, `kept` for every other file, and `init: Stop gate and SessionStart hook for claude.`. A further run changes nothing; `--agent none` adds nothing.
+- `init` keeps the rules already in `CLAUDE.md` / `AGENTS.md`, so they keep 1.0.1's wording (`cage check` must have no errors). For the new wording, copy the first paragraph of the installed package's `plugin/rules.md` into that section.
+- With the plugin instead of `init`'s hooks: update the plugin. Its SessionStart hook runs the project's own cage; with 1.0.1 installed there the record is refused, silently, and the gate stays strict.
+- Codex: nothing to do; its gate stays strict.
+
+### Upgrade notes
+
+1.0.1 and 1.1.0 can run side by side in one repository (one person upgraded, another not, a hook installed by one and run by the other):
+
+- `.cage/review.json` and `.cage/lock.json` are the same bytes whichever version writes them, and each version reads the other's with the same result.
+- `.cage/config.json`: 1.1.0 adds no configuration key, and every key 1.0.1 documents is read alike.
+- The Stop hook commands 1.0.1's `init` wrote behave the same under 1.1.0. The gate's block counter in the system temporary directory (`cage-gate-<session>-<project>`) is shared: blocks counted by either add up within a session.
+- The `SessionStart` command 1.1.0's `init` writes, run by an installed 1.0.1, is refused at once: exit 2, `cage: Unknown option '--session-start'…` on stderr, which Claude Code shows to the person as a failing hook, nothing in the agent's context, no check; the Stop is then strict. Upgrade the installed package before or together with the hook.
+- A session-start record, baseline and checked state belong to one cage version, configuration and `--base` commit: a session started under another version gets the strict gate, with the reason. Builds of one version share checked states, so give an unreleased build a version of its own.
+- A pre-commit hook with `check --staged` fails under 1.0.1.
+
+### Maintenance
+
+- Compatibility with 1.0.x is pinned by tests in both directions: `test/compat.test.ts` runs the pinned 1.0.1 release and this version against each other on review and lock files, hooks, the block counter, `init`, configuration and exit codes; `test/baseline.test.ts` requires output identical to 1.0.1's on fixtures and a generated project.
+- `THIRD-PARTY-NOTICES.md` is shipped in the package: `src/tsconfig-matcher.ts` is a port of TypeScript's `matchFiles` (Apache License 2.0), which expands a tsconfig's file patterns over a view of the files other than the disk.
+- `scripts/generate-project.mjs` writes a deterministic synthetic project; `scripts/benchmark-scenarios.mjs` measures one CLI over cold, unchanged and edit scenarios.
+- Internal profile for developing cage: with `CAGE_PROFILE=<file>` in the environment a command writes a JSON profile (spans and counters) to that file when it ends; `scripts/profile-report.mjs` summarises it. It is not a CLI option and changes no output, exit code or project file.
+- Cage checks itself with the published 1.0.1.
+
 ## 1.0.1
 
 ### Performance
