@@ -2,6 +2,7 @@ import { checkLint } from "./lint.ts";
 import path from "node:path";
 import { checkDesignPhase } from "./design-phase.ts";
 import { readNavigation, validateLinks } from "./context.ts";
+import { glossaryDiagnostics, readGlossary } from "./glossary.ts";
 import type { Edge, LockLevel, SourceLocation } from "./design-model.ts";
 import { compareDiagnostics, hasErrors, type Diagnostic } from "./diagnostic.ts";
 import { DEFAULT_REVIEW_SCOPE, checkImplementationPhase, testsLinkedTo, type ImplementationPhaseOptions, type ImplementationPhaseResult } from "./implementation-phase.ts";
@@ -141,7 +142,11 @@ export function runCheck(options: ImplementationPhaseOptions, phase: Phase, { lo
   // Without the document nothing is added; with it, it is never material of a review or a lock.
   if (phase !== "lint" && configured && designsAreSound) span("navigation", () => {
     const { navigation, diagnostics: unreadable } = readNavigation(root);
-    const found = [...unreadable, ...(navigation ? validateLinks(navigation, index!) : [])];
+    // The shared glossary, when it exists: its structure and the `term:` links of the glossary, the navigation document
+    // and the designs' prose. Without it a `term:` link is an ordinary link, as before; it is never review or lock material either.
+    const { glossary, diagnostics: glossaryUnreadable } = readGlossary(root);
+    const documents = result.modules.flatMap((module) => module.documents);
+    const found = [...unreadable, ...(navigation ? validateLinks(navigation, index!) : []), ...glossaryUnreadable, ...(glossary ? glossaryDiagnostics(glossary, navigation, documents) : [])];
     if (found.length === 0) return;
     diagnostics.push(...found);
     diagnostics.sort(compareDiagnostics);

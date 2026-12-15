@@ -30,6 +30,8 @@ graph.ts
 # The navigation document (.cage/context.md) and cage context; behind Cli (context-*).
 context.ts
 context-command.ts
+# The shared glossary (.cage/glossary.md) and term: links; behind Cli (glossary-*, term-links).
+glossary.ts
 discovery.ts
 location.ts
 typescript.ts

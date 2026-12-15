@@ -1,5 +1,6 @@
 import path from "node:path";
-import { CONTEXT_FILE, glossaryOf, readNavigation, validateLinks, type ContextLink, type ContextSection, type ContextTerm, type NavigationDocument } from "./context.ts";
+import { CONTEXT_FILE, glossaryOf, readNavigation, validateLinks, type ContextLink, type ContextSection, type ContextTerm, type NavigationDocument, type SharedTerm } from "./context.ts";
+import { designTermLinks, glossaryDiagnostics, readGlossary, resolveTerm, type Glossary, type GlossaryEntry } from "./glossary.ts";
 import type { Contract, SourceLocation, TestStatus } from "./design-model.ts";
 import { compareText, isError, type Diagnostic } from "./diagnostic.ts";
 import { lstatKind, pathExists } from "./file-view.ts";
@@ -35,8 +36,9 @@ export interface ContextEdge extends GraphEdge {
  * with their examples and linked tests, its direct dependencies and consumers (graph edges of depth one, from the
  * contract and from its module), its implementations and test files. The prose of its module is in `modules`, once per
  * module. `selectedBy`: for `--files`, the given files that implement or test it. `terms`: the terms of its module's
- * `## Glossary`, in document order, each with `scope: "module"`; null when its module has none (a glossary shared across
- * modules does not exist yet). `invariants`, `dependencies` and `consumers` are null when the designs have errors:
+ * `## Glossary`, in document order, each with `scope: "module"`, then the entries of `.cage/glossary.md` that a `term:`
+ * link names alone in its module's prose, the overview or a section that links it, sorted by ID, `scope: "shared"`;
+ * null when there are none. `invariants`, `dependencies` and `consumers` are null when the designs have errors:
  * a Gherkin rule is bound and a dependency resolved only once they are sound, so what there is would be a part.
  */
 export interface ContextContract {
@@ -155,6 +157,10 @@ export function runContext(options: ImplementationPhaseOptions, query: ContextQu
   report.diagnostics.push(...unreadable);
   if (unreadable.some(isError)) return report;
   if (navigation && sound) report.diagnostics.push(...validateLinks(navigation, index));
+  const { glossary, diagnostics: glossaryUnreadable } = readGlossary(root);
+  report.diagnostics.push(...glossaryUnreadable);
+  if (glossaryUnreadable.some(isError)) return report;
+  if (glossary && sound) report.diagnostics.push(...glossaryDiagnostics(glossary, navigation, modules.flatMap((module) => module.documents)));
 
   const names = new Set(selected.keys());
   const linksTo = (links: readonly ContextLink[], name: string) => links.some((link) => link.target === name);
@@ -197,7 +203,13 @@ export function runContext(options: ImplementationPhaseOptions, query: ContextQu
       implementations: linking ? linking.implementations.filter((implementation) => implementation.contract === contract.name).map(({ name, kind, location }) => ({ name, kind, location })) : null,
       testFiles: declarations ? [...new Set(declarations.map((test) => test.location.file))].sort(compareText) : null,
       terms: (() => {
-        const terms = modules.find((module) => module.moduleId === contract.module)!.documents.flatMap((document) => glossaryOf(document.file, document.source));
+        const own = modules.find((module) => module.moduleId === contract.module)!.documents;
+        const terms: ContextTerm[] = own.flatMap((document) => glossaryOf(document.file, document.source));
+        if (glossary) {
+          // The shared entries the text this context prints links: the module's prose, the overview and the sections that link the contract.
+          const linked = [...own.flatMap((document) => designTermLinks(document)), ...(navigation ? navigationTermLinks(navigation, contract.name) : [])];
+          terms.push(...sharedTerms(glossary, linked));
+        }
         return terms.length > 0 ? terms : null;
       })(),
     });
@@ -210,6 +222,40 @@ export function runContext(options: ImplementationPhaseOptions, query: ContextQu
   report.ok = true;
   report.complete = sound;
   return report;
+}
+
+const before = (a: SourceLocation, b: SourceLocation) => a.line < b.line || (a.line === b.line && a.column < b.column);
+
+/** The navigation document's `term:` links in the overview and in the sections that link the contract. */
+function navigationTermLinks(navigation: NavigationDocument, name: string): ContextLink[] {
+  const { sections } = navigation;
+  return navigation.termLinks.filter((link) => {
+    // The section a link is in: the last one that starts before it; before every section is the overview.
+    let index = -1;
+    for (const [i, section] of sections.entries()) if (!before(link.location, section.location)) index = i;
+    return index === -1 || sections[index].links.some((other) => other.target === name);
+  });
+}
+
+/** The entries the links name, each named by a link that names it alone, once, sorted by ID. */
+function sharedTerms(glossary: Glossary, links: readonly ContextLink[]): SharedTerm[] {
+  const entries = new Set<GlossaryEntry>();
+  for (const link of links) {
+    const targets = resolveTerm(glossary, link.target);
+    if (targets.length === 1) entries.add(targets[0]);
+  }
+  return [...entries].sort((a, b) => compareText(a.id, b.id)).map((entry) => ({
+    term: entry.id,
+    definition: entry.definition,
+    aliases: entry.aliases.map((alias) => alias.name),
+    distinctFrom: entry.distinctFrom.map((distinction) => {
+      const targets = resolveTerm(glossary, distinction.target);
+      return { term: targets.length === 1 ? targets[0].id : distinction.target, reason: distinction.reason };
+    }),
+    scope: "shared",
+    namespace: entry.namespace,
+    location: entry.location,
+  }));
 }
 
 /**
@@ -303,7 +349,12 @@ export function formatContext(report: ContextReport): string {
     edges("Consumers", contract.consumers);
     lines.push("### Implementations", "", ...(contract.implementations === null ? ["not checked"] : contract.implementations.length > 0 ? contract.implementations.map((implementation) => `- ${implementation.kind} ${implementation.name} (${at(implementation.location)})`) : ["none"]), "");
     lines.push("### Test files", "", ...(contract.testFiles === null ? ["not checked"] : contract.testFiles.length > 0 ? contract.testFiles.map((file) => `- ${file}`) : ["none"]), "");
-    lines.push("### Terms", "", ...(contract.terms === null ? ["no glossary"] : contract.terms.map((term) => `- ${term.term}: ${term.definition} (${at(term.location)})`)), "");
+    lines.push("### Terms", "", ...(contract.terms === null ? ["no glossary"] : contract.terms.flatMap((term) => term.scope === "module" ? [`- ${term.term}: ${term.definition} (${at(term.location)})`] : [
+      `- ${term.term} (shared, ${at(term.location)})${term.definition === "" ? "" : ":"}`,
+      ...(term.definition === "" ? [] : term.definition.split("\n").map((line) => line === "" ? "" : `  ${line}`)),
+      ...(term.aliases.length > 0 ? [`  - aliases: ${term.aliases.join(", ")}`] : []),
+      ...term.distinctFrom.map((distinction) => `  - distinct from ${distinction.term}${distinction.reason === "" ? "" : `: ${distinction.reason}`}`),
+    ])), "");
   }
   for (const module of report.modules) {
     lines.push(`## Module ${module.module}`, "");

@@ -237,6 +237,37 @@ test("a navigation document .cage/context.md changes nothing for 1.0.1 and 1.1.0
   assert.equal(newContext.status, 0, newContext.stderr);
 });
 
+/** @tests Cli
+ * @covers compatible-1-0 glossary-not-material */
+test("a glossary .cage/glossary.md changes nothing for 1.0.1 and 1.1.0, and a review either records stays fresh in this build", async (t) => {
+  const tmp = temporary(t);
+  const root = copyFixture(t, "quota-gherkin");
+  // A design that links a shared term: prose 1.0.1 reads as an ordinary link.
+  editFile(root, "src/quota.cage.mdx", (text) => text.replace("# Quota\n", "# Quota\n\nEach [account](term:Billing.Payer) has a quota.\n"));
+  const verdict = await verdictFile(OLD, root, tmp);
+  assert.equal((await cage(OLD, root, ["review", "--record", verdict], tmp)).status, 0);
+  const readers = (cli: string) => Promise.all(REVIEW_READERS.map((args) => cage(cli, root, args, tmp, args[0] === "gate" ? stopInput(session()) : "")));
+  const [oldBefore, stableBefore] = await Promise.all([readers(OLD), readers(STABLE)]);
+  assert.equal(oldBefore[0].status, 0, oldBefore[0].stdout);
+
+  // A sound glossary: this build reads it without a finding and prints what 1.0.1 prints, every reader of the review file alike.
+  writeFile(root, ".cage/glossary.md", "# Glossary\n\n## Billing.Account\n\nWho pays for the sends.\n\n- Aliases: Payer\n");
+  await Promise.all(REVIEW_READERS.map((args) => same(root, args, tmp, args[0] === "gate" ? stopInput(session()) : "")));
+  // A broken glossary: 1.0.1 and 1.1.0 still print what they printed without it; this build reports the glossary and nothing else.
+  writeFile(root, ".cage/glossary.md", "# Glossary\n\n## Billing.Account\n\nWho pays.\n\n- Aliases: Payer\n\n## Workspace\n\nWhat is paid for.\n\n## Workspace\n\nAgain.\n");
+  const [oldAfter, stableAfter] = await Promise.all([readers(OLD), readers(STABLE)]);
+  assert.deepEqual(oldAfter, oldBefore);
+  assert.deepEqual(stableAfter, stableBefore);
+  const now = await cage(NEW, root, ["check", "--format", "json"], tmp);
+  assert.equal(now.status, 1);
+  const report = JSON.parse(now.stdout) as { diagnostics: { code: string; file?: string; line?: number; column?: number }[]; invariants: { review: string | null }[] };
+  assert.deepEqual(report.diagnostics.map(({ code, file, line, column }) => ({ code, file, line, column })), [{ code: "E_GLOSSARY", file: ".cage/glossary.md", line: 13, column: 1 }]);
+  assert.deepEqual(new Set(report.invariants.map(({ review }) => review)), new Set(["adequate"]));
+  // The packet and its fingerprint are 1.0.1's: the glossary is no part of the material.
+  const [oldPacket, newPacket] = await both(root, ["review", "Quota", "--format", "json"], tmp);
+  assert.equal(newPacket.stdout, oldPacket.stdout);
+});
+
 const ACCOUNT_ID = data("AccountId").replace(" * @data", " * @data\n * @final");
 const QUOTA = contract("Quota", "take(account: AccountId): boolean;", "@final", "@invariant empty An empty quota refuses.");
 const STORE = contract("Store", "get(key: string): string | null;", "@extendable", "@invariant miss An unknown key gives null.");
@@ -403,13 +434,13 @@ test("the JSON of check, review, graph and codes and every exit code are 1.0.1's
   ];
   const [, , , , graph, , , codesJson] = await Promise.all(commands.map((args) => same(generated, args, tmp)));
   assert.equal(graph.status, 0);
-  // The legend is 1.0.1's with the one line of the navigation document's code; the width of its column is the same.
+  // The legend is 1.0.1's with the lines of the navigation document's and the glossary's codes; the width of its column is the same.
   const [oldCodes, newCodes] = await both(generated, ["codes"], tmp);
   assert.deepEqual([newCodes.status, newCodes.stderr], [oldCodes.status, oldCodes.stderr]);
   assert.equal(oldCodes.status, 0);
-  const contextCode = newCodes.stdout.split("\n").filter((line) => line.startsWith("E_CONTEXT_LINK "));
-  assert.equal(contextCode.length, 1);
-  assert.equal(newCodes.stdout.replace(`${contextCode[0]}\n`, ""), oldCodes.stdout);
+  const addedCodes = newCodes.stdout.split("\n").filter((line) => /^(E_CONTEXT_LINK|E_GLOSSARY|E_TERM_LINK) /.test(line));
+  assert.equal(addedCodes.length, 3);
+  assert.equal(addedCodes.reduce((text, line) => text.replace(`${line}\n`, ""), newCodes.stdout), oldCodes.stdout);
   // `codes` takes no --format: both refuse it alike, a usage error.
   assert.deepEqual([codesJson.status, codesJson.stdout], [2, ""]);
 

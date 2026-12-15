@@ -379,6 +379,73 @@ Feature: Keeping TypeScript specs, code and tests in sync
       Then 1.0.1 and 1.1.0 print what they printed before, this build prints 1.0.1's output for the sound one, and for the broken one reports only the link with the review still adequate
 
   @Cli
+  Rule: glossary-format — The opt-in shared glossary is `.cage/glossary.md` under the project root, read as plain Markdown: each top-level `##` heading is an entry whose text is its canonical ID — `Name` in the global namespace or `Namespace.Name` —, its text up to the next heading of level 1 or 2 is its definition as written, and the items of its top-level lists that start with `Aliases:` (bare names of its namespace, separated by commas) or `Distinct from:` (an entry's ID and a reason) are its aliases and recorded distinctions, no part of the definition; text before the first entry and under a `#` heading is no entry, and code holds no entry, field or link.
+    Example: parses entries, their definitions, aliases and distinctions with their places, and nothing inside code
+      Given a glossary with a title, global and namespaced entries, field lists, a level-3 heading inside an entry and an entry, a field and a link inside code
+      When it is parsed
+      Then each entry has its ID, namespace, definition without its fields, aliases and distinctions with their places, and nothing inside code is an entry, a field or a link
+    Example: Billing.Account and Mail.Account are both allowed, and a name resolves only in its own namespace
+      Given entries Billing.Account, Mail.Account and a global Account, each with an alias Payer
+      When the glossary is checked and links name them by ID, by alias and by a bare name
+      Then there is no diagnostic for the entries, a qualified link resolves in its namespace, a bare one in the global namespace only
+
+  @Cli
+  Rule: glossary-structure — When the glossary exists and the designs are sound, `check` and its design phase report as one `E_GLOSSARY` each, at the later claim and with the earlier ones as related locations, a term ID two entries have, an alias two entries of one namespace own and an alias that is another entry's name in its namespace, and at its place a heading that is no term ID, an alias that is no name and a `Distinct from:` that names no single other entry; definitions are never compared, so identical or different text is no finding.
+    Example: two global Workspace entries are one E_GLOSSARY with both positions
+      Given a glossary with the entry Workspace twice
+      When check runs
+      Then there is one E_GLOSSARY at the second heading with the first as related location
+    Example: Tenant owned by two entries of one namespace is an alias collision, and an alias that is another entry's ID is one too
+      Given global entries Workspace and Customer that both list the alias Tenant, an entry Member with the alias Customer, and Billing.Tenant
+      When check runs
+      Then the second Tenant and the alias Customer are each one E_GLOSSARY at the alias with the earlier claim related, and Billing.Tenant is none
+    Example: identical definitions under different names and different definitions of one name are no finding
+      Given two entries with the same definition word for word and a module Glossary defining a shared name in other words
+      When check and context run
+      Then neither reports anything about them and context names no synonym and no conflict
+    Example: a heading that is no ID, an alias that is no name and a distinction that names nothing are E_GLOSSARY at their places
+      Given a heading with a space, an alias with a namespace, an empty alias, a distinction of an unknown entry and one of the entry itself
+      When check runs
+      Then each is one E_GLOSSARY at its place, in document order
+
+  @Cli
+  Rule: term-links — When the glossary exists and the designs are sound, every `[text](term:Id)` link — an inline, auto- or reference link, the scheme in any case — of the glossary, of `.cage/context.md` and of design prose outside code names one entry, by its ID or by an alias of the ID's namespace, or is one `E_TERM_LINK` at its start: empty, no term ID, unknown, or ambiguous with the entries as related locations; without the glossary no such link is read.
+    Example: an unknown term link is an error at its place in design prose, in the navigation document and in the glossary
+      Given term links to Unknown in a design's prose, in the navigation document and in the glossary, and one inside a code block
+      When check and its design phase run
+      Then each is one E_TERM_LINK at its start and the one in code is none
+    Example: a link to an alias two entries own is ambiguous and names both
+      Given an alias Tenant of two global entries and a link to it
+      When check runs
+      Then the link is one E_TERM_LINK naming both entries, beside the glossary's collision
+
+  @Cli
+  Rule: glossary-context — `context` gives in a contract's `terms`, after its module's Glossary terms, every entry of the shared glossary that a term link names alone in its module's prose, in the overview or in a section that links the contract, once and sorted by ID, with its definition, aliases, recorded distinctions, namespace, `scope: "shared"` and place, and carries the glossary's and the term links' errors.
+    Example: context gives the linked shared terms with their aliases and recorded distinctions
+      Given a contract whose design and navigation section link shared terms, one by an alias, and an entry with a distinction
+      When context is asked for it in JSON and in text
+      Then each linked entry is there once with its definition, aliases, distinctions, namespace and place, after the module's own terms, and an entry linked only elsewhere is not
+
+  @Cli
+  Rule: glossary-not-material — The shared glossary is no material: without it every command prints what it printed before, a `term:` link included; adding, editing or breaking it leaves review fingerprints, recorded reviews and locks as they were, also for 1.0.1 and 1.1.0, which do not read it; a glossary that is a link out of the project is not read (`W_OUTSIDE_ROOT`), and a directory in its place is `E_ENVIRONMENT`.
+    Example: with a sound glossary every command prints what it prints without one, but context's shared terms, and without one a term link is no finding
+      Given the same project, whose design and navigation document have term links, with and without a sound glossary
+      When check, its phases, review, lock, codes, context, graph and the gate run
+      Then every output is the same but the shared terms of context, and without the glossary no term link is reported
+    Example: a changed shared definition is in the context at once, and recorded reviews and fingerprints stay as they were
+      Given a project whose contracts were accepted and a glossary whose entry its design links
+      When the entry's definition is changed and the glossary is broken
+      Then context gives the new definition, the fingerprints and the review file stay as they were, and check reports only the broken glossary
+    Example: a glossary that is a link out of the project is not read, and a directory in its place is E_ENVIRONMENT
+      Given a glossary that links to a file outside the project, and then a directory in its place
+      When check and context run
+      Then the link is W_OUTSIDE_ROOT and not read, and the directory is E_ENVIRONMENT with exit 2
+    Example: a glossary .cage/glossary.md changes nothing for 1.0.1 and 1.1.0, and a review either records stays fresh in this build
+      Given a project with a review recorded by 1.0.1 and a term link in its design
+      When a sound and then a broken glossary is added
+      Then 1.0.1 and 1.1.0 print what they printed before, and this build prints 1.0.1's output for the sound one and for the broken one only E_GLOSSARY with the review still adequate
+
+  @Cli
   Rule: package-instances — Only an explicit package-instance contract may omit inherited installed-package class members from exact member comparison. Its single package class identity and type arguments, all authored members and all project-added or overridden members remain checked. Project classes and structural lookalikes do not qualify. Package declarations, inherited promises and the explicit boundary remain review and lock material; ordinary contracts retain full exact checking.
     Example: explicit package instances omit only inherited library methods and retain exact class arguments and declared members on TS5/6
       Given a contract explicitly bound to an installed generic package class
@@ -642,7 +709,7 @@ Feature: Keeping TypeScript specs, code and tests in sync
     Example: the JSON of check, review, graph and codes and every exit code are 1.0.1's, and check --base adds only its own key and lines
       Given a generated project and the quota project in a repository
       When review, graph, codes and lock print JSON, each kind of exit is provoked, check --staged and --help run, and check --base runs before and after a rule is removed
-      Then the output is the same, check --base differs only by the base key in JSON and by its comparison lines and summary in text, and after the rule is removed by listing the review error after the other error, 1.0.1 refuses check --staged as an unknown option, the help differs by that option's line, the session start's and the context command's, and the legend of codes by the line of E_CONTEXT_LINK
+      Then the output is the same, check --base differs only by the base key in JSON and by its comparison lines and summary in text, and after the rule is removed by listing the review error after the other error, 1.0.1 refuses check --staged as an unknown option, the help differs by that option's line, the session start's and the context command's, and the legend of codes by the lines of E_CONTEXT_LINK, E_GLOSSARY and E_TERM_LINK
     Example: the hooks 1.0.1's init wrote run this build's gate with the same exit code and feedback, and this build's init adds only the SessionStart entry
       Given a project initialised for Claude Code and Codex by 1.0.1 and one by this build
       When the Stop hook commands run with either version installed on a passing and a blocking project, the SessionStart command runs with either installed, and this build's init runs over the 1.0.1 project
@@ -669,6 +736,10 @@ Feature: Keeping TypeScript specs, code and tests in sync
       Given a project with a review recorded by 1.0.1
       When a sound and then a broken navigation document is added
       Then 1.0.1 and 1.1.0 print what they printed before, and this build reads it with 1.0.1's output or, for the broken link, one E_CONTEXT_LINK and the review still adequate
+    Example: a glossary .cage/glossary.md changes nothing for 1.0.1 and 1.1.0, and a review either records stays fresh in this build
+      Given a project with a review recorded by 1.0.1 and a term link in its design
+      When a sound and then a broken glossary is added
+      Then 1.0.1 and 1.1.0 print what they printed before, and this build reads it with 1.0.1's output or, for the broken glossary, only E_GLOSSARY and the review still adequate
 
   @Cli
   Rule: gate-session-record — `gate --session-start`, or `gate` with a `SessionStart` hook input, writes, only when the session starts or is cleared, once per session and project and only in the system temporary directory, a record of where the session started and of the errors `check` reports for that state with the inputs that check read, taken from a checked state whose inputs are as they were (gate-checked-states) or computed by a background worker that only the start's token makes one — once, only for a run without hook input, and never after its baseline is there — at most a few at once; it prints nothing and exits 0 whatever happens. A record that is there is kept and marked used by every start and Stop that uses it. A Stop never writes or replaces a record. A record that is missing, unreadable, not cage's, of another cage version, configuration or base, whose errors were not ready in time, whose worker is gone, never started, queued for a slot or past the longest a worker may run, or that were computed while what the check read changed, makes the gate strict, and the gate says why when it blocks; for a session without a record it says so only when a record of the project from another session shows the hook is installed, and otherwise prints what 1.0.x prints.

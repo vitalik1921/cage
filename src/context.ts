@@ -45,13 +45,15 @@ export interface NavigationDocument {
   file: string;
   overview: { title: string | null; text: string; location: SourceLocation | null; links: ContextLink[] } | null;
   sections: ContextSection[];
+  /** The `[text](term:Id)` links of the whole document, in document order: names of `.cage/glossary.md`, checked only when it exists. */
+  termLinks: ContextLink[];
 }
 
 // Plain CommonMark: the document is Markdown, not MDX, so `<` and `{` in prose are text. Parsed, never rendered.
 const processor = unified().use(remarkParse);
 
 /** The text of a node as a reader sees it: text, inline code and the text of its children. */
-const plainText = (node: Nodes): string =>
+export const plainText = (node: Nodes): string =>
   node.type === "text" || node.type === "inlineCode" ? node.value : "children" in node ? (node.children as Nodes[]).map(plainText).join("") : "";
 
 /**
@@ -65,22 +67,7 @@ export function parseNavigation(text: string, file = CONTEXT_FILE): NavigationDo
   const at = (offset: number): SourceLocation => ({ file, ...positionAt(starts, offset) });
   const tree: Root = processor.parse(source);
 
-  const definitions = new Map<string, string>();
-  const collectDefinitions = (node: Nodes) => {
-    if (node.type === "definition") {
-      if (!definitions.has(node.identifier)) definitions.set(node.identifier, node.url);
-    } else if ("children" in node) for (const child of node.children as Nodes[]) collectDefinitions(child);
-  };
-  collectDefinitions(tree);
-
-  const linksOf = (node: Nodes, into: ContextLink[]) => {
-    const url = node.type === "link" ? node.url : node.type === "linkReference" ? definitions.get(node.identifier) : undefined;
-    // A URI scheme is case-insensitive: `CAGE:Quota` is a `cage:` link too.
-    if (url !== undefined && url.slice(0, "cage:".length).toLowerCase() === "cage:") {
-      into.push({ text: plainText(node).trim(), target: decoded(url.slice("cage:".length)), location: at(node.position!.start.offset!) });
-    }
-    if ("children" in node) for (const child of node.children as Nodes[]) linksOf(child, into);
-  };
+  const linksOf = linkCollector(tree, "cage:", at);
   const body = (from: number, to: number) => source.slice(from, to).replace(/\r\n?/g, "\n").trim();
 
   // The document split at its top-level headings; a heading inside a list or a quote is part of the text around it.
@@ -113,7 +100,33 @@ export function parseNavigation(text: string, file = CONTEXT_FILE): NavigationDo
     above.push({ level: part.level, title: part.title });
     return section;
   });
-  return { file, overview, sections };
+  const termLinks: ContextLink[] = [];
+  linkCollector(tree, "term:", at)(tree, termLinks);
+  return { file, overview, sections, termLinks };
+}
+
+/**
+ * A function that adds the links of a node and its descendants whose destination has the scheme (given in lower case,
+ * with its colon; matched in any case, as a URI scheme is): inline links, autolinks, and reference links whose
+ * definition, anywhere in the tree, has that destination. Code and HTML hold no link nodes, so an example in code is
+ * never a link. `at` turns an offset of the parsed text into a location.
+ */
+export function linkCollector(tree: Root, scheme: string, at: (offset: number) => SourceLocation): (node: Nodes, into: ContextLink[]) => void {
+  const definitions = new Map<string, string>();
+  const collectDefinitions = (node: Nodes) => {
+    if (node.type === "definition") {
+      if (!definitions.has(node.identifier)) definitions.set(node.identifier, node.url);
+    } else if ("children" in node) for (const child of node.children as Nodes[]) collectDefinitions(child);
+  };
+  collectDefinitions(tree);
+  const linksOf = (node: Nodes, into: ContextLink[]) => {
+    const url = node.type === "link" ? node.url : node.type === "linkReference" ? definitions.get(node.identifier) : undefined;
+    if (url !== undefined && url.slice(0, scheme.length).toLowerCase() === scheme) {
+      into.push({ text: plainText(node).trim(), target: decoded(url.slice(scheme.length)), location: at(node.position!.start.offset!) });
+    }
+    if ("children" in node) for (const child of node.children as Nodes[]) linksOf(child, into);
+  };
+  return linksOf;
 }
 
 /** A destination is percent-encoded by the parser where it is not ASCII; the name is what the author wrote. */
@@ -190,13 +203,30 @@ export function validateLinks(navigation: NavigationDocument, index: DesignIndex
 }
 
 /** A term a module's design defines under its `## Glossary`: the bold term, its definition, where the item starts. */
-export interface ContextTerm {
+export interface ModuleTerm {
   term: string;
   definition: string;
   location: SourceLocation;
-  /** Where the term is defined: `module`, a module's own `## Glossary`. A glossary shared across modules does not exist yet. */
+  /** Where the term is defined: `module`, a module's own `## Glossary`. */
   scope: "module";
 }
+
+/**
+ * An entry of the shared glossary `.cage/glossary.md` that a `term:` link names: its canonical ID, its definition as
+ * written, its aliases and recorded distinctions (the other entry's ID, resolved where it resolves, and the reason), its
+ * namespace (null: global) and the place of its heading.
+ */
+export interface SharedTerm {
+  term: string;
+  definition: string;
+  aliases: string[];
+  distinctFrom: { term: string; reason: string }[];
+  scope: "shared";
+  namespace: string | null;
+  location: SourceLocation;
+}
+
+export type ContextTerm = ModuleTerm | SharedTerm;
 
 const mdxProcessor = unified().use(remarkParse).use(remarkMdx);
 
@@ -205,7 +235,7 @@ const mdxProcessor = unified().use(remarkParse).use(remarkMdx);
  * 1 or 2): each list item that starts with a bold term, its definition the rest of the item's first paragraph with a
  * leading `:`, `—`, `–` or `-` taken off. A document that does not parse has none (`check` reports it).
  */
-export function glossaryOf(file: string, text: string): ContextTerm[] {
+export function glossaryOf(file: string, text: string): ModuleTerm[] {
   const source = stripBom(text);
   let tree: Root;
   try {
@@ -214,7 +244,7 @@ export function glossaryOf(file: string, text: string): ContextTerm[] {
     return [];
   }
   const starts = lineStarts(source);
-  const terms: ContextTerm[] = [];
+  const terms: ModuleTerm[] = [];
   let inGlossary = false;
   for (const node of tree.children) {
     if (node.type === "heading" && node.depth <= 2) {
