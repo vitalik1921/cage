@@ -459,14 +459,14 @@ Feature: Keeping TypeScript specs, code and tests in sync
     Example: the hooks 1.0.1's init wrote run this build's gate with the same exit code and feedback, and this build's init adds only the SessionStart entry
       Given a project initialised for Claude Code and Codex by 1.0.1 and one by this build
       When the Stop hook commands run with either version installed on a passing and a blocking project, the SessionStart command runs with either installed, and this build's init runs over the 1.0.1 project
-      Then the files differ only by the SessionStart entry and the rules, every stop exits alike and a block of this build ends with the reason line, 1.0.1 refuses the SessionStart command at once with nothing on stdout, and init adds only that entry
+      Then the files differ only by the SessionStart entry and the rules, every stop exits and prints alike byte for byte, 1.0.1 refuses the SessionStart command at once with nothing on stdout, and init adds only that entry
     Example: the gate's block counter of a session is one file that either version reads and carries on
       Given a project whose gate blocks
       When the two versions stop in turn within one session, and a passing stop follows blocks counted by the other version
       Then the blocks count one, two, three in one file, the fourth stop is let go with the same feedback, a stop not marked as a repeat blocks again with either, and the passing stop removes the file
 
   @Cli
-  Rule: gate-session-record — `gate --session-start`, or `gate` with a `SessionStart` hook input, writes, only when the session starts or is cleared, once per session and project and only in the system temporary directory, a record of the project's state and of the errors `check` reports for that state with the inputs that check read, taken from a cache of known states whose inputs are unchanged or computed by a background worker that only the start's token makes one, at most a few at once; it prints nothing and exits 0 whatever happens. A record that is there is kept and marked used by every start and Stop that uses it. A Stop never writes or replaces a record. A record that is missing, unreadable, not cage's, of another cage version, configuration or base, whose errors were not ready in time, whose worker is gone or never started, or that were computed while the project changed, makes the gate strict, and the gate says why when it blocks.
+  Rule: gate-session-record — `gate --session-start`, or `gate` with a `SessionStart` hook input, writes, only when the session starts or is cleared, once per session and project and only in the system temporary directory, a record of the project's state and of the errors `check` reports for that state with the inputs that check read, taken from a cache of known states whose inputs are unchanged or computed by a background worker that only the start's token makes one — once, only for a run without hook input, and never after its baseline is there — at most a few at once; it prints nothing and exits 0 whatever happens. A record that is there is kept and marked used by every start and Stop that uses it. A Stop never writes or replaces a record. A record that is missing, unreadable, not cage's, of another cage version, configuration or base, whose errors were not ready in time, whose worker is gone, never started, queued for a slot or past the longest a worker may run, or that were computed while the project changed, makes the gate strict, and the gate says why when it blocks; for a session without a record it says so only when a record of the project from another session shows the hook is installed, and otherwise prints what 1.0.x prints.
     Example: a record is written only when a session starts or is cleared, prints nothing, and is kept and marked used, never made by a Stop
       Given a project in a Git repository and a session id
       When the session starts, starts again after an edit, and stops
@@ -474,7 +474,7 @@ Feature: Keeping TypeScript specs, code and tests in sync
     Example: a record the gate cannot trust, or of another version, configuration or base, makes the gate strict and says why
       Given records that are corrupt, of another shape, open to others, or of another version, configuration or base, and a project outside Git
       When the agent stops
-      Then every error blocks and the last line names the reason
+      Then every error blocks and the last line names the reason, but outside Git, where no record of the project is anywhere, the gate prints what 1.0.x prints
     Example: a baseline computed while the project changed, or not ready in time, makes the gate strict
       Given a background worker computing the errors of the start
       When the project changes while it runs, or the Stop's wait ends first, or a design error hid the start's check and the project changed
@@ -487,10 +487,18 @@ Feature: Keeping TypeScript specs, code and tests in sync
       Given a state cached under one configuration
       When a session starts there with another configuration, and one after an input outside the snapshot was rewritten
       Then both run the check, and the configuration's own errors are those of the start
-    Example: only the worker the start launched computes a baseline, at most as many at once as allowed, and a missing or dead one makes the Stop strict at once
-      Given the worker variables set by hand, a start's worker note with a dead, missing or never started worker, and two starts with one worker allowed
-      When the agent stops, and the two workers run
-      Then the variables make no worker, the Stop is strict at once and says why, and the workers compute one after the other
+    Example: only the worker the start launched computes a baseline, once, and never a run with hook input
+      Given the worker variables set by hand, and the token of a live worker's note in the environment
+      When the agent stops in that session and in another, a gate runs without input, and a gate runs without input after the baseline is written
+      Then each of them is the ordinary gate, the launched worker alone claimed the token, and a start that computes itself claims it the same way
+    Example: a Stop is strict at once when its worker is gone, never started, queued or past its bound, and waits no longer than its cap
+      Given a start's worker note and claim with a dead, missing, queued or overdue worker, a worker still computing, and a worker that could not be started
+      When the agent stops with a longer wait asked for
+      Then the Stop is strict at once and says why, and waits for a computing worker no longer than the cap
+    Example: at most as many workers compute at once as allowed; a slot whose holder is gone or that is past the bound is taken over and swept
+      Given one worker allowed, a slot held by a live process, slots held by pid 1, a reused pid past the bound and a dead process, and the leftovers of a takeover
+      When workers start and a Stop sweeps
+      Then two workers compute one after the other, a queued worker's Stop is strict at once and its worker computes once the slot is free, stale slots are taken over at once, and the sweep removes them
 
   @Cli
   Rule: gate-new-errors — With a usable record and a project that changed since it, the errors that block are those of the current check whose identities are not among the recorded ones, counted as a multiset; the others are one line of counts that does not block, and errors fixed since the start another. The block counter and the release after three blocks count only the errors that block.
@@ -508,19 +516,27 @@ Feature: Keeping TypeScript specs, code and tests in sync
       Then the new error and the review of the touched contract block, three times, and the release reports only them
 
   @Cli
-  Rule: gate-unchanged — The project is in the recorded state when the snapshot of what could add inputs — `HEAD`, the identities of tracked and untracked files, nested repositories and submodules, the install markers, and the names of the readable ignored files under the project — is the recorded one and every input the start's check read still has its identity; a run during which either moved is neither a baseline nor a cached state. With a usable record and the project in the recorded state, `gate` runs no check and exits 0; when the record holds errors it prints one line of their counts by code, saying they were there when the session started and that `cage check` lists them, and never asks for a review.
+  Rule: gate-unchanged — The project is in the recorded state when the snapshot of what could add inputs — `HEAD`, the identities of tracked and untracked files, nested repositories and submodules, and the install markers — is the recorded one and every input the start's check read still has its identity: each file and directory listing it read, each recursive listing's visited directories, each path it looked up and did not find, and each real path it asked for. A run during which either moved, or an input changed after the run first read it, is neither a baseline nor a cached state, nor is a run whose listings could not be followed. With a usable record and the project in the recorded state, `gate` runs no check and exits 0; when the record holds errors it prints one line of their counts by code, saying they were there when the session started and that `cage check` lists them, and never asks for a review.
     Example: a session that changed nothing stops without a check, with the errors of its start counted
       Given a session start with and without errors under review require
       When the agent stops without having changed anything, and after a commit
       Then no check runs, the errors are one line of counts, and after the commit the check runs and the same errors do not block
     Example: every kind of change makes the Stop run the check, through the snapshot or through the inputs the start's check read
-      Given a repository with tracked, untracked, ignored, excluded, nested, skip-worktree and installed files, and a project whose root is ignored
-      When one kind of them changes after each session start
-      Then the Stop runs the check every time, the snapshot changes for what could add inputs, and the inputs show the rewritten files it does not look into
+      Given a repository with tracked, untracked, ignored, excluded, nested, skip-worktree and installed files, linked packages and compiler, and a project whose root is ignored
+      When one kind of them changes after each session start, new ignored files among them
+      Then the Stop runs the check every time, the snapshot changes for tracked, untracked, nested and installed files, and the inputs show everything ignored or outside it
     Example: a run during which the project moved is neither a baseline nor a cached state, even when it moved back
       Given a worker and a Stop between their check and their second snapshot
       When a tracked input moves and moves back, an ignored input outside the project does, or a new untracked file appears
       Then the baseline is tainted and neither run caches the state
+    Example: a recursive listing is followed directory by directory, as the compiler lists it, and a listing that cannot be followed is not trusted
+      Given a tsconfig whose include globs reach ignored directories inside and outside the root
+      When its configuration is read while reads are recorded, and a system lists a file the disk does not hold
+      Then every visited directory is an input, the port lists what the compiler listed, and the other listing is not trusted
+    Example: a run saw one state only when no input changed after it first read it and none was written after the run began
+      Given a recorded read and a recorded lookup that found nothing
+      When an input differs from its first identity, is written after the clock, or appears
+      Then the run's inputs are not settled
 
   @Cli
   Rule: diagnostic-identity — A diagnostic's identity is its code, file, contract, invariant, TypeScript code, its message with every location reduced to its path and whitespace collapsed, and the trimmed, whitespace-collapsed text of the source line it points at, never a line or column; for a missing, outdated or weak review of a contract the message is replaced by the contract's material fingerprint as it is now, with the assessment of a weak finding, and a lock violation also carries the locked declaration as it is now.

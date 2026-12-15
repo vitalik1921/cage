@@ -61,7 +61,7 @@ function stagedEnvironment(): NodeJS.ProcessEnv {
  * directory up to the worktree's `.git` — when that names the same repository directory; otherwise it is git's own
  * answer for the directory cage was started in (a hook starts there, at the top).
  */
-function workTreeOf(root: string, env: NodeJS.ProcessEnv): string | undefined {
+function workTreeOf(root: string, env: NodeJS.ProcessEnv): string | { problem: string } | undefined {
   const given = env.GIT_DIR!;
   const plain: NodeJS.ProcessEnv = { ...env };
   delete plain.GIT_DIR;
@@ -77,6 +77,8 @@ function workTreeOf(root: string, env: NodeJS.ProcessEnv): string | undefined {
       }
     };
     if (gitDir && top && same(gitDir, given)) return top;
+    // The root is in a work tree of another repository: GIT_DIR's index is not what its next commit holds.
+    if (gitDir && top) return { problem: `the project root ${root} is in the work tree ${top} of another repository than the one Git was given (GIT_DIR ${given})` };
   }
   const started = runGit(process.cwd(), ["rev-parse", "--show-toplevel"], "git rev-parse", undefined, env);
   return started.ok ? started.stdout.toString("utf8").replace(/\n$/, "") || undefined : undefined;
@@ -115,6 +117,7 @@ export function openStagedView(root: string): { view: FileView } | { problem: st
   const env = stagedEnvironment();
   if (env.GIT_DIR && !env.GIT_WORK_TREE) {
     const workTree = workTreeOf(root, env);
+    if (typeof workTree === "object") return workTree;
     if (workTree) env.GIT_WORK_TREE = workTree;
   }
   const located = runGit(root, ["rev-parse", "--is-inside-work-tree", "--show-toplevel"], "git rev-parse", undefined, env);
@@ -482,5 +485,7 @@ export function openStagedView(root: string): { view: FileView } | { problem: st
       return true;
     },
   };
+  // A root the index holds nothing under (GIT_DIR naming a repository whose work tree git took to be elsewhere).
+  if (view.stat(root) !== "directory") return { problem: `the index of the repository at ${top} holds nothing under the project root ${root}` };
   return { view };
 }

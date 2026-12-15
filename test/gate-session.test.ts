@@ -181,12 +181,13 @@ describe("the gate remembers where a session started", () => {
     const root = repository(t);
     const records = () => files(tmp, "cage-session-").filter((name) => /^cage-session-[0-9a-f]+-[0-9a-f]+\.json$/.test(name));
     const noRecord = `cage gate: every error blocks: ${NO_RECORD}.\n`;
-    // A Stop with a session id and no record is strict, says why, and makes no record.
+    // A Stop with a session id and no record is strict and makes no record; while no record of the project shows that
+    // the SessionStart hook is installed, it says nothing about records, as 1.0.x.
     unlinkSenderError(root);
     const strict = stop(root, tmp, "s1");
     assert.equal(strict.code, 2);
     assert.match(strict.stderr, /^cage gate: blocked — 1 other error\n/);
-    assert.ok(strict.stderr.endsWith(noRecord), strict.stderr);
+    assert.doesNotMatch(strict.stderr, /every error blocks/);
     assert.deepEqual(files(tmp, "cage-session-"), []);
     // Without hook input the gate is the strict one and says nothing more.
     const plain = gate(root, tmp, undefined);
@@ -199,7 +200,7 @@ describe("the gate remembers where a session started", () => {
       assert.deepEqual(files(tmp, "cage-session-"), [], String(source));
       const resumed = stop(root, tmp, `other-${source}`);
       assert.equal(resumed.code, 2);
-      assert.ok(resumed.stderr.endsWith(noRecord), resumed.stderr);
+      assert.doesNotMatch(resumed.stderr, /every error blocks/);
     }
 
     // The record is made at the start, in the state with the error, and is the current user's alone.
@@ -207,6 +208,10 @@ describe("the gate remembers where a session started", () => {
     const record = recordOf(tmp);
     assert.equal(fs.statSync(record).mode & 0o777, 0o600);
     const written = fs.readFileSync(record, "utf8");
+    // With a record of the project there, a session without one is told why it is strict.
+    const resumed = stop(root, tmp, "other-resume");
+    assert.equal(resumed.code, 2);
+    assert.ok(resumed.stderr.endsWith(noRecord), resumed.stderr);
     // A resume, a compaction or /clear of the same session after an edit keeps it, marked used: the edit is not laundered.
     const aged = (file: string) => {
       const old = (Date.now() - 3 * 24 * 60 * 60 * 1000) / 1000;
@@ -297,7 +302,7 @@ describe("the gate remembers where a session started", () => {
     // A baseline of another shape, of another record's key, or one that failed, is no baseline.
     const baseline = record.replace(/\.json$/, ".baseline.json");
     const good = JSON.parse(fs.readFileSync(baseline, "utf8")) as Record<string, unknown>;
-    write(baseline, JSON.stringify({ kind: "cage-gate-baseline", format: 2, status: "complete", errors: ["anything"] }));
+    write(baseline, JSON.stringify({ kind: "cage-gate-baseline", format: 3, status: "complete", errors: ["anything"] }));
     assert.equal(reason(stop(root, tmp, "s1")), "the baseline cannot be used: it is not one cage wrote for this record");
     write(baseline, JSON.stringify({ ...good, key: "3".repeat(32) }));
     assert.equal(reason(stop(root, tmp, "s1")), "the baseline cannot be used: it is not one cage wrote for this record");
@@ -316,7 +321,7 @@ describe("the gate remembers where a session started", () => {
     assert.equal(start(based, tmp, "s3").code, 0);
     assert.equal(reason(stop(based, tmp, "s3", {}, false, "--base", "HEAD")), "--base is not the commit the session started with");
 
-    // No Git repository: no record, and the gate says why it is strict.
+    // No Git repository: no record, and no record of the project anywhere — the strict gate of 1.0.x, without a word on records.
     const outside = scratchDirectory(t, "no-git");
     fs.cpSync(path.join(import.meta.dirname, "fixtures", "vertical"), outside, { recursive: true });
     writeFile(outside, ".cage/config.json", JSON.stringify({ version: 1, review: "require" }));
@@ -324,7 +329,9 @@ describe("the gate remembers where a session started", () => {
     const before = files(tmp);
     assert.deepEqual(start(outside, tmp, "s4", { ...ceiling, CAGE_GATE_SYNC_WORKER: "1" }), { code: 0, stdout: "", stderr: "" });
     assert.deepEqual(files(tmp), before);
-    assert.equal(reason(stop(outside, tmp, "s4", ceiling)), "the project is not in a Git repository, which the gate needs to tell what a session changed");
+    const outsideStop = stop(outside, tmp, "s4", ceiling);
+    assert.equal(outsideStop.code, 2);
+    assert.doesNotMatch(outsideStop.stderr, /every error blocks/);
   });
 
   /** @tests Cli

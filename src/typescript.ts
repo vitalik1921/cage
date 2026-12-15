@@ -3,7 +3,7 @@ import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import type ts from "typescript";
-import { activeFileView, recordingCompilerHost, recordingReads, recordingSystem, viewCompilerHost, viewSystem } from "./file-view.ts";
+import { activeFileView, noteRead, noteRealpath, recordingCompilerHost, recordingReads, recordingSystem, viewCompilerHost, viewSystem } from "./file-view.ts";
 import { count, note, span } from "./profile.ts";
 
 /** The compiler API. Always the loaded instance, never a static import: see `loadTypeScript`. */
@@ -38,6 +38,7 @@ export function loadTypeScript(root: string): { ts: TypeScript; info: TypeScript
 
 function findTypeScript(root: string): { ts: TypeScript; info: TypeScriptInfo } {
   const require = createRequire(path.join(root, "package.json"));
+  if (recordingReads()) noteCompilerLookup(root, require);
   let fallbackReason: string | undefined;
   if (isInstalledIn(root, require)) {
     try {
@@ -54,6 +55,28 @@ function findTypeScript(root: string): { ts: TypeScript; info: TypeScriptInfo } 
   }
   const bundled = createRequire(import.meta.url)("typescript") as TypeScript;
   return { ts: bundled, info: { version: bundled.version, source: "bundled", ...(fallbackReason === undefined ? {} : { fallbackReason }) } };
+}
+
+/**
+ * For the gate's record of what a check read: where the compiler was looked for and what was found — every
+ * `node_modules/typescript` from the root up (a real path: a link pointed elsewhere, or a package that appears, is a
+ * change) and the package Node resolves, its manifest and entry point.
+ */
+function noteCompilerLookup(root: string, require: NodeJS.Require): void {
+  for (let directory = path.resolve(root); ; directory = path.dirname(directory)) {
+    noteRealpath(path.join(directory, "node_modules", "typescript"));
+    noteRealpath(path.join(directory, "node_modules", "typescript", "package.json"));
+    if (directory === path.dirname(directory)) break;
+  }
+  for (const request of ["typescript/package.json", "typescript"]) {
+    try {
+      const resolved = require.resolve(request);
+      noteRead(resolved);
+      noteRealpath(resolved);
+    } catch {
+      // Nothing to resolve: the lookups above are what would change that.
+    }
+  }
 }
 
 /** Whether a `typescript` package sits in `node_modules` of `root` or of one of its ancestors. */
@@ -103,7 +126,7 @@ function parseCompilerOptions(ts: TypeScript, tsconfigFile: string): CompilerSet
   const system = view ? viewSystem(ts, view) : ts.sys;
   // While the gate records what its check read, the tsconfig files and listings are noted too.
   const parsed = ts.getParsedCommandLineOfConfigFile(tsconfigFile, undefined, {
-    ...(recordingReads() ? recordingSystem(system) : system),
+    ...(recordingReads() ? recordingSystem(system, ts.sys.useCaseSensitiveFileNames) : system),
     onUnRecoverableConfigFileDiagnostic: (diagnostic) => unrecoverable.push(diagnostic),
   });
   if (!parsed) return { options: {}, fileNames: [], errors: unrecoverable };
@@ -158,7 +181,7 @@ export function createOverlay(ts: TypeScript, options: ts.CompilerOptions, initi
   const view = activeFileView();
   const viewed = view ? viewCompilerHost(ts, created, view) : created;
   // While the gate records what its check read, every file and listing the compiler reads is noted too.
-  const base = recordingReads() ? recordingCompilerHost(viewed) : viewed;
+  const base = recordingReads() ? recordingCompilerHost(viewed, ts.sys.useCaseSensitiveFileNames) : viewed;
   const key = (fileName: string) => base.getCanonicalFileName(path.resolve(fileName));
   const moduleResolutions = ts.createModuleResolutionCache(base.getCurrentDirectory(), base.getCanonicalFileName, options);
   const typeResolutions = ts.createTypeReferenceDirectiveResolutionCache(base.getCurrentDirectory(), base.getCanonicalFileName, options);

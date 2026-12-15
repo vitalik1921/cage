@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { NO_RECORD } from "../src/gate-session.ts";
 import { spawnSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -369,10 +368,8 @@ test("lock errors and design errors come with the comparison, the JSON shape is 
   t.after(() => { for (const session of sessions) fs.rmSync(path.join(os.tmpdir(), `cage-gate-${session.replace(/[^A-Za-z0-9_-]/g, "")}-${project}`), { force: true }); });
   const expected = runCliProcess(BASELINE_CLI, root, ["gate", "--base", "main"], JSON.stringify({ session_id: sessions[0] }));
   const actual = runCliProcess(CANDIDATE_CLI, root, ["gate", "--base", "main"], JSON.stringify({ session_id: sessions[1] }));
-  // With a session id and no session-start record the gate is the strict one of 1.0.1, plus its last line saying why.
-  const strictLine = `cage gate: every error blocks: ${NO_RECORD}.\n`;
-  assert.ok(actual.stderr.endsWith(strictLine));
-  assert.deepEqual({ status: actual.status, stdout: actual.stdout, stderr: actual.stderr.slice(0, -strictLine.length) }, { status: expected.status, stdout: expected.stdout, stderr: expected.stderr });
+  // With a session id and no session-start record of the project the gate is the strict one of 1.0.1, byte for byte.
+  assert.deepEqual({ status: actual.status, stdout: actual.stdout, stderr: actual.stderr }, { status: expected.status, stdout: expected.stdout, stderr: expected.stderr });
   assert.doesNotMatch(actual.stderr, /Compared with|Against main/);
   const inProcess = cliWithStdin(root, JSON.stringify({ session_id: sessions[1] }), "gate", "--base", "main");
   assert.doesNotMatch(inProcess.stderr + inProcess.stdout, /Compared with|Against main/);

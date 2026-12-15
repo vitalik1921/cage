@@ -4,7 +4,6 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
-import { NO_RECORD } from "../src/gate-session.ts";
 import { BASELINE_CLI, CANDIDATE_CLI } from "./baseline-compare.ts";
 import { contract, copyFixture, data, designFile, designProject, editFile, mdx, readFile, scratchDirectory, writeFile } from "./helpers.ts";
 
@@ -49,25 +48,15 @@ const cage = (cli: string, root: string, args: readonly string[], tmp: string, s
 /** Both CLIs on the same project, at once. */
 const both = (root: string, args: readonly string[], tmp: string, stdin = "") => Promise.all([cage(OLD, root, args, tmp, stdin), cage(NEW, root, args, tmp, stdin)]);
 
-/** The line this build's gate ends a block or a release with when the hook input has a session id and there is no session-start record. */
-const NO_RECORD_LINE = `cage gate: every error blocks: ${NO_RECORD}.\n`;
-
 /**
- * What this build's gate prints on stderr where 1.0.1 printed `old`: the same, and with a session id in the input
- * the reason it is strict after a block or a release (there is no session-start record: 1.0.1 writes none).
+ * Asserts that both CLIs give the same exit code, stdout and stderr for one command on one project. The gate too:
+ * without any session-start record of the project, this build's strict gate prints what 1.0.1 prints.
  */
-function gateStderr(args: readonly string[], stdin: string, old: Run): string {
-  const withSession = args[0] === "gate" && /"session_id"/.test(stdin);
-  const blockedOrReleased = old.status === 2 || old.stderr.includes("letting the agent stop.");
-  return withSession && blockedOrReleased ? `${old.stderr}${NO_RECORD_LINE}` : old.stderr;
-}
-
-/** Asserts that both CLIs give the same exit code, stdout and stderr for one command on one project (for the gate, but for `gateStderr`). */
 async function same(root: string, args: readonly string[], tmp: string, stdin = ""): Promise<Run> {
   const [old, now] = await both(root, args, tmp, stdin);
   const label = `cage ${args.join(" ")} on ${path.basename(root)}`;
   assert.equal(now.status, old.status, `${label}: exit code\n${now.stderr}`);
-  assert.equal(now.stderr, gateStderr(args, stdin, old), `${label}: stderr`);
+  assert.equal(now.stderr, old.stderr, `${label}: stderr`);
   assert.equal(now.stdout, old.stdout, `${label}: stdout`);
   return now;
 }
@@ -459,8 +448,8 @@ test("the hooks 1.0.1's init wrote run this build's gate with the same exit code
   assert.deepEqual(passing[0].map(({ status }) => status), [0, 0]);
   fs.rmSync(path.join(byOld, "src/memory-quota.ts"));
   const blocking = [await stop(OLD), await stop(NEW)];
-  // Blocked alike; the inputs have a session id and there is no session-start record, so this build says it is strict.
-  assert.deepEqual(blocking[1], blocking[0].map((run) => ({ ...run, stderr: `${run.stderr}${NO_RECORD_LINE}` })));
+  // Blocked alike, byte for byte: the inputs have a session id, and no session-start record of the project is there.
+  assert.deepEqual(blocking[1], blocking[0]);
   assert.deepEqual(blocking[0].map(({ status }) => status), [2, 2]);
   assert.ok(blocking[0][0].stderr.startsWith("cage gate: blocked"), blocking[0][0].stderr);
 
@@ -527,11 +516,8 @@ test("the gate's block counter of a session is one file that either version read
     assert.deepEqual(fs.readdirSync(tmp).filter((name) => name.startsWith("cage-gate-")), [path.basename(counter(id))]);
     fs.rmSync(counter(id));
   }
-  // Released alike; this build adds the reason it is strict (the input has a session id and there is no record).
-  const old = (text: string) => text.replace(NO_RECORD_LINE, "");
-  assert.equal(old(releases[1]), old(releases[0]));
-  assert.ok(releases[0].endsWith(NO_RECORD_LINE), releases[0]);
-  assert.ok(!releases[1].includes(NO_RECORD_LINE), releases[1]);
+  // Released alike, byte for byte: no session-start record of the project is there.
+  assert.equal(releases[1], releases[0]);
   assert.ok(releases[0].startsWith("cage gate: `cage check` still fails after 3 attempts; letting the agent stop.\n"), releases[0]);
 
   // A stop the agent's environment does not mark as a repeat (`stop_hook_active: false`) after three blocks counted

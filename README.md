@@ -167,7 +167,7 @@ npx cage init            # .cage/config.json + the Stop and session-start hooks;
 npx cage init --agent claude   # the same without the question (CI, scripts): --agent codex, --agent none
 ```
 
-In Claude Code you may use the plugin instead of the hooks and skills that `init` writes into the repository: it brings the rules, the two skills, the Stop hook and the session-start record, and gates every project that has a `.cage/config.json`. A project set up by an earlier `init` keeps working as before — every error blocks, and the gate's report ends with a line saying why — until `init --agent claude` is run again and adds the session-start entry.
+In Claude Code you may use the plugin instead of the hooks and skills that `init` writes into the repository: it brings the rules, the two skills, the Stop hook and the session-start record, and gates every project that has a `.cage/config.json`. A project set up by an earlier `init` keeps working as before — every error blocks, with the same report — until `init --agent claude` is run again and adds the session-start entry.
 
 ```text
 npx cage-ts init --agent none        # the configuration only

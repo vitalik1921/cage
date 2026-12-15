@@ -7,8 +7,8 @@ import { diagnosticIdentity, isError, type Diagnostic } from "./diagnostic.ts";
 import { recordReads } from "./file-view.ts";
 import type { ImplementationPhaseOptions } from "./implementation-phase.ts";
 import { formatGateReport } from "./gate-report.ts";
-import { delay, stateKey, storeState, sweep, usableRecord, type Identified, type SessionContext, type UsableRecord } from "./gate-session.ts";
-import { fileClock, inputIdentities, inputsUnchanged, takeSnapshot, type Snapshot } from "./gate-snapshot.ts";
+import { delay, settledInputs, stateKey, storeState, sweep, usableRecord, type Identified, type SessionContext, type UsableRecord } from "./gate-session.ts";
+import { fileClock, inputsUnchanged, takeSnapshot, type Snapshot } from "./gate-snapshot.ts";
 import { span } from "./profile.ts";
 import { plural } from "./report.ts";
 
@@ -95,8 +95,8 @@ export function errorIdentities(root: string, diagnostics: readonly Diagnostic[]
 export function identifiedCheck(root: string, check: (sources: IdentitySources) => ReturnType<typeof runCheck>): { report: ReturnType<typeof runCheck>; identified: Identified } {
   const sources = identitySources();
   // The identities' source lines are read after the check, outside the record: the check read those files already.
-  const { result: report, inputs } = recordReads(() => check(sources));
-  return { report, identified: { errors: errorIdentities(root, report.diagnostics, sources), implementation: report.counts.implementations !== null, inputs } };
+  const { result: report, inputs, distrust } = recordReads(() => check(sources));
+  return { report, identified: { errors: errorIdentities(root, report.diagnostics, sources), implementation: report.counts.implementations !== null, inputs, ...(distrust === undefined ? {} : { distrust }) } };
 }
 
 /** `3 errors (2 E_REVIEW_STALE, 1 E_TEST_MISSING)`, for identities. */
@@ -144,7 +144,8 @@ export function runGate(options: () => ImplementationPhaseOptions, checkOptions:
   let now: { snapshot: Snapshot; clock: bigint } | undefined;
   if (session && input.session_id !== undefined) {
     const found = span("gate-record", () => usableRecord(session.context, input.session_id!, session.deadline));
-    if ("reason" in found) strict = found.reason;
+    // A null reason: no record of the project shows the hook is installed; strict, and silent about records as 1.0.x.
+    if ("reason" in found) strict = found.reason ?? undefined;
     else {
       let clock: bigint | undefined;
       try {
@@ -181,8 +182,8 @@ export function runGate(options: () => ImplementationPhaseOptions, checkOptions:
     if ((session!.delayMs ?? 0) > 0) delay(session!.delayMs!);
     // The check saw one state from start to end: its result is that state's, for the next session that starts there.
     const after = span("gate-snapshot", () => takeSnapshot(root));
-    const inputs = inputIdentities(checked.identified.inputs);
-    if (!("problem" in after) && after.digest === now.snapshot.digest) storeState(root, stateKey(now.snapshot.digest, session!.context), checked.identified, inputs, now.clock);
+    const inputs = settledInputs(checked.identified, now.clock);
+    if (!("problem" in after) && after.digest === now.snapshot.digest && !("unsettled" in inputs)) storeState(root, stateKey(now.snapshot.digest, session!.context), checked.identified, inputs);
     sweep(root);
     const remaining = new Map<string, number>();
     for (const identity of usable.errors) remaining.set(identity, (remaining.get(identity) ?? 0) + 1);

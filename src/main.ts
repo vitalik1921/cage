@@ -12,7 +12,7 @@ import { DRAFT_SUFFIX, projectPathArgument } from "./draft-file.ts";
 import { formatGraph, runGraph } from "./graph-command.ts";
 import { formatMigration, migrateGherkin } from "./migrate.ts";
 import { identifiedCheck, parseHookInput, runGate } from "./gate.ts";
-import { computeBaseline, DEFAULT_WAIT_MS, isWorker, startSession, workerLimit, type SessionContext } from "./gate-session.ts";
+import { claimWorker, computeBaseline, DEFAULT_WAIT_MS, MAX_DELAY_MS, MAX_WAIT_MS, startSession, workerLimit, type SessionContext } from "./gate-session.ts";
 import type { ImplementationPhaseOptions } from "./implementation-phase.ts";
 import { formatInitReport, runInit, type Agent } from "./init.ts";
 import { runLock } from "./lock-command.ts";
@@ -308,20 +308,26 @@ function run(argv: readonly string[], io: CliIo): number {
     })());
     // The identities of the errors of the state as it is, with what the check read: what a session-start baseline holds.
     const identify = () => identifiedCheck(root, (sources) => runCheck(gateOptions(), "implementation", { lockBase, review: config.review, ...sources })).identified;
-    // Internal: the background worker a SessionStart started — only a process that shows the token the start wrote for
-    // it; with any other value the variable is ignored — and the knobs of the tests (documented as internal).
+    // Internal: the background worker a SessionStart started — a run without hook input that shows the token the
+    // start wrote, the first to show it (`claimWorker`); anyone else is the gate — and the knobs of the tests
+    // (documented as internal), each capped so that a Stop stays inside the hook's timeout.
     const env = process.env;
     const token = env.CAGE_GATE_WORKER;
     const workerSession = env.CAGE_GATE_SESSION;
-    if (token !== undefined && workerSession !== undefined && isWorker(workerSession, root, token)) {
-      span("gate-worker", () => computeBaseline(context, workerSession, identify, { delayMs: wholeNumber(env.CAGE_GATE_WORKER_DELAY_MS) ?? 0, workers: workerLimit(env.CAGE_GATE_WORKERS) }));
+    const capped = (value: string | undefined, most: number) => {
+      const number = wholeNumber(value);
+      return number === undefined ? undefined : Math.min(number, most);
+    };
+    const hookInput = (io.stdin ?? "").trim() !== "";
+    if (!hookInput && !values["session-start"] && token !== undefined && workerSession !== undefined && claimWorker(workerSession, root, token)) {
+      span("gate-worker", () => computeBaseline(context, workerSession, identify, { delayMs: capped(env.CAGE_GATE_WORKER_DELAY_MS, MAX_DELAY_MS) ?? 0, workers: workerLimit(env.CAGE_GATE_WORKERS) }));
       return 0;
     }
     if (values["session-start"] || input.hook_event_name === "SessionStart") {
       const session = input.session_id;
       span("gate-session-start", () => startSession(context, session, input.source, (token) => {
         if (env.CAGE_GATE_SYNC_WORKER === "1") {
-          computeBaseline(context, session!, identify, { workers: workerLimit(env.CAGE_GATE_WORKERS) });
+          if (claimWorker(session!, root, token)) computeBaseline(context, session!, identify, { workers: workerLimit(env.CAGE_GATE_WORKERS) });
           return process.pid;
         }
         return io.startWorker?.(argv.filter((argument) => argument !== "--session-start"), { CAGE_GATE_WORKER: token, CAGE_GATE_SESSION: session! });
@@ -330,8 +336,8 @@ function run(argv: readonly string[], io: CliIo): number {
     }
     // The wait for a baseline is bounded by the gate's own budget and by a deadline a caller shares across projects.
     const waitUntil = wholeNumber(env.CAGE_GATE_WAIT_UNTIL);
-    const deadline = Math.min(Date.now() + (wholeNumber(env.CAGE_GATE_WAIT_MS) ?? DEFAULT_WAIT_MS), waitUntil === undefined ? Infinity : waitUntil * 1000);
-    const { exitCode, feedback } = span("gate", () => runGate(gateOptions, { lockBase, review: config.review }, input, maxDiagnostics ?? config.maxDiagnostics, { context, deadline, delayMs: wholeNumber(env.CAGE_GATE_STOP_DELAY_MS) }));
+    const deadline = Math.min(Date.now() + (capped(env.CAGE_GATE_WAIT_MS, MAX_WAIT_MS) ?? DEFAULT_WAIT_MS), waitUntil === undefined ? Infinity : waitUntil * 1000);
+    const { exitCode, feedback } = span("gate", () => runGate(gateOptions, { lockBase, review: config.review }, input, maxDiagnostics ?? config.maxDiagnostics, { context, deadline, delayMs: capped(env.CAGE_GATE_STOP_DELAY_MS, MAX_DELAY_MS) }));
     if (feedback !== "") io.stderr(feedback);
     return exitCode;
   }

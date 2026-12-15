@@ -2,10 +2,16 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, test, type TestContext } from "node:test";
-import { takeSnapshot } from "../src/gate-snapshot.ts";
-import { DEFAULT_WAIT_MS, DEFAULT_WORKERS, startSession, usableRecord, workerFile, workerLimit } from "../src/gate-session.ts";
+import { createRequire } from "node:module";
+import { pathExists, readTextFile, recordingReads, recordingSystem, recordReads } from "../src/file-view.ts";
+import { fileClock, takeSnapshot } from "../src/gate-snapshot.ts";
+import { readCompilerOptions, type TypeScript } from "../src/typescript.ts";
+import { DEFAULT_WAIT_MS, DEFAULT_WORKERS, MAX_DELAY_MS, MAX_WAIT_MS, MAX_WORKER_MS, settledInputs, startSession, usableRecord, workerFile, workerLimit } from "../src/gate-session.ts";
 import { commit, delayed, files, gate, gateAsync, git, ranCheck, reason, recordOf, repository, start, stop, temporary, waitFor } from "./gate-helpers.ts";
 import { cli, contract, designFile, designProject, editFile, fixturesDir, mdx, scratchDirectory, writeFile } from "./helpers.ts";
+
+const repositoryRoot = path.join(import.meta.dirname, "..");
+const ts = createRequire(import.meta.url)("typescript") as TypeScript;
 
 const SEND_TEST = "src/modules/campaigns/send.test.ts";
 const unlinkSenderError = (root: string) => editFile(root, SEND_TEST, (text) => text.replace("/** @covers sender-error */", "/** unlinked */"));
@@ -19,20 +25,34 @@ function digest(root: string): string {
 
 /**
  * A repository with a project in `app/` and every kind of file the state covers: tracked, untracked outside the
- * project, ignored under the project (a generated directory the configuration excludes, read by the compiler),
- * ignored outside the project (a declaration file the compiler reads), a nested repository, a skip-worktree file and
- * an install marker.
+ * project, ignored under the project (a generated directory the configuration excludes, read by the compiler; a
+ * directory the discovery walks; a directory module resolution looks in), ignored outside the project (declaration
+ * files an `include` glob reaches, one directory deep too), a sibling package linked into `node_modules` whose
+ * declarations are not built yet, a declaration package in `node_modules`, the compiler linked into `node_modules`, a
+ * nested repository, a skip-worktree file and an install marker.
  */
 function monorepo(t: TestContext): { top: string; app: string } {
   const top = scratchDirectory(t, "gate-state");
   const app = path.join(top, "app");
   fs.cpSync(path.join(fixturesDir, "vertical"), app, { recursive: true });
-  writeFile(top, ".gitignore", "node_modules/\nshared/generated.d.ts\napp/generated/\n");
-  writeFile(app, ".cage/config.json", JSON.stringify({ version: 1, review: "off", exclude: ["**/node_modules/**", "**/generated/**"] }));
-  writeFile(app, "tsconfig.json", JSON.stringify({ ...JSON.parse(fs.readFileSync(path.join(app, "tsconfig.json"), "utf8")), include: ["src/**/*.ts", "generated/**/*.ts", "../shared/*.d.ts"] }));
-  writeFile(app, "generated/api.ts", "export const generated = 1;\n");
+  writeFile(top, ".gitignore", "node_modules/\nshared/generated.d.ts\nshared/types/\napp/generated/\napp/src/local/\napp/cache/\npackages/*/dist/\n");
+  writeFile(app, ".cage/config.json", JSON.stringify({ version: 1, review: "off", exclude: ["**/node_modules/**", "**/generated/**", "**/cache/**"] }));
+  const tsconfig = JSON.parse(fs.readFileSync(path.join(app, "tsconfig.json"), "utf8"));
+  writeFile(app, "tsconfig.json", JSON.stringify({ ...tsconfig, compilerOptions: { ...tsconfig.compilerOptions, types: ["node", "extra"] }, include: ["src/**/*.ts", "generated/**/*.ts", "../shared/**/*.d.ts"] }));
+  writeFile(app, "generated/api.ts", 'import type { Late } from "../cache/late.js";\nimport type { Sibling } from "sibling";\nexport const generated: Late = 1;\nexport type Both = [Late, Sibling];\n');
+  writeFile(app, "generated/deep/keep.ts", "export const keep = 1;\n");
+  writeFile(app, "cache/late.d.ts", "export type Late = number;\n");
+  writeFile(app, "src/local/keep.txt", "Local.\n");
   writeFile(top, "shared/generated.d.ts", "declare const sharedValue: number;\n");
+  writeFile(top, "shared/types/base.d.ts", "declare const baseValue: number;\n");
   writeFile(top, "shared/README.md", "Shared.\n");
+  writeFile(top, "packages/sibling/package.json", JSON.stringify({ name: "sibling", version: "1.0.0", types: "dist/index.d.ts" }));
+  writeFile(top, "packages/other/package.json", JSON.stringify({ name: "sibling", version: "1.0.0", types: "dist/index.d.ts" }));
+  writeFile(top, "packages/other/dist/index.d.ts", "export type Sibling = boolean;\n");
+  fs.mkdirSync(path.join(app, "node_modules"), { recursive: true });
+  fs.symlinkSync(path.join(top, "packages/sibling"), path.join(app, "node_modules/sibling"));
+  fs.symlinkSync(path.join(repositoryRoot, "node_modules/typescript"), path.join(app, "node_modules/typescript"));
+  writeFile(app, "node_modules/@types/extra/index.d.ts", "declare const extraValue: number;\n");
   writeFile(app, "notes.txt", "Notes.\n");
   writeFile(app, "node_modules/.package-lock.json", "{}\n");
   git(top, "init", "--quiet", "--initial-branch=main");
@@ -43,6 +63,12 @@ function monorepo(t: TestContext): { top: string; app: string } {
   commit(path.join(app, "vendor/lib"), "nested");
   return { top, app };
 }
+
+/** Points a link elsewhere, as a package manager or a person replaces it. */
+const repoint = (link: string, target: string) => {
+  fs.rmSync(link);
+  fs.symlinkSync(target, link);
+};
 
 /** Rewrites a file with other content of the same length. */
 const sameSize = (file: string) => {
@@ -72,13 +98,24 @@ describe("the gate takes a project as unchanged only when nothing that could cha
       ["tracked edit", app, () => fs.appendFileSync(path.join(app, "src/modules/quota/memory-quota.ts"), "// edit\n"), "snapshot"],
       ["same-size edit", app, () => sameSize(path.join(app, "src/modules/quota/memory-quota.ts")), "snapshot"],
       ["untracked file outside the project", app, () => writeFile(top, "notes/todo.txt", "To do.\n"), "snapshot"],
-      ["ignored file under the root, a new name", app, () => writeFile(app, "generated/extra.ts", "export const extra = 1;\n"), "snapshot"],
+      ["ignored file under the root an include glob picks up", app, () => writeFile(app, "generated/extra.ts", "export const extra = 1;\n"), "inputs"],
+      ["ignored file under the root an include glob picks up, a directory down", app, () => writeFile(app, "generated/deep/more.ts", "export const more = 1;\n"), "inputs"],
+      ["ignored file under the root that wins module resolution", app, () => writeFile(app, "cache/late.ts", "export type Late = string;\n"), "inputs"],
       ["ignored input outside the root, rewritten", app, () => writeFile(top, "shared/generated.d.ts", "declare const sharedValue: string;\n"), "inputs"],
-      ["excluded generated directory, rewritten", app, () => writeFile(app, "generated/api.ts", "export const generated = 2;\n"), "inputs"],
+      ["ignored file outside the root an include glob picks up, a directory down", app, () => writeFile(top, "shared/types/extra.d.ts", "declare const more: number;\n"), "inputs"],
+      ["a sibling package's declarations built", app, () => writeFile(top, "packages/sibling/dist/index.d.ts", "export type Sibling = string;\n"), "inputs"],
+      ["a sibling package's link pointed elsewhere", app, () => repoint(path.join(app, "node_modules/sibling"), path.join(top, "packages/other")), "inputs"],
+      ["the compiler's link pointed elsewhere", app, () => repoint(path.join(app, "node_modules/typescript"), path.join(repositoryRoot, "node_modules/typescript-5")), "inputs"],
+      ["a declaration file in node_modules edited by hand", app, () => writeFile(app, "node_modules/@types/extra/index.d.ts", "declare const extraValue: string;\n"), "inputs"],
+      ["excluded generated directory, rewritten", app, () => writeFile(app, "generated/api.ts", `${fs.readFileSync(path.join(app, "generated/api.ts"), "utf8")}// more\n`), "inputs"],
       ["nested repository", app, () => fs.appendFileSync(path.join(app, "vendor/lib/index.txt"), "More.\n"), "snapshot"],
       ["skip-worktree file", app, () => fs.appendFileSync(path.join(app, "notes.txt"), "More.\n"), "snapshot"],
       ["install marker", app, () => writeFile(app, "node_modules/.package-lock.json", '{ "installed": true }\n'), "snapshot"],
-      ["root itself ignored, a new name", ignoredApp, () => writeFile(ignoredApp, "src/extra.json", "{}\n"), "snapshot"],
+      // Last of this project: a design file that is not one stops every check before the compiler.
+      ["ignored test file under the root", app, () => writeFile(app, "src/local/local.test.ts", "export {};\n"), "inputs"],
+      ["ignored implementation file under the root", app, () => writeFile(app, "src/local/local.ts", "export const local = 1;\n"), "inputs"],
+      ["ignored design file under the root", app, () => writeFile(app, "src/local/local.cage.mdx", "# Local\n"), "inputs"],
+      ["root itself ignored, a new name", ignoredApp, () => writeFile(ignoredApp, "src/extra.json", "{}\n"), "inputs"],
       ["root itself ignored, rewritten", ignoredApp, () => fs.appendFileSync(path.join(ignoredApp, "src/modules/quota/memory-quota.ts"), "// edit\n"), "inputs"],
     ];
     for (const [index, [kind, root, change, seen]] of rows.entries()) {
@@ -90,8 +127,9 @@ describe("the gate takes a project as unchanged only when nothing that could cha
       if (seen === "snapshot") assert.notEqual(digest(root), before, kind);
       else assert.equal(digest(root), before, kind);
       const run = stop(root, tmp, session, { CAGE_PROFILE: profile });
-      assert.equal(run.code, 0, `${kind}: ${run.stderr}`);
-      assert.equal(ranCheck(profile), seen !== "nothing", kind);
+      // A change may bring in an error; what matters here is that the check ran.
+      assert.ok(run.code === 0 || run.code === 2, `${kind}: ${run.stderr}`);
+      assert.equal(ranCheck(profile), seen !== "nothing", `${kind}: ${run.stderr}`);
     }
     // The gate wrote nothing into either repository.
     assert.doesNotMatch(git(top, "status", "--porcelain"), /cage-/);
@@ -172,7 +210,7 @@ describe("the gate takes a project as unchanged only when nothing that could cha
 
   /** @tests Cli
    * @covers gate-session-record */
-  test("only the worker the start launched computes a baseline, at most as many at once as allowed, and a missing or dead one makes the Stop strict at once", async (t) => {
+  test("only the worker the start launched computes a baseline, once, and never a run with hook input", async (t) => {
     const tmp = temporary(t);
     const root = repository(t, { version: 1, review: "require" });
     // Variables set in the environment do not make a Stop a worker: it is the gate, and blocks.
@@ -182,31 +220,93 @@ describe("the gate takes a project as unchanged only when nothing that could cha
       assert.equal(run.code, 2, JSON.stringify(env));
       assert.match(run.stderr, /^cage gate: blocked/);
     }
-    git(root, "checkout", "--quiet", "--", ".");
-    // Nor once the start wrote its token: another value is still not the worker's.
-    assert.equal(start(root, tmp, "s2", { CAGE_GATE_SYNC_WORKER: "1" }).code, 0);
-    const record = recordOf(tmp, "s2");
-    const worker = record.replace(/\.json$/, ".worker.json");
-    const baseline = record.replace(/\.json$/, ".baseline.json");
-    const { token } = JSON.parse(fs.readFileSync(worker, "utf8")) as { token: string };
-    assert.match(token, /^[0-9a-f]{32}$/);
-    const forged = gate(root, tmp, { session_id: "s2", hook_event_name: "Stop" }, { CAGE_GATE_WORKER: "f".repeat(32), CAGE_GATE_SESSION: "s2" });
-    assert.match(forged.stderr, /^cage gate: nothing changed since the session started/);
+    // The error is there from the start of the sessions below.
+    commit(root, "an error");
 
-    // A worker that is gone, or that never got a process, with no baseline: strict at once, not after the wait.
-    fs.rmSync(baseline);
-    const writeWorker = (pid: number | null) => {
-      fs.rmSync(worker, { force: true });
-      fs.writeFileSync(worker, JSON.stringify({ token, pid }), { mode: 0o600 });
+    // The token of a live worker's note, in the environment: a Stop of its session, a Stop of another session and a
+    // gate without input are each the gate — the first two have hook input, and the worker took the token already.
+    const marks = files(tmp, "cage-gate-delay-");
+    assert.equal(start(root, tmp, "live", { CAGE_GATE_WORKER_DELAY_MS: "4000" }).code, 0);
+    const record = recordOf(tmp, "live");
+    const [note, claim, baseline] = [".worker.json", ".claim.json", ".baseline.json"].map((suffix) => record.replace(/\.json$/, suffix));
+    const { token, pid } = JSON.parse(fs.readFileSync(note, "utf8")) as { token: string; pid: number };
+    assert.match(token, /^[0-9a-f]{32}$/);
+    await delayed(tmp, marks);
+    assert.equal(JSON.parse(fs.readFileSync(claim, "utf8")).pid, pid, "the launched process claimed the token");
+    const env = { CAGE_GATE_WORKER: token, CAGE_GATE_SESSION: "live" };
+    const other = stop(root, tmp, "other", env);
+    assert.equal(other.code, 2);
+    assert.match(other.stderr, /^cage gate: blocked/);
+    const bare = gate(root, tmp, undefined, env);
+    assert.equal(bare.code, 2);
+    assert.match(bare.stderr, /^cage gate: blocked/);
+    assert.equal(JSON.parse(fs.readFileSync(claim, "utf8")).pid, pid, "nobody claimed it again");
+    const own = stop(root, tmp, "live", env);
+    assert.equal(own.code, 0);
+    assert.match(own.stderr, /^cage gate: nothing changed since the session started; \d+ errors/);
+    assert.ok(fs.existsSync(baseline));
+    // A note whose baseline is there admits nobody, claimed or not.
+    fs.rmSync(claim);
+    const late = gate(root, tmp, "", env);
+    assert.equal(late.code, 2);
+    assert.match(late.stderr, /^cage gate: blocked/);
+    assert.ok(!fs.existsSync(claim));
+    // Nor does a value that is not the token.
+    const forged = stop(root, tmp, "live", { CAGE_GATE_WORKER: "f".repeat(32), CAGE_GATE_SESSION: "live" });
+    assert.match(forged.stderr, /^cage gate: nothing changed since the session started/);
+    // A start that runs its worker itself claims the token the same way (in a state not cached yet).
+    writeFile(root, "notes.txt", "A new state.\n");
+    assert.equal(start(root, tmp, "sync").code, 0);
+    const syncClaim = recordOf(tmp, "sync").replace(/\.json$/, ".claim.json");
+    assert.ok(fs.existsSync(syncClaim));
+    // A token nobody claimed yet and no baseline: a Stop that shows it is still the gate, since it has hook input.
+    fs.rmSync(syncClaim);
+    fs.rmSync(recordOf(tmp, "sync").replace(/\.json$/, ".baseline.json"));
+    const unclaimed = JSON.parse(fs.readFileSync(recordOf(tmp, "sync").replace(/\.json$/, ".worker.json"), "utf8")) as { token: string };
+    const hooked = stop(root, tmp, "sync", { CAGE_GATE_WORKER: unclaimed.token, CAGE_GATE_SESSION: "sync" });
+    assert.equal(hooked.code, 2, hooked.stderr);
+    assert.match(hooked.stderr, /^cage gate: blocked/);
+    assert.ok(!fs.existsSync(syncClaim), "the Stop did not take the token");
+  });
+
+  /** @tests Cli
+   * @covers gate-session-record */
+  test("a Stop is strict at once when its worker is gone, never started, queued or past its bound, and waits no longer than its cap", (t) => {
+    const tmp = temporary(t);
+    const root = repository(t, { version: 1, review: "require" });
+    assert.equal(start(root, tmp, "s2").code, 0);
+    const record = recordOf(tmp, "s2");
+    const [note, claim, baseline] = [".worker.json", ".claim.json", ".baseline.json"].map((suffix) => record.replace(/\.json$/, suffix));
+    const { token } = JSON.parse(fs.readFileSync(note, "utf8")) as { token: string };
+    const rewrite = (file: string, value: object | undefined) => {
+      fs.rmSync(file, { force: true });
+      if (value !== undefined) fs.writeFileSync(file, JSON.stringify(value), { mode: 0o600 });
     };
-    for (const [pid, why] of [[2 ** 22 + 12345, "the worker computing the baseline of the session start ended without one"], [null, "no worker is computing the baseline of the session start"]] as const) {
-      writeWorker(pid);
+    fs.rmSync(baseline);
+    const dead = 2 ** 22 + 12345;
+    const cases: [object | undefined, object | undefined, string][] = [
+      [{ token, pid: dead }, undefined, "the worker computing the baseline of the session start ended without one"],
+      [{ token, pid: null }, undefined, "no worker is computing the baseline of the session start"],
+      [undefined, undefined, "no worker is computing the baseline of the session start"],
+      [{ token, pid: process.pid }, { pid: dead, state: "running", since: Date.now() }, "the worker computing the baseline of the session start ended without one"],
+      [{ token, pid: process.pid }, { pid: process.pid, state: "queued", since: Date.now() }, "the worker of the session start is waiting for a free worker slot"],
+      [{ token, pid: process.pid }, { pid: process.pid, state: "running", since: Date.now() - MAX_WORKER_MS - 1000 }, "the worker of the session start has run longer than 10 minutes"],
+    ];
+    for (const [noted, claimed, why] of cases) {
+      rewrite(note, noted);
+      rewrite(claim, claimed);
       const began = Date.now();
-      assert.equal(reason(stop(root, tmp, "s2")), why);
-      assert.ok(Date.now() - began < 10_000, "not the whole wait");
+      assert.equal(reason(stop(root, tmp, "s2", { CAGE_GATE_WAIT_MS: "60000" })), why);
+      assert.ok(Date.now() - began < 10_000, `${why}: not the whole wait`);
     }
-    fs.rmSync(worker);
-    assert.equal(reason(stop(root, tmp, "s2")), "no worker is computing the baseline of the session start");
+    // A worker computing (this process stands for it): the wait ends at its cap, whatever the variable asks for.
+    assert.equal(MAX_WAIT_MS, DEFAULT_WAIT_MS);
+    rewrite(claim, { pid: process.pid, state: "running", since: Date.now() });
+    const began = Date.now();
+    assert.equal(reason(stop(root, tmp, "s2", { CAGE_GATE_WAIT_MS: "600000" })), "the baseline of the session start was not ready in time");
+    const waited = Date.now() - began;
+    assert.ok(waited >= MAX_WAIT_MS - 500 && waited < MAX_WAIT_MS + 10_000, `waited ${waited} ms`);
+    assert.equal(MAX_DELAY_MS, 10_000);
 
     // A worker that could not be started: the start says so in a failed baseline, and the Stop is strict at once.
     const previous = process.env.TMPDIR;
@@ -219,29 +319,72 @@ describe("the gate takes a project as unchanged only when nothing that could cha
     } finally {
       process.env.TMPDIR = previous;
     }
+  });
 
-    // A Stop waits 15 s at most, well inside the hook's timeout with the check after it; two workers by default, and only a number changes that.
-    assert.equal(DEFAULT_WAIT_MS, 15_000);
+  /** @tests Cli
+   * @covers gate-session-record */
+  test("at most as many workers compute at once as allowed; a slot whose holder is gone or that is past the bound is taken over and swept", async (t) => {
+    const tmp = temporary(t);
+    // Two workers by default, and only a number changes that.
     assert.deepEqual([undefined, "", "0", "x", "-1", "3"].map(workerLimit), [DEFAULT_WORKERS, DEFAULT_WORKERS, DEFAULT_WORKERS, DEFAULT_WORKERS, DEFAULT_WORKERS, 3]);
     assert.equal(DEFAULT_WORKERS, 2);
+    const slots = () => files(tmp, "cage-worker-slot-");
+    const slot = () => path.join(tmp, `cage-worker-slot-${process.getuid!()}-0.lock`);
+    const lock = (pid: number, takenAt: number) => fs.writeFileSync(slot(), JSON.stringify({ pid, nonce: "0123456789abcdef", takenAt }), { mode: 0o600 });
+    const one = { CAGE_GATE_WORKERS: "1" };
 
     // Workers wait for a slot: with one allowed, two starts compute one after the other.
     const [first, second] = [repository(t, { version: 1, review: "off" }), repository(t, { version: 1, review: "off" })];
-    const env = { CAGE_GATE_WORKERS: "1", CAGE_GATE_WORKER_DELAY_MS: "1500" };
+    const env = { ...one, CAGE_GATE_WORKER_DELAY_MS: "1500" };
     const began = Date.now();
     assert.equal(start(first, tmp, "q1", env).code, 0);
     assert.equal(start(second, tmp, "q2", env).code, 0);
     let most = 0;
     const done = [recordOf(tmp, "q1"), recordOf(tmp, "q2")].map((file) => file.replace(/\.json$/, ".baseline.json"));
     while (!done.every((file) => fs.existsSync(file))) {
-      most = Math.max(most, files(tmp, "cage-worker-slot-").filter((name) => name.endsWith(".lock")).length);
+      most = Math.max(most, slots().filter((name) => name.endsWith(".lock")).length);
       assert.ok(Date.now() - began < 120_000);
       await new Promise((resolve) => setTimeout(resolve, 10));
     }
     assert.equal(most, 1);
     assert.ok(Date.now() - began >= 3000, "one after the other");
     for (const [root, session] of [[first, "q1"], [second, "q2"]] as const) assert.equal(stop(root, tmp, session).code, 0);
-    assert.deepEqual(files(tmp, "cage-worker-slot-"), []);
+    assert.deepEqual(slots(), []);
+
+    // A slot held by a live process (this one) keeps the worker queued, and its Stop is strict at once; freed, the
+    // worker computes. Its project has errors, so that the strict gate says why.
+    const third = repository(t, { version: 1, review: "require" });
+    lock(process.pid, Date.now());
+    assert.equal(start(third, tmp, "q3", one).code, 0);
+    const claim = recordOf(tmp, "q3").replace(/\.json$/, ".claim.json");
+    const queued = Date.now();
+    while (!(fs.existsSync(claim) && JSON.parse(fs.readFileSync(claim, "utf8")).state === "queued")) {
+      assert.ok(Date.now() - queued < 60_000, "the worker did not queue");
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    assert.equal(reason(stop(third, tmp, "q3")), "the worker of the session start is waiting for a free worker slot");
+    fs.rmSync(slot());
+    waitFor(recordOf(tmp, "q3").replace(/\.json$/, ".baseline.json"));
+    assert.match(stop(third, tmp, "q3").stderr, /^cage gate: nothing changed since the session started/);
+
+    // Stale: a live process that took the slot longer ago than a worker may run (pid 1 after a reboot, a reused
+    // id), or a process that is gone — the next worker takes it over at once.
+    for (const [pid, age] of [[1, MAX_WORKER_MS + 60_000], [process.pid, MAX_WORKER_MS + 60_000], [2 ** 22 + 12345, 0]] as const) {
+      const project = repository(t, { version: 1, review: "off" });
+      lock(pid, Date.now() - age);
+      const taken = Date.now();
+      assert.equal(start(project, tmp, `stale-${pid}`, { ...one, CAGE_GATE_SYNC_WORKER: "1" }).code, 0);
+      assert.ok(Date.now() - taken < 30_000, "not queued");
+      assert.equal(JSON.parse(fs.readFileSync(recordOf(tmp, `stale-${pid}`).replace(/\.json$/, ".baseline.json"), "utf8")).status, "complete");
+      assert.deepEqual(slots(), []);
+    }
+    // The sweep removes a stale slot, and what an interrupted takeover left, with the rest.
+    lock(2 ** 22 + 12345, Date.now());
+    const aside = `${slot()}.99.abcd.aside`;
+    fs.writeFileSync(aside, "{}", { mode: 0o600 });
+    fs.utimesSync(aside, new Date(Date.now() - 2 * 60 * 60 * 1000), new Date(Date.now() - 2 * 60 * 60 * 1000));
+    stop(first, tmp, "q1");
+    assert.deepEqual(slots(), []);
   });
 });
 
@@ -268,6 +411,21 @@ describe("what makes an error the session's", () => {
     assert.equal(blocked.code, 2);
     assert.match(blocked.stderr, /^E_LOCK_VIOLATION: /m);
 
+    // A locked contract whose invariant changed before the session: the same invariant changed again is a new error.
+    const invariant = designProject(t, { m: mdx(contract("Quota", "take(n: number): boolean;", "@final", "@invariant empty An empty quota refuses.")) });
+    writeFile(invariant, ".cage/config.json", JSON.stringify({ version: 1, review: "off" }));
+    assert.equal(cli(invariant, "lock").code, 0);
+    editFile(invariant, designFile("m"), (text) => text.replace("An empty quota refuses.", "An empty quota refuses at once."));
+    git(invariant, "init", "--quiet", "--initial-branch=main");
+    commit(invariant, "a locked invariant changed");
+    assert.match(cli(invariant, "check").stdout, /^E_LOCK_VIOLATION: /m);
+    assert.equal(start(invariant, tmp, "s3").code, 0);
+    assert.equal(stop(invariant, tmp, "s3").code, 0);
+    editFile(invariant, designFile("m"), (text) => text.replace("An empty quota refuses at once.", "An empty quota refuses later."));
+    const again = stop(invariant, tmp, "s3");
+    assert.equal(again.code, 2, again.stderr);
+    assert.match(again.stderr, /^E_LOCK_VIOLATION: /m);
+
     // A type error at the start; its line moved, re-indented, then edited.
     const typed = repository(t);
     const file = "src/modules/quota/memory-quota.ts";
@@ -281,5 +439,60 @@ describe("what makes an error the session's", () => {
     const edited = stop(typed, tmp, "s2");
     assert.equal(edited.code, 2);
     assert.match(edited.stderr, /^E_TYPESCRIPT: /m);
+  });
+});
+
+describe("what a run of the check read", () => {
+  /** @tests Cli
+   * @covers gate-unchanged */
+  test("a recursive listing is followed directory by directory, as the compiler lists it, and a listing that cannot be followed is not trusted", (t) => {
+    const { top, app } = monorepo(t);
+    const tsconfig = path.join(app, "tsconfig.json");
+    const { result, inputs, distrust } = recordReads(() => readCompilerOptions(ts, tsconfig));
+    assert.equal(distrust, undefined);
+    const keys = new Set(inputs.map(([key]) => key));
+    // The files the compiler's expansion found, and every directory it visited to find them, inside and outside the root.
+    for (const file of ["generated/deep/keep.ts", "../shared/types/base.d.ts", "../shared/generated.d.ts"]) assert.ok(result.fileNames.includes(path.join(app, file)), file);
+    for (const directory of [app, path.join(app, "generated"), path.join(app, "generated/deep"), path.join(top, "shared"), path.join(top, "shared/types")]) assert.ok(keys.has(directory), directory);
+    // The port over the disk lists what the compiler listed.
+    const parsed = JSON.parse(fs.readFileSync(tsconfig, "utf8")) as { include: string[] };
+    const extensions = [".ts", ".tsx", ".d.ts"];
+    const compiler = ts.sys.readDirectory(app, extensions, undefined, parsed.include);
+    const ported = recordReads(() => recordingSystem({ ...ts.sys }, ts.sys.useCaseSensitiveFileNames).readDirectory(app, extensions, undefined, parsed.include));
+    assert.deepEqual(ported.result, compiler);
+    assert.equal(ported.distrust, undefined);
+    // A listing the port cannot follow — here a system that lists a file the disk does not hold — is not trusted.
+    const lying = { ...ts.sys, readDirectory: (...args: Parameters<typeof ts.sys.readDirectory>) => [...ts.sys.readDirectory(...args), path.join(app, "generated/phantom.ts")] };
+    const doubted = recordReads(() => recordingSystem(lying, ts.sys.useCaseSensitiveFileNames).readDirectory(app, extensions, undefined, parsed.include));
+    assert.match(doubted.distrust ?? "", /could not be followed directory by directory/);
+  });
+
+  /** @tests Cli
+   * @covers gate-unchanged */
+  test("a run saw one state only when no input changed after it first read it and none was written after the run began", (t) => {
+    const directory = scratchDirectory(t, "gate-settled");
+    const file = path.join(directory, "input.ts");
+    writeFile(directory, "input.ts", "export const a = 1;\n");
+    const missing = path.join(directory, "missing.ts");
+    const read = recordReads(() => {
+      readTextFile(file);
+      return pathExists(missing);
+    });
+    assert.equal(read.result, false);
+    assert.deepEqual(read.inputs.map(([key]) => key), [file, missing]);
+    assert.equal(read.inputs[1][1], "missing");
+    const clock = fileClock(directory);
+    // Settled: identities as first read, and nothing written since the clock.
+    assert.ok(!("unsettled" in settledInputs(read, clock + 10n ** 12n)));
+    // An input that is no longer what the run first read is not settled, whatever its times say (a coarse or stepped clock).
+    const moved: [string, string][] = [[file, "1:1:1:1:1"], read.inputs[1]];
+    assert.ok("unsettled" in settledInputs({ inputs: moved }, 2n ** 80n));
+    // Nor is one written at or after the clock, even when its identity is the one first read.
+    assert.ok("unsettled" in settledInputs(read, 0n));
+    // A path looked up and not found, there now: not as first read.
+    writeFile(directory, "missing.ts", "export {};\n");
+    assert.ok("unsettled" in settledInputs(read, clock + 10n ** 12n));
+    // Recording costs nothing outside a run: a read outside `recordReads` notes nothing anywhere.
+    assert.equal(recordingReads(), false);
   });
 });

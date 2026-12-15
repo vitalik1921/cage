@@ -508,6 +508,17 @@ test("an unmerged index and a root outside a Git work tree are refused, and an i
     if (ceiling === undefined) delete process.env.GIT_CEILING_DIRECTORIES;
     else process.env.GIT_CEILING_DIRECTORIES = ceiling;
   }
+  // GIT_DIR naming another repository than the root's, as a hook of that repository would run cage for a root
+  // elsewhere, started in a directory above both (git takes that for the work tree): refused, the root and its work
+  // tree named, not a failure to list the root.
+  const elsewhere = quota(t);
+  const given = quota(t);
+  const foreign = spawnSync(process.execPath, [path.join(import.meta.dirname, "../src/cli.ts"), "check", "--staged", "--format", "json", "--root", elsewhere], { cwd: path.dirname(given), encoding: "utf8", env: { ...gitEnv(), GIT_DIR: path.join(given, ".git") } });
+  assert.equal(foreign.status, 2, foreign.stderr);
+  assert.equal(foreign.stderr, "");
+  const [foreignDiagnostic] = (JSON.parse(foreign.stdout) as { diagnostics: { code: string; message: string }[] }).diagnostics;
+  assert.equal(foreignDiagnostic.code, "E_ENVIRONMENT");
+  assert.equal(foreignDiagnostic.message, `cannot check the Git index: the project root ${elsewhere} is in the work tree ${fs.realpathSync.native(elsewhere)} of another repository than the one Git was given (GIT_DIR ${path.join(given, ".git")})`);
   // A project root inside the repository's .git directory is outside the work tree.
   const repo = quota(t);
   const inGit = cli(path.join(repo, ".git"), "check", "--staged", "--format", "json");
