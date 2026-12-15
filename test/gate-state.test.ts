@@ -323,6 +323,47 @@ describe("the gate takes a project as unchanged only when nothing that could cha
 
   /** @tests Cli
    * @covers gate-session-record */
+  test("a Stop that finds the baseline still being computed checks first: a clean check passes at once, errors wait for the baseline within the budget", async (t) => {
+    const tmp = temporary(t);
+    const profile = path.join(tmp, "profile.json");
+    /** Starts a session whose worker holds its baseline back for `ms`, and waits until it does. */
+    const slow = async (root: string, session: string, ms: number) => {
+      const marks = files(tmp, "cage-gate-delay-");
+      assert.equal(start(root, tmp, session, { CAGE_GATE_WORKER_DELAY_MS: String(ms) }).code, 0);
+      await delayed(tmp, marks);
+      return recordOf(tmp, session).replace(/\.json$/, ".baseline.json");
+    };
+    // Clean: the Stop's own check finds nothing that blocks, and it passes without waiting for the baseline.
+    const clean = repository(t, { version: 1, review: "off" });
+    const cleanBaseline = await slow(clean, "clean", 8000);
+    let began = Date.now();
+    const passed = stop(clean, tmp, "clean", { CAGE_PROFILE: profile });
+    const took = Date.now() - began;
+    assert.deepEqual(passed, { code: 0, stdout: "", stderr: "" });
+    assert.equal(ranCheck(profile), true);
+    assert.ok(!fs.existsSync(cleanBaseline), "the Stop did not wait for the baseline");
+    assert.ok(took < 8000, `took ${took} ms`);
+
+    // Errors that were there at the start: the Stop waits for the baseline and excuses them when it arrives in time.
+    const errors = repository(t, { version: 1, review: "require" });
+    await slow(errors, "errors", 2000);
+    const excused = stop(errors, tmp, "errors");
+    assert.equal(excused.code, 0, excused.stderr);
+    assert.equal(excused.stderr, "cage gate: nothing changed since the session started; 3 errors (3 E_REVIEW_MISSING) that were there at its start do not block; `cage check` lists them.\n");
+
+    // Not in time: strict, with the reason, after the check and what was left of the budget, not more.
+    const late = repository(t, { version: 1, review: "require" });
+    await slow(late, "late", MAX_DELAY_MS);
+    began = Date.now();
+    const strict = stop(late, tmp, "late", { CAGE_GATE_WAIT_MS: "2000" });
+    const waited = Date.now() - began;
+    assert.equal(strict.code, 2);
+    assert.equal(reason(strict), "the baseline of the session start was not ready in time");
+    assert.ok(waited >= 2000 && waited < MAX_DELAY_MS, `waited ${waited} ms`);
+  });
+
+  /** @tests Cli
+   * @covers gate-session-record */
   test("at most as many workers compute at once as allowed; a slot whose holder is gone or that is past the bound is taken over and swept", async (t) => {
     const tmp = temporary(t);
     // Two workers by default, and only a number changes that.

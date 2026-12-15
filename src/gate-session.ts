@@ -586,9 +586,9 @@ function anyRecord(root: string): boolean {
  * The session's record with its baseline, or why the gate is strict (null: strict without a word, where no record
  * of the project shows the hook is installed). Waits for a baseline that a worker is computing until `deadline` (ms
  * since the epoch), and no longer once the worker is gone, waits for a slot, ran past `MAX_WORKER_MS`, or was never
- * started.
+ * started; without `wait`, a baseline a worker is still computing is `pending` at once.
  */
-export function usableRecord(context: SessionContext, session: string, deadline: number): UsableRecord | { reason: string | null } {
+export function usableRecord(context: SessionContext, session: string, deadline: number, wait = true): UsableRecord | { reason: string | null } | { pending: SessionRecord } {
   const root = path.resolve(context.root);
   const record = loadRecord(session, root);
   if (record === undefined) {
@@ -624,6 +624,8 @@ export function usableRecord(context: SessionContext, session: string, deadline:
       if (claim?.state === "queued") return { reason: "the worker of the session start is waiting for a free worker slot" };
       return { reason: `the worker of the session start has run longer than ${MAX_WORKER_MS / 60_000} minutes` };
     }
+    // A worker starting or computing: without `wait`, the caller decides whether it needs the baseline at all.
+    if (!wait) return { pending: record };
     if (Date.now() >= deadline) return { reason: "the baseline of the session start was not ready in time" };
     sleep(Math.min(100, Math.max(1, deadline - Date.now())));
   }

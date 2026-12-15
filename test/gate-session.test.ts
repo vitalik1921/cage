@@ -66,7 +66,7 @@ describe("the gate remembers where a session started", () => {
     // Lines inserted above the pre-existing error move it; it is the same error.
     editFile(root, "src/modules/campaigns/campaigns.cage.mdx", (text) => text.replace("# Відправлення\n", "# Відправлення\n\nA line.\n\nAnother line.\n"));
     const moved = stop(root, tmp, "s1");
-    assert.deepEqual(moved, { code: 0, stdout: "", stderr: "cage gate: 1 error (1 E_TEST_MISSING) that was there when the session started does not block; `cage check` lists them.\n" });
+    assert.deepEqual(moved, { code: 0, stdout: "", stderr: "cage gate: 1 error (1 E_TEST_MISSING) that was there when the session started does not block; `cage check` lists it.\n" });
 
     // A new error blocks, reported as today; the old one is a count line after the report.
     unlinkLimit(root);
@@ -75,12 +75,45 @@ describe("the gate remembers where a session started", () => {
     assert.match(blocked.stderr, /^cage gate: blocked — 1 other error\n/);
     assert.match(blocked.stderr, /^E_TEST_MISSING: Send\.limit \(/m);
     assert.doesNotMatch(blocked.stderr, /Send\.sender-error/);
-    assert.ok(blocked.stderr.endsWith("cage gate: 1 error (1 E_TEST_MISSING) that was there when the session started does not block; `cage check` lists them.\n"));
+    assert.ok(blocked.stderr.endsWith("cage gate: 1 error (1 E_TEST_MISSING) that was there when the session started does not block; `cage check` lists it.\n"));
 
     // Fixing both: the new one is gone without a word, the old one is counted as gone.
     git(root, "checkout", "--quiet", "--", ".");
     editFile(root, SEND_TEST, (text) => text.replace("/** unlinked */", "/** @covers sender-error */"));
     assert.deepEqual(stop(root, tmp, "s1"), { code: 0, stdout: "", stderr: "cage gate: 1 error that was there when the session started is gone.\n" });
+  });
+
+  /** @tests Cli
+   * @covers gate-new-errors */
+  test("an error of the start that was fixed is gone; one whose material the session changed changed and blocks, and is never counted gone", (t) => {
+    const tmp = temporary(t);
+    const lines = (run: { stderr: string }) => run.stderr.split("\n").filter((line) => line.startsWith("cage gate: ") && !line.startsWith("cage gate: blocked"));
+    // Material changed: the contract's prose edited, so its missing review is another error now. It blocks; not gone.
+    const changed = repository(t, { version: 1, review: "require" });
+    assert.equal(start(changed, tmp, "c1").code, 0);
+    editFile(changed, "src/modules/quota/quota.cage.mdx", (text) => text.replace("Квота визначає", "Квота задає"));
+    const edited = stop(changed, tmp, "c1");
+    assert.equal(edited.code, 2);
+    assert.match(edited.stderr, /^E_REVIEW_MISSING: Quota /m);
+    assert.deepEqual(lines(edited), [
+      "cage gate: 2 errors (2 E_REVIEW_MISSING) that were there when the session started do not block; `cage check` lists them.",
+      "cage gate: 1 error that was there when the session started changed with the session's edits and now blocks.",
+    ]);
+
+    // One of each: the missing test link fixed (gone), and that edit of the test changed Send's material (changed).
+    const both = repository(t, { version: 1, review: "require" });
+    unlinkSenderError(both);
+    commit(both, "a test missing");
+    assert.equal(start(both, tmp, "c2").code, 0);
+    editFile(both, SEND_TEST, (text) => text.replace("/** unlinked */", "/** @covers sender-error */"));
+    const mixed = stop(both, tmp, "c2");
+    assert.equal(mixed.code, 2);
+    assert.match(mixed.stderr, /^E_REVIEW_MISSING: Send /m);
+    assert.deepEqual(lines(mixed), [
+      "cage gate: 2 errors (2 E_REVIEW_MISSING) that were there when the session started do not block; `cage check` lists them.",
+      "cage gate: 1 error that was there when the session started changed with the session's edits and now blocks.",
+      "cage gate: 1 error that was there when the session started is gone.",
+    ]);
   });
 
   /** @tests Cli

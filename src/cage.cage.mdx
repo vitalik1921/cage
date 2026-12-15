@@ -495,17 +495,25 @@ Feature: Keeping TypeScript specs, code and tests in sync
       Given a start's worker note and claim with a dead, missing, queued or overdue worker, a worker still computing, and a worker that could not be started
       When the agent stops with a longer wait asked for
       Then the Stop is strict at once and says why, and waits for a computing worker no longer than the cap
+    Example: a Stop that finds the baseline still being computed checks first: a clean check passes at once, errors wait for the baseline within the budget
+      Given a worker that holds its baseline back
+      When the agent stops in a clean project, in one with errors of the start, and in one whose baseline comes too late
+      Then the clean Stop passes after its check alone, the errors are excused once the baseline arrives, and the late one is strict with the reason within the budget
     Example: at most as many workers compute at once as allowed; a slot whose holder is gone or that is past the bound is taken over and swept
       Given one worker allowed, a slot held by a live process, slots held by pid 1, a reused pid past the bound and a dead process, and the leftovers of a takeover
       When workers start and a Stop sweeps
       Then two workers compute one after the other, a queued worker's Stop is strict at once and its worker computes once the slot is free, stale slots are taken over at once, and the sweep removes them
 
   @Cli
-  Rule: gate-new-errors — With a usable record and a project that changed since it, the errors that block are those of the current check whose identities are not among the recorded ones, counted as a multiset; the others are one line of counts that does not block, and errors fixed since the start another. The block counter and the release after three blocks count only the errors that block.
+  Rule: gate-new-errors — With a usable record and a project that changed since it, the errors that block are those of the current check whose identities are not among the recorded ones, counted as a multiset; the others are one line of counts that does not block; errors of the start that now have a current error of the same code, file, contract and invariant under another identity changed with the session's edits, and those fixed since the start are gone, each a line of its own, no error of the start counted in both. The block counter and the release after three blocks count only the errors that block.
     Example: only errors the session brought in block; those there at its start are counted, and fixed ones too
       Given an error at the session start
       When lines move it, a new error is added, and both are fixed
       Then only the new error blocks, the old one is counted, and its fix is counted
+    Example: an error of the start that was fixed is gone; one whose material the session changed changed and blocks, and is never counted gone
+      Given missing reviews and a missing test link at the session start
+      When the session edits a contract's prose, and fixes the link in the contract's test
+      Then the review whose material changed blocks and is counted as changed, the fixed link is counted as gone, and neither is counted twice
     Example: a stale review blocks once the session touches its contract's material
       Given two outdated reviews at the session start under review require
       When the session changes the material of one contract
