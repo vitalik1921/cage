@@ -1,0 +1,34 @@
+# Delivery
+
+```gherkin design
+Feature: Delivery
+  Sends the queued messages of running campaigns.
+  Not: retries after a provider error.
+
+  @Delivery.deliver
+  Rule: queue-order — the messages of one campaign are delivered in the order they were queued
+    Example: earlier messages go first
+      Given campaign "k1" queued "m1" and then "m2"
+      When delivery runs
+      Then "m1" is delivered before "m2"
+
+  @Delivery.deliver
+  Rule: resume-delivers-backlog — after a campaign is resumed, the messages it queued before the pause are delivered, in queue order, and only once
+    Example: a backlog from before a pause is delivered after resume
+      Given campaign "k1" queued "m1" and then "m2" before it was paused
+      And "k1" was resumed
+      When delivery runs twice
+      Then "m1" and then "m2" are delivered
+      And the second run delivers nothing
+```
+
+```ts design
+/**
+ * @contract
+ * @description Delivers queued campaign messages to their recipients.
+ * @uses CampaignRunner
+ */
+export interface Delivery {
+  deliver(campaignId: string): Promise<string[]>;
+}
+```

@@ -1,0 +1,4 @@
+{
+  "allowedTools": ["Read", "Glob", "Grep", "Skill", "Write", "Bash(node_modules/.bin/cage:*)", "Bash(cage:*)"],
+  "disallowedTools": ["Edit", "NotebookEdit", "WebFetch", "WebSearch", "Agent"]
+}

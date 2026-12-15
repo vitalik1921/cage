@@ -44,17 +44,37 @@ for (const name of cases) {
     console.log(`${name}: laid out in ${project}`);
     continue;
   }
+  // A case may name its own tools (`claude.json`): a review case writes its verdict and records it.
+  const tools = fs.existsSync(path.join(source, "claude.json")) ? JSON.parse(fs.readFileSync(path.join(source, "claude.json"), "utf8")) : {};
+  const allowed = tools.allowedTools ?? ["Read", "Glob", "Grep", "Skill", "Bash(node_modules/.bin/cage:*)", "Bash(cage:*)"];
+  const disallowed = tools.disallowedTools ?? ["Write", "Edit", "NotebookEdit", "WebFetch", "WebSearch", "Agent"];
+  const before = snapshot(project);
   const result = execFileSync("claude", [
     "-p", task,
     "--output-format", "json",
     "--max-turns", maxTurns,
     "--setting-sources", "project",
     "--strict-mcp-config",
-    "--allowedTools", "Read", "Glob", "Grep", "Skill", "Bash(node_modules/.bin/cage:*)", "Bash(cage:*)",
-    "--disallowedTools", "Write", "Edit", "NotebookEdit", "WebFetch", "WebSearch", "Agent",
+    "--allowedTools", ...allowed,
+    "--disallowedTools", ...disallowed,
   ], { cwd: project, env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH ?? ""}` }, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"], maxBuffer: 64 * 1024 * 1024 });
+  // What the run changed in the project, for the grader: `+` added, `-` removed, `~` changed.
+  const after = snapshot(project);
+  const changes = [...new Set([...before.keys(), ...after.keys()])].sort().filter((file) => before.get(file) !== after.get(file))
+    .map((file) => `${!before.has(file) ? "+" : !after.has(file) ? "-" : "~"} ${file}`);
+  fs.writeFileSync(path.join(target, "changes.txt"), changes.map((line) => `${line}\n`).join(""));
   fs.writeFileSync(path.join(target, "result.json"), result);
   const parsed = JSON.parse(result);
   fs.writeFileSync(path.join(target, "answer.md"), `${parsed.result ?? ""}\n`);
   console.log(`${name}: ${parsed.subtype ?? parsed.terminal_reason}, ${parsed.num_turns} turns, $${Number(parsed.total_cost_usd).toFixed(2)} → ${path.join(target, "answer.md")}`);
+}
+
+/** Every file of the project but node_modules, by its relative path. */
+function snapshot(root) {
+  const files = new Map();
+  for (const entry of fs.readdirSync(root, { recursive: true, withFileTypes: true })) {
+    const file = path.relative(root, path.join(entry.parentPath, entry.name));
+    if (entry.isFile() && !file.split(path.sep).includes("node_modules")) files.set(file, fs.readFileSync(path.join(root, file), "utf8"));
+  }
+  return files;
 }
