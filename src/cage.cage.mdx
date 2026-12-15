@@ -1391,6 +1391,10 @@ Feature: Keeping TypeScript specs, code and tests in sync
       Given a missing file, a file that is not JSON, a JSON file without mutants, a report of schema version 2, a report listing a test id twice, three reports and a broken project configuration
       When each is compared
       Then each is refused with its code and exit code 2, and a call with one or three reports is a usage error
+    Example: a report of the wrong shape is refused at the part that is wrong
+      Given reports missing their schema version, mutants, a mutant's id, mutator, status or place, with a killedBy that is no list of ids, or with test files of the wrong shape, and reports lean but sound
+      When each is compared
+      Then each wrong one is refused with `E_CONFIG` naming the part, and a sound one is read, its original text null where its place is outside the source
 
   @Codes
   Rule: legend — One line per code the harness can emit, each with what it means and what to do about it; every code the source emits is in it, and nothing else.
