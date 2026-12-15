@@ -1020,6 +1020,10 @@ Feature: Keeping TypeScript specs, code and tests in sync
       Given a session that starts with examples excluded from the gate, its baseline not ready in time, and drops the exclusion and turns review off after making a review stale
       When it stops
       Then the line says every error blocks under the start's configuration because its baseline was not ready, and that examples was not run under it
+    Example: an error only the start's configuration reports is listed beside one of the same code the current run reports
+      Given a session that adds two designs whose contracts nothing implements
+      When it narrows the designs pattern so that only one of them is found, and stops
+      Then both missing implementations are listed, and the line counts the one only the start's configuration reports
 
   @Cli
   Rule: codes — `codes` prints one line per diagnostic code the harness can emit, with what it means and what to do about it.

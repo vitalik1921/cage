@@ -273,4 +273,23 @@ describe("gate: the configuration of the session's start", () => {
       + `cage gate: every error blocks: ${STRICT}.\n`), run.stderr);
     held.restore();
   });
+
+  /** @tests Cli
+   * @covers gate-config-minimum */
+  test("an error only the start's configuration reports is listed beside one of the same code the current run reports", (t) => {
+    const tmp = temporary(t);
+    const config = { version: 1, review: "off" };
+    const root = reviewed(t, config);
+    assert.equal(start(root, tmp, "s1").code, 0);
+    // Two designs the session adds, each a contract nothing implements; the narrowed pattern keeps only the first.
+    writeFile(root, "src/other.cage.mdx", NEW_DESIGN.replace("# Mail", "# Other").replace("Mailer", "Other"));
+    writeFile(root, "src/mail/mail.cage.mdx", NEW_DESIGN);
+    configure(root, { ...config, designs: ["src/*.cage.mdx"] });
+    const run = stop(root, tmp, "s1");
+    assert.equal(run.code, 2);
+    assert.match(run.stderr, /^cage gate: blocked — 2 other errors\n/);
+    assert.match(run.stderr, /^E_IMPLEMENTATION_MISSING: Other /m);
+    assert.match(run.stderr, /^E_IMPLEMENTATION_MISSING: Mailer /m);
+    assert.ok(run.stderr.endsWith(`${CHANGED("1 error (1 E_IMPLEMENTATION_MISSING)", 1)}cage gate: every error blocks: ${STRICT}.\n`), run.stderr);
+  });
 });
