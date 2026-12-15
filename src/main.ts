@@ -3,7 +3,7 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 import { runCheck } from "./check.ts";
 import { formatCodes } from "./codes.ts";
-import { isMaxDiagnostics, loadConfig, MAX_DIAGNOSTICS_LIMIT, type Config } from "./config.ts";
+import { defaultConfig, isMaxDiagnostics, loadConfig, MAX_DIAGNOSTICS_LIMIT, type Config } from "./config.ts";
 import { isError, type Diagnostic } from "./diagnostic.ts";
 import { DESIGN_SUFFIX, discoverDesigns, discoverSources } from "./discovery.ts";
 import { activateDraft, checkDraft, createDraft, formatDraftReport, type DraftAction } from "./draft.ts";
@@ -17,6 +17,8 @@ import { openLockBase } from "./locks.ts";
 import { acceptContracts, formatAcceptReport, formatRecordReport, recordVerdicts } from "./review-record.ts";
 import { formatReviewIndexMarkdown, formatReviewMarkdown, runReview, runReviewIndex, type Included } from "./review.ts";
 import { formatCheckReport, formatLockReport, limitCheckReport } from "./report.ts";
+import { withFileView } from "./file-view.ts";
+import { openStagedView } from "./staged-view.ts";
 import { span } from "./profile.ts";
 
 export interface CliIo {
@@ -42,6 +44,7 @@ Commands:
   check --phase lint    Check core design lint and document syntax, without type checking
   check --phase design  Check only the designs: documents, contracts, tags, references and types
   check --base <rev>    Also require every lock recorded at that Git revision (for CI: --base origin/main)
+  check --staged        Check what the Git index holds (the next commit) instead of the working tree; writes nothing
   migrate gherkin <module-dir...>
                         Propose JSDoc rules as Gherkin through drafts; --dry-run prints content diffs
   graph [Name]          Declared contract/family and module type dependencies; --used-by reverses traversal;
@@ -122,6 +125,7 @@ function run(argv: readonly string[], io: CliIo): number {
         format: { type: "string" },
         phase: { type: "string" },
         base: { type: "string" },
+        staged: { type: "boolean" },
         all: { type: "boolean" },
         record: { type: "string" },
         accept: { type: "boolean" },
@@ -186,6 +190,8 @@ function run(argv: readonly string[], io: CliIo): number {
   if (command !== "check" && values.phase !== undefined) throw new UsageError("--phase is an option of the check command.");
   if (command !== "check" && command !== "gate" && values.base !== undefined) throw new UsageError("--base is an option of the check and gate commands.");
   if (command === "gate" && values.format !== undefined) throw new UsageError("gate has no --format: its report goes to the agent as text.");
+  if (command === "gate" && values.staged !== undefined) throw new UsageError("gate has no --staged: the Stop hook checks the working tree; use check --staged for what the next commit holds.");
+  if (command !== "check" && values.staged !== undefined) throw new UsageError("--staged is an option of the check command.");
   if (values.base !== undefined && values.base.trim() === "") throw new UsageError("--base needs a Git revision, such as origin/main.");
   if (values.root !== undefined && values.root.trim() === "") throw new UsageError("--root needs the path of the project directory.");
   if (values.config !== undefined && values.config.trim() === "") throw new UsageError("--config needs the path of a configuration file.");
@@ -199,7 +205,7 @@ function run(argv: readonly string[], io: CliIo): number {
 
   if (command === "codes") {
     // The legend is the same for every project: the global options are accepted, the commands' own are not.
-    if ([values.format, values.phase, values.base, values.all, values.record, values.accept, values.files, values["max-diagnostics"]].some((value) => value !== undefined)) throw new UsageError("codes takes no options but --root and --config.");
+    if ([values.format, values.phase, values.base, values.staged, values.all, values.record, values.accept, values.files, values["max-diagnostics"]].some((value) => value !== undefined)) throw new UsageError("codes takes no options but --root and --config.");
     io.stdout(formatCodes());
     return 0;
   }
@@ -230,8 +236,19 @@ function run(argv: readonly string[], io: CliIo): number {
     return exitCode(report.diagnostics);
   }
 
+  if (command === "check" && values.staged) {
+    // The index's view is opened before anything is read; every read of the check then goes through it.
+    const opened = span("open-index", () => openStagedView(root));
+    if ("problem" in opened) {
+      const refusal: Diagnostic = { code: "E_ENVIRONMENT", severity: "error", message: `cannot check the Git index: ${opened.problem}` };
+      return runCheckCommand(io, root, values, format, maxDiagnostics, [refusal]);
+    }
+    return withFileView(opened.view, () => runCheckCommand(io, root, values, format, maxDiagnostics));
+  }
+  if (command === "check") return runCheckCommand(io, root, values, format, maxDiagnostics);
+
   // The base is resolved to a commit before anything else is read; what is wrong with it is reported where locks are compared.
-  const base = command === "check" || command === "gate" ? values.base : undefined;
+  const base = command === "gate" ? values.base : undefined;
   const lockBase = base === undefined ? undefined : span("open-base", () => openLockBase(root, base));
   const { config, diagnostics } = span("config", () => loadConfig(root, values.config));
   const print = (report: { diagnostics: Diagnostic[] }, text: string) => {
@@ -263,16 +280,6 @@ function run(argv: readonly string[], io: CliIo): number {
   // Review fingerprints skip what the project excludes from its scope, and what it excludes from them on top.
   const reviewScope = { ...config.reviewDependencies, exclude: [...config.exclude, ...config.reviewDependencies.exclude] };
 
-  if (command === "check") {
-    const phase = values.phase === "lint" ? "lint" : values.phase === "design" ? "design" : "implementation";
-    // Design and lint do not look at implementation/test files, so they do not search for them either.
-    const sources = phase !== "implementation" || diagnostics.length > 0 ? { implementations: [], tests: [] } : span("discover-sources", () => discoverSources(root, config));
-    const report = span("check", () => runCheck({ ...scope, sources, testAdapter: config.testAdapter, coverage: config.coverage, examples: config.examples, lint: config.lint, reviewScope }, phase, { lockBase, review: config.review, compareGuarantees: true, config }));
-    // What is shown is limited; the exit code is of everything that was found. JSON limits single diagnostics, text groups.
-    const max = maxDiagnostics ?? config.maxDiagnostics;
-    io.stdout(span("format-report", () => format === "json" ? `${JSON.stringify(limitCheckReport(report, max), null, 2)}\n` : formatCheckReport(report, max)));
-    return exitCode(report.diagnostics);
-  }
   if (command === "graph") {
     const report = runGraph(scope, { name: extra[0], usedBy: values["used-by"], depth });
     return print(report, formatGraph(report, format === "mermaid" ? "mermaid" : "text"));
@@ -304,6 +311,35 @@ function run(argv: readonly string[], io: CliIo): number {
     return exitCode(report.diagnostics) === 2 ? 2 : report.ok ? 0 : 1;
   }
   throw new UsageError(`Unknown command "${command}".`);
+}
+
+/**
+ * `check`, from the configuration to the printed report. `refused` is why the index cannot be checked (`--staged`): the
+ * only diagnostic then, with the defaults and nothing discovered, as an unusable configuration is reported.
+ */
+function runCheckCommand(io: CliIo, root: string, values: { config?: string; base?: string; phase?: string; staged?: boolean }, format: string, maxDiagnostics: Config["maxDiagnostics"] | undefined, refused?: Diagnostic[]): number {
+  // The base is resolved to a commit before anything else is read; what is wrong with it is reported where locks are compared.
+  const lockBase = values.base === undefined || refused ? undefined : span("open-base", () => openLockBase(root, values.base!));
+  const { config, diagnostics } = refused ? { config: defaultConfig, diagnostics: refused } : span("config", () => loadConfig(root, values.config));
+  const scope = {
+    root,
+    tsconfig: config.tsconfig,
+    designImportableTypes: config.designImportableTypes,
+    // With an unusable configuration there is no scope: only its errors are reported.
+    designs: diagnostics.length > 0 ? [] : span("discover-designs", () => discoverDesigns(root, config)),
+    designPatterns: config.designs,
+    problems: diagnostics,
+  };
+  // Review fingerprints skip what the project excludes from its scope, and what it excludes from them on top.
+  const reviewScope = { ...config.reviewDependencies, exclude: [...config.exclude, ...config.reviewDependencies.exclude] };
+  const phase = values.phase === "lint" ? "lint" : values.phase === "design" ? "design" : "implementation";
+  // Design and lint do not look at implementation/test files, so they do not search for them either.
+  const sources = phase !== "implementation" || diagnostics.length > 0 ? { implementations: [], tests: [] } : span("discover-sources", () => discoverSources(root, config));
+  const report = span("check", () => runCheck({ ...scope, sources, testAdapter: config.testAdapter, coverage: config.coverage, examples: config.examples, lint: config.lint, reviewScope }, phase, { lockBase, review: config.review, compareGuarantees: true, config, staged: values.staged === true }));
+  // What is shown is limited; the exit code is of everything that was found. JSON limits single diagnostics, text groups.
+  const max = maxDiagnostics ?? config.maxDiagnostics;
+  io.stdout(span("format-report", () => format === "json" ? `${JSON.stringify(limitCheckReport(report, max), null, 2)}\n` : formatCheckReport(report, max)));
+  return exitCode(report.diagnostics);
 }
 
 /** `draft <action> <path>`: the action and the path as a project-relative POSIX path; the path's form is checked before anything is read. */

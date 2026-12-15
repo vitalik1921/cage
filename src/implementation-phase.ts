@@ -1,7 +1,6 @@
 import type { LintConfig } from "./lint-config.ts";
 import { checkExampleLinks } from "./example-links.ts";
 import { checkContractSurfaces, type ShapeBinding } from "./contract-conformance.ts";
-import fs from "node:fs";
 import path from "node:path";
 import type ts from "typescript";
 import type { Contract, Implementation, Invariant, SourceLocation, TestDeclaration } from "./design-model.ts";
@@ -16,6 +15,7 @@ import { BINDING_TAGS } from "./metadata.ts";
 import { readTestDeclarations, type RejectedLink, type TestAdapter } from "./test-declarations.ts";
 import { count, span } from "./profile.ts";
 import { createOverlayProgram, readStrictOptions, requireSourceFile, syntaxOnlyOptions, type Overlay, type TypeScript } from "./typescript.ts";
+import { readTextFile } from "./file-view.ts";
 
 export interface ImplementationPhaseOptions extends DesignPhaseOptions {
   /** Implementation and test files of the scope, relative to `root`. */
@@ -127,7 +127,7 @@ export function checkImplementationPhase(options: ImplementationPhaseOptions): I
       const owner = module && !module.ignores(file) ? module : undefined;
       try {
         count("file.read", fileName);
-        const text = stripBom(fs.readFileSync(fileName, "utf8"));
+        const text = stripBom(readTextFile(fileName));
         const tagged = mentionsTag.test(text);
         return tagged || owner ? [{ file, fileName, text, tagged, owner }] : [];
       } catch (cause) {

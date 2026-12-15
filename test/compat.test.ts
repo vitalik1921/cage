@@ -297,6 +297,20 @@ test("the JSON of check, review, graph and codes and every exit code are 1.0.1's
   const ran = await Promise.all(exits.map(([root, args]) => same(root, args, tmp)));
   assert.deepEqual(ran.map(({ status }) => status), exits.map(([, , status]) => status));
 
+  // `check --staged` is new: 1.0.1 refuses it as an unknown option (usage, exit 2, nothing on stdout); this build checks
+  // the index, here equal to the committed working tree, and prints the check with its one line about the index.
+  const [oldStaged, newStaged] = await both(quota, ["check", "--staged"], tmp);
+  assert.deepEqual([oldStaged.status, oldStaged.stdout], [2, ""]);
+  assert.match(oldStaged.stderr, /^cage: Unknown option '--staged'\.[^\n]*\nRun `cage --help` for usage\.\n$/);
+  const [, newPlain] = await both(quota, ["check"], tmp);
+  assert.equal(newStaged.status, 1);
+  assert.equal(newStaged.stdout.replace("Checked the Git index (what the next commit holds), not the working tree.\n", ""), newPlain.stdout);
+  // Its help is 1.0.1's with the option's one line.
+  const [oldHelp, newHelp] = await both(quota, ["--help"], tmp);
+  const option = "  check --staged        Check what the Git index holds (the next commit) instead of the working tree; writes nothing\n";
+  assert.equal(newHelp.stdout.split(option).length, 2);
+  assert.equal(newHelp.stdout.replace(option, ""), oldHelp.stdout);
+
   // With --base and nothing lost: JSON one key more, text and gate the same.
   await onlyBaseAdded(quota, ["check", "--format", "json", "--base", "main"], tmp);
   await same(quota, ["check", "--base", "main"], tmp);

@@ -1,8 +1,8 @@
 import { defaultLint, resolveLint, validateLint, type LintConfig } from "./lint-config.ts";
-import fs from "node:fs";
 import path from "node:path";
 import type { Diagnostic } from "./diagnostic.ts";
 import { stripBom, toProjectPath } from "./location.ts";
+import { readTextFile } from "./file-view.ts";
 
 /** Paths and glob patterns are relative to the project root and use `/`. */
 export interface Config {
@@ -84,7 +84,7 @@ export function loadConfig(root: string, configPath?: string): LoadedConfig {
   const file = path.resolve(root, configPath ?? DEFAULT_CONFIG_FILE);
   let text: string;
   try {
-    text = fs.readFileSync(file, "utf8");
+    text = readTextFile(file);
   } catch (cause) {
     const missing = configPath === undefined && (cause as NodeJS.ErrnoException).code === "ENOENT";
     return configFrom(missing ? "missing" : { problem: (cause as Error).message }, toProjectPath(root, file));

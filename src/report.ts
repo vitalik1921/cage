@@ -155,7 +155,9 @@ export function formatCheckReport(report: CheckReport, max: number | "all" = "al
   const { version, source, fallbackReason } = scope.typescript;
   const compiler = `TypeScript ${version} (${fallbackReason === undefined ? source : `${source}; ${fallbackReason}`})`;
   const section = report.base ? baseSection(report.base, max) : { lines: [], summary: "" };
-  const lines = [...groups.map((group) => formatGroup(group)), ...formatOmitted({ omitted }), ...section.lines];
+  // Once, before the summary: what was read was the index, not the working tree.
+  const staged = scope.staged ? ["Checked the Git index (what the next commit holds), not the working tree."] : [];
+  const lines = [...groups.map((group) => formatGroup(group)), ...formatOmitted({ omitted }), ...section.lines, ...staged];
   const against = section.summary;
 
   const facts = [plural(scope.designFiles.length, "design")];

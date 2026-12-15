@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import crypto from "node:crypto";
-import fs from "node:fs";
 import path from "node:path";
+import { lstatKind, pathExists, readDirectoryEntries, readFileBytes, type KindOf, type ViewEntry } from "./file-view.ts";
 
 /** What a path of a project is: a link is never followed when it is listed. */
 export type EntryKind = "file" | "symlink" | "directory" | "submodule";
@@ -78,16 +78,19 @@ export const gitBlobId = (bytes: Uint8Array) => crypto.createHash("sha1").update
 const byPath = (a: SourceEntry, b: SourceEntry) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
 const sortListing = (listing: Listing): Listing => ({ entries: listing.entries.sort(byPath), unusable: listing.unusable.sort() });
 
-/** The working tree under `root`, read with `fs` as it is now; a link is followed when read, not when listed. */
+/**
+ * The working tree under `root`, read with `fs` as it is now; a link is followed when read, not when listed. Under
+ * `check --staged` the reads go through the index's view (`withFileView`), so this is the project as the check sees it.
+ */
 export function workingTreeSource(root: string): ProjectSource {
-  const kindOf = (entry: fs.Stats | fs.Dirent): EntryKind | undefined =>
+  const kindOf = (entry: KindOf): EntryKind | undefined =>
     entry.isSymbolicLink() ? "symlink" : entry.isDirectory() ? "directory" : entry.isFile() ? "file" : undefined;
   const list = (directory: string): Listing | { problem: string } => {
     const problem = refused(directory, true);
     if (problem) return { problem };
-    let children: fs.Dirent[];
+    let children: ViewEntry[];
     try {
-      children = fs.readdirSync(path.join(root, directory), { withFileTypes: true });
+      children = readDirectoryEntries(path.join(root, directory));
     } catch (cause) {
       return (cause as NodeJS.ErrnoException).code === "ENOENT" ? { entries: [], unusable: [] } : { problem: (cause as Error).message };
     }
@@ -98,7 +101,7 @@ export function workingTreeSource(root: string): ProjectSource {
       const file = directory === "" ? child.name : `${directory}/${child.name}`;
       // A directory with its own `.git` is another repository checked out here: a revision has a submodule there,
       // never its files, so the working tree lists it as one too.
-      const nested = kind === "directory" && fs.existsSync(path.join(root, file, ".git"));
+      const nested = kind === "directory" && pathExists(path.join(root, file, ".git"));
       if (usableName(child.name)) listing.entries.push({ path: file, kind: nested ? "submodule" : kind });
       else listing.unusable.push(file);
     }
@@ -110,7 +113,7 @@ export function workingTreeSource(root: string): ProjectSource {
     let bytes: Buffer;
     try {
       // The path is joined as it always was: an error message names the file the same way.
-      bytes = fs.readFileSync(path.join(root, file));
+      bytes = readFileBytes(path.join(root, file));
     } catch (cause) {
       return (cause as NodeJS.ErrnoException).code === "ENOENT" ? "missing" : { problem: (cause as Error).message };
     }
@@ -121,9 +124,9 @@ export function workingTreeSource(root: string): ProjectSource {
     entry(file) {
       const problem = refused(file);
       if (problem) return { problem };
-      let stats: fs.Stats;
+      let stats: KindOf;
       try {
-        stats = fs.lstatSync(path.join(root, file));
+        stats = lstatKind(path.join(root, file));
       } catch (cause) {
         return (cause as NodeJS.ErrnoException).code === "ENOENT" ? "missing" : { problem: (cause as Error).message };
       }
@@ -170,16 +173,17 @@ const CONFLICTING = ["GIT_GLOB_PATHSPECS", "GIT_NOGLOB_PATHSPECS", "GIT_ICASE_PA
  * they work with, without what would make the output depend on the machine, fetch over the network, or make a
  * path a pattern.
  */
-function gitEnvironment(): NodeJS.ProcessEnv {
+export function gitEnvironment(): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...process.env, ...GIT_ENV };
   for (const name of CONFLICTING) delete env[name];
   return env;
 }
 
-type GitResult = { ok: true; stdout: Buffer } | { ok: false; problem: string };
+export type GitResult = { ok: true; stdout: Buffer } | { ok: false; problem: string };
 
-function runGit(root: string, args: string[], what: string, input?: string): GitResult {
-  const result = spawnSync("git", args, { cwd: root, env: gitEnvironment(), maxBuffer: MAX_OUTPUT, windowsHide: true, ...(input === undefined ? {} : { input }) });
+/** One git command in `root`; `env` replaces `gitEnvironment()`. */
+export function runGit(root: string, args: string[], what: string, input?: string, env: NodeJS.ProcessEnv = gitEnvironment()): GitResult {
+  const result = spawnSync("git", args, { cwd: root, env, maxBuffer: MAX_OUTPUT, windowsHide: true, ...(input === undefined ? {} : { input }) });
   if (result.error && result.status === null && (result.error as NodeJS.ErrnoException).code === "ENOENT") return { ok: false, problem: `git could not be run (${result.error.message})` };
   if (result.status !== 0) {
     const stderr = result.stderr?.toString("utf8").trim() ?? "";

@@ -1,7 +1,7 @@
-import fs from "node:fs";
 import path from "node:path";
 import type { Diagnostic } from "./diagnostic.ts";
 import { splitLines, stripBom } from "./location.ts";
+import { readTextFile } from "./file-view.ts";
 
 /** Relative to the module root. */
 export const IGNORE_FILE = ".cageignore";
@@ -29,7 +29,7 @@ export function readModuleScopes(root: string, moduleIds: readonly string[]): { 
     const file = path.posix.join(moduleId, IGNORE_FILE);
     let text = "";
     try {
-      text = stripBom(fs.readFileSync(path.join(root, file), "utf8"));
+      text = stripBom(readTextFile(path.join(root, file)));
     } catch (cause) {
       if ((cause as NodeJS.ErrnoException).code !== "ENOENT") {
         diagnostics.push({ code: "E_ENVIRONMENT", severity: "error", message: `cannot read the ignore file: ${(cause as Error).message}`, file });

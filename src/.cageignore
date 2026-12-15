@@ -56,6 +56,9 @@ review-record.ts
 record-file.ts
 # Reading a project from the working tree or a Git revision: the base of check --base.
 project-source.ts
+# The files as the check reads them: the disk, or the Git index's view under check --staged; behind Cli (staged).
+file-view.ts
+staged-view.ts
 # The syntax-level index of designs' promises and test links of a project state, for comparing two states.
 guarantee-index.ts
 # What check --base states a branch lost against its base; behind Cli (base-losses).

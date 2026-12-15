@@ -1,8 +1,8 @@
-import fs from "node:fs";
 import path from "node:path";
 import type ts from "typescript";
 import type { DesignIndex } from "./design-model.ts";
 import type { TypeScript } from "./typescript.ts";
+import { realPath } from "./file-view.ts";
 
 export interface PackageInstanceScope {
   base: ts.Type;
@@ -19,9 +19,9 @@ export function packageDeclarationFiles(root: string, index: DesignIndex): (file
       files ??= new Set([...new Set(index.packages.flatMap(entry => entry.files)
         .filter(file => /^((?:@[^/]+\/)?[^@/]+)@[^/]+\//.test(file.id))
         .map(file => path.resolve(root, file.file)))].flatMap(file => {
-          try { return [fs.realpathSync(file)]; } catch { return []; }
+          try { return [realPath(file)]; } catch { return []; }
         }));
-      try { known = file.isDeclarationFile && files.has(fs.realpathSync(file.fileName)); }
+      try { known = file.isDeclarationFile && files.has(realPath(file.fileName)); }
       catch { known = false; }
       cache.set(file.fileName, known);
     }

@@ -1,5 +1,5 @@
-import fs from "node:fs";
 import path from "node:path";
+import { realPath } from "./file-view.ts";
 
 export interface Position {
   line: number;
@@ -68,8 +68,8 @@ export function insideRoot(root: string, file: string): boolean {
   let real: string;
   let realRoot: string;
   try {
-    realRoot = fs.realpathSync(root);
-    real = fs.realpathSync(path.resolve(root, file));
+    realRoot = realPath(root);
+    real = realPath(path.resolve(root, file));
   } catch {
     return true;
   }

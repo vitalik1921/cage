@@ -30,8 +30,11 @@ export interface CheckReport {
   command: "check";
   phase: Phase;
   ok: boolean;
-  /** `lockBase`: the Git revision whose locks the lock file was compared with, or null when it was not. */
-  scope: { tsconfig: string; designFiles: string[]; typescript: TypeScriptInfo; compilerOptions: StrictOptions | null; lockBase: string | null };
+  /**
+   * `lockBase`: the Git revision whose locks the lock file was compared with, or null when it was not. `staged`: present,
+   * and true, only when the Git index was checked instead of the working tree (`--staged`).
+   */
+  scope: { tsconfig: string; designFiles: string[]; typescript: TypeScriptInfo; compilerOptions: StrictOptions | null; lockBase: string | null; staged?: true };
   counts: {
     contracts: number | null;
     data: number | null;
@@ -105,9 +108,11 @@ export interface CheckOptions {
   compareGuarantees?: boolean;
   /** The configuration the check runs with, for discovering the working tree's guarantees as the check does. */
   config?: Config;
+  /** Whether the files were read from the Git index (`check --staged`): the report says so, and nothing else changes. */
+  staged?: boolean;
 }
 
-export function runCheck(options: ImplementationPhaseOptions, phase: Phase, { lockBase, review = "off", compareGuarantees = false, config }: CheckOptions = {}): CheckReport {
+export function runCheck(options: ImplementationPhaseOptions, phase: Phase, { lockBase, review = "off", compareGuarantees = false, config, staged = false }: CheckOptions = {}): CheckReport {
   const root = path.resolve(options.root);
   const design = phase === "lint" ? span("lint", () => checkLint(options, options.lint)) : phase === "design" ? span("design-phase", () => checkDesignPhase(options)) : undefined;
   const result: ImplementationPhaseResult = design ? { ...design, root, reviewScope: options.reviewScope ?? DEFAULT_REVIEW_SCOPE, designSound: !hasErrors(design.diagnostics), linking: null } : span("implementation-phase", () => checkImplementationPhase(options));
@@ -169,6 +174,7 @@ export function runCheck(options: ImplementationPhaseOptions, phase: Phase, { lo
       typescript,
       compilerOptions: compiler ? readStrictOptions(compiler.ts, compiler.options) : null,
       lockBase: configured && lockBase !== undefined ? lockBase.ref : null,
+      ...(staged ? { staged: true as const } : {}),
     },
     counts: {
       contracts: index?.contracts.length ?? null,

@@ -1,8 +1,8 @@
-import fs from "node:fs";
 import path from "node:path";
 import type ts from "typescript";
 import type { TypeScript } from "./typescript.ts";
 import { count, identity } from "./profile.ts";
+import { realPathNative } from "./file-view.ts";
 
 export interface PackageSelection {
   /** Declarations whose types participate in the imported binding, keyed by the program's file name. */
@@ -55,7 +55,7 @@ export function createPackageTraversal(checker: ts.TypeChecker): PackageTraversa
 
 /** A compiler lib is a boundary only when the compiler says it is a default lib and it belongs to its real lib directory. */
 export function isCompilerLibrary(program: ts.Program, sourceFile: ts.SourceFile, defaultLibDirectory: string): boolean {
-  const real = (fileName: string) => { try { return fs.realpathSync.native(fileName); } catch { return path.resolve(fileName); } };
+  const real = (fileName: string) => { try { return realPathNative(fileName); } catch { return path.resolve(fileName); } };
   const relative = path.relative(real(defaultLibDirectory), real(sourceFile.fileName));
   return program.isSourceFileDefaultLibrary(sourceFile) && relative !== "" && relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
 }

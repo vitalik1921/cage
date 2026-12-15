@@ -1,5 +1,4 @@
 import crypto from "node:crypto";
-import fs from "node:fs";
 import path from "node:path";
 import type ts from "typescript";
 import type { DesignIndex, PackageImport, PackageTypesFile } from "./design-model.ts";
@@ -9,6 +8,7 @@ import { count, span } from "./profile.ts";
 import { createPackageDiagnostics } from "./package-diagnostics.ts";
 import { toProjectPath } from "./location.ts";
 import type { Overlay, TypeScript } from "./typescript.ts";
+import { pathExists, readTextFile, realPath } from "./file-view.ts";
 
 /**
  * How much of a package's declarations a design may reach through one specifier. Past it the import is rejected,
@@ -145,7 +145,7 @@ export function createPackageTypesResolver(
     if (known !== undefined) return known;
     let found: Installed | string;
     try {
-      const manifest = JSON.parse(fs.readFileSync(path.join(directory, "package.json"), "utf8")) as { name?: unknown; version?: unknown };
+      const manifest = JSON.parse(readTextFile(path.join(directory, "package.json"))) as { name?: unknown; version?: unknown };
       found =
         typeof manifest.name !== "string" || packageNameOf(manifest.name) !== manifest.name
           ? `${shown(directory)}/package.json does not name the package ${folder ?? "it holds"}`
@@ -254,7 +254,7 @@ export function createPackageTypesResolver(
     const known = candidates.get(start);
     if (known !== undefined) return known ?? undefined;
     for (let directory = start; ; directory = path.dirname(directory)) {
-      if (fs.existsSync(path.join(directory, "package.json"))) {
+      if (pathExists(path.join(directory, "package.json"))) {
         const found = manifestAt(directory);
         if (typeof found !== "string") {
           candidates.set(start, found);
@@ -336,7 +336,7 @@ export function createPackageTypesResolver(
     if (known) return known;
     const found = new Map<string, string>();
     try {
-      const manifest = JSON.parse(fs.readFileSync(path.join(directory, "package.json"), "utf8")) as Record<string, unknown>;
+      const manifest = JSON.parse(readTextFile(path.join(directory, "package.json"))) as Record<string, unknown>;
       const installed = directory.split(path.sep).includes("node_modules");
       for (const field of DEPENDENCY_FIELDS) {
         const entries = manifest[field];
@@ -358,7 +358,7 @@ export function createPackageTypesResolver(
     let found: { base: string; directory: string } | undefined;
     for (let directory = start; ; directory = path.dirname(directory)) {
       const candidate = path.join(directory, "node_modules", ...name.split("/"));
-      if (path.basename(directory) !== "node_modules" && fs.existsSync(candidate)) {
+      if (path.basename(directory) !== "node_modules" && pathExists(candidate)) {
         found = { base: directory, directory: realpath(candidate) };
         break;
       }
@@ -770,14 +770,14 @@ function workspacePatterns(directory: string): string[] {
   const patterns: string[] = [];
   const strings = (value: unknown) => (Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : []);
   try {
-    const manifest = JSON.parse(fs.readFileSync(path.join(directory, "package.json"), "utf8")) as { workspaces?: unknown };
+    const manifest = JSON.parse(readTextFile(path.join(directory, "package.json"))) as { workspaces?: unknown };
     const workspaces = manifest.workspaces;
     patterns.push(...strings(workspaces), ...(workspaces && typeof workspaces === "object" && !Array.isArray(workspaces) ? strings((workspaces as { packages?: unknown }).packages) : []));
   } catch {
     // No package.json, or none that parses: it declares no workspace.
   }
   try {
-    patterns.push(...pnpmPackages(fs.readFileSync(path.join(directory, "pnpm-workspace.yaml"), "utf8")));
+    patterns.push(...pnpmPackages(readTextFile(path.join(directory, "pnpm-workspace.yaml"))));
   } catch {
     // No pnpm workspace.
   }
@@ -830,7 +830,7 @@ const digest = (text: string) => `sha256:${crypto.createHash("sha256").update(te
 
 function realpath(fileName: string): string {
   try {
-    return fs.realpathSync(fileName);
+    return realPath(fileName);
   } catch {
     return fileName;
   }

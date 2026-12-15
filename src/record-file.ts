@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Diagnostic } from "./diagnostic.ts";
 import { stripBom } from "./location.ts";
+import { readTextFile } from "./file-view.ts";
 
 /** The entries of a JSON record's text, or what is wrong with it. `parse` judges the parsed value. */
 export function parseRecordText<T>(text: string, parse: (value: unknown) => T[] | string): T[] | string {
@@ -23,7 +24,7 @@ export function parseRecordText<T>(text: string, parse: (value: unknown) => T[] 
 export function readRecordFile<T>(root: string, file: string, label: string, parse: (value: unknown) => T[] | string): { entries: T[]; diagnostics: Diagnostic[] } {
   let text: string;
   try {
-    text = fs.readFileSync(path.join(root, file), "utf8");
+    text = readTextFile(path.join(root, file));
   } catch (cause) {
     return recordOf((cause as NodeJS.ErrnoException).code === "ENOENT" ? "missing" : { problem: (cause as Error).message }, file, label, parse);
   }

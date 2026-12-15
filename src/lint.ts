@@ -1,4 +1,3 @@
-import fs from "node:fs";
 import path from "node:path";
 import type { Root } from "mdast";
 import type { DesignPhaseOptions, DesignPhaseResult } from "./design-phase.ts";
@@ -9,6 +8,7 @@ import { positionAt, stripBom, toProjectPath } from "./location.ts";
 import { parseDesignMdx } from "./mdx.ts";
 import { loadTypeScript } from "./typescript.ts";
 import { count, span } from "./profile.ts";
+import { readTextFile } from "./file-view.ts";
 
 // Explicit retrospective notation, not ordinary tense or a bare business date.
 const history = [
@@ -37,7 +37,7 @@ export function checkLint(options: DesignPhaseOptions, config: false | LintConfi
     const relative = toProjectPath(options.root, file);
     let source: string;
     count("file.read", file);
-    try { source = stripBom(options.documents?.get(file) ?? fs.readFileSync(file, "utf8")); }
+    try { source = stripBom(options.documents?.get(file) ?? readTextFile(file)); }
     catch (cause) { diagnostics.push({ code: "E_ENVIRONMENT", severity: "error", file: relative, message: `cannot read the design document: ${cause instanceof Error ? cause.message : String(cause)}` }); continue; }
     let tree: Root | undefined;
     const parsed = parseDesignMdx(source, relative, value => { tree = value; });

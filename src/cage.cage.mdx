@@ -454,8 +454,8 @@ Feature: Keeping TypeScript specs, code and tests in sync
       Then the reports are the same, and an unknown key is E_CONFIG with exit 2 that blocks the gate of 1.0.1
     Example: the JSON of check, review, graph and codes and every exit code are 1.0.1's, and check --base adds only its own key and lines
       Given a generated project and the quota project in a repository
-      When review, graph, codes and lock print JSON, each kind of exit is provoked, and check --base runs before and after a rule is removed
-      Then the output is the same, and check --base differs only by the base key in JSON and by its comparison lines and summary in text
+      When review, graph, codes and lock print JSON, each kind of exit is provoked, check --staged and --help run, and check --base runs before and after a rule is removed
+      Then the output is the same, check --base differs only by the base key in JSON and by its comparison lines and summary in text, 1.0.1 refuses check --staged as an unknown option, and the help differs by that option's line
     Example: the hooks 1.0.1's init wrote run this build's gate with the same exit code and feedback, and this build's init changes nothing there
       Given a project initialised for Claude Code and Codex by 1.0.1 and one by this build
       When the Stop hook commands run with either version installed on a passing and a blocking project, and this build's init runs over the 1.0.1 project
@@ -617,6 +617,45 @@ Feature: Keeping TypeScript specs, code and tests in sync
       Given a test file marked skip-worktree and assume-unchanged and gone from the working tree
       When check compares with the base
       Then it is not compared and nothing is removed
+
+  @Cli
+  Rule: staged — `check --staged` checks what the Git index holds, the content of the next commit, instead of the working tree, and prints what `check` prints in a directory holding exactly the index's content and the ignored files the project needs, with one line more in text saying that the index was checked and `scope.staged` in JSON; every file the check reads — designs, tests, implementations, the configuration, the review and lock files, `.cageignore`, the tsconfig with its `extends`, package manifests and every source file of the compiler's program, also outside the project root — is read as a checkout of the index writes it: a file deleted in the working tree and not staged is there, one staged for deletion, an untracked one and one added with `--intent-to-add` are not, an ignored file is read from disk and a submodule from its own working tree; an index with unmerged paths or a project root outside a Git work tree is `E_ENVIRONMENT` with exit 2, and `gate` refuses the option; it combines with `--base`, `--phase`, `--format` and `--max-diagnostics`; and it writes nothing: not the index, not a working file, nothing in `.git`.
+    Example: a partly staged implementation is judged by its staged part, both ways
+      Given a staged hunk that breaks a contract and an unstaged one that repairs it, and the reverse
+      When check and check --staged run
+      Then each reports the broken implementation only where its side holds the breaking hunk
+    Example: a rule staged in a design and a link staged in a test are read from the index
+      Given a rule added in the index only, and a test link staged while the test's body is written in the working tree only
+      When check --staged runs
+      Then the rule lacks a test and the linked test is empty, as the index has them
+    Example: untracked files are invisible, a staged file is visible, a staged deletion is gone and an unstaged one is not
+      Given an untracked design, implementation and test file, a new staged test file, a file staged for deletion and a file deleted from disk only
+      When check --staged runs
+      Then only what the index holds is discovered, read and linked, byte for byte as a checkout writes it
+    Example: the configuration, the review and lock files, .cageignore and tsconfig with its extends are read from the index
+      Given each of them changed in the index only, or recorded in the working tree only
+      When check --staged runs
+      Then the report follows the index's version of each
+    Example: in a monorepo a sibling package's staged change reaches the app, and ignored build output is read from disk
+      Given a workspace whose shared package is linked into node_modules and has ignored generated declarations
+      When the shared package's source is changed in the index only
+      Then the app's implementation no longer fits its contract under check --staged, and the generated declarations still resolve
+    Example: renames, mode changes, links, unusual names, line-ending conversion and submodules read as a checkout of the index
+      Given a staged rename with an unstaged edit, a mode change, a link retargeted in the index, a path with spaces and non-ASCII letters, a text eol=crlf rule and a submodule
+      When check --staged runs
+      Then each file reads as a checkout of the index writes it, and the submodule as its own working tree has it
+    Example: an unmerged index and a root outside a Git work tree are refused, and an intent-to-add file is not in the index
+      Given a conflicted merge, a project outside any repository, a root inside .git and a file added with --intent-to-add
+      When check --staged runs, and gate, review and lock are given the option
+      Then the first three are E_ENVIRONMENT with exit 2 naming the reason, the intent-to-add file is not read, and the other commands refuse the option
+    Example: --staged combines with --base, --phase design, --phase lint, --format json and --max-diagnostics
+      Given a rule removed in the index only
+      When check --staged runs with each option
+      Then each prints what check prints on the index's content, and --base states the rule the index lost
+    Example: check --staged writes nothing: not the index, not the working files, not .git
+      Given staged, unstaged, untracked and deleted changes and files whose stat data alone changed
+      When check --staged runs in text and JSON, with --base and in each phase
+      Then the index's bytes and time, every working file, the status and every file in .git are as they were
 
   @Cli
   Rule: codes — `codes` prints one line per diagnostic code the harness can emit, with what it means and what to do about it.

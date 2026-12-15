@@ -252,6 +252,7 @@ Run `npx cage check`. It reports, with file and line, every contract with no imp
 | `cage check` | Designs, implementations, test and Example links, locks, coverage, reviews and lint. Exit 1 on a violation. |
 | `cage check --phase design` | Specs only — while you write them. |
 | `cage check --phase lint` | Seven core design lint checks, without type checking. |
+| `cage check --staged` | The same check of what the Git index holds — the content of the next commit — instead of the working tree: a partly staged file is judged by its staged part. Writes nothing; for a pre-commit hook. |
 | `cage migrate gherkin <module-dir…>` | Propose Gherkin Rules in ordinary drafts; `--dry-run` previews the diff. |
 | `cage graph [Name]` | Declared dependencies; `--used-by` shows consumers, `--depth n` bounds traversal, `--format mermaid` draws it. |
 | `cage review` | Suggested review groups and commands, shared and additional changes, and the rules they touch. Missing reviews get individual commands. `--all` also lists current contracts. |

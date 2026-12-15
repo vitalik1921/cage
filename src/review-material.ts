@@ -1,6 +1,5 @@
 import { ruleKey, gherkinSegments, type GherkinDigests } from "./gherkin-review.ts";
 import crypto from "node:crypto";
-import fs from "node:fs";
 import path from "node:path";
 import type ts from "typescript";
 import type { Contract, Edge, Implementation, PackageImport, SourceLocation, TestDeclaration } from "./design-model.ts";
@@ -13,6 +12,7 @@ import { dependencySlices, sliceNodes } from "./review-slice.ts";
 import { codeFingerprintText } from "./review-fingerprint.ts";
 import { packageMaterial } from "./package-types.ts";
 import { count, span } from "./profile.ts";
+import { readTextFile } from "./file-view.ts";
 
 /** A file the reviewer reads, once, whatever number of contracts it serves. Its text has `\n` line endings whatever the disk has. */
 export interface PacketFile {
@@ -142,7 +142,7 @@ export function createFileReader(root: string, diagnostics: Diagnostic[], source
     }
     try {
       if (sources?.get(file) === undefined && text === undefined) count("file.read", path.join(root, file));
-      const normalized = (sources?.get(file) ?? text ?? stripBom(fs.readFileSync(path.join(root, file), "utf8"))).replace(/\r\n?/g, "\n");
+      const normalized = (sources?.get(file) ?? text ?? stripBom(readTextFile(path.join(root, file)))).replace(/\r\n?/g, "\n");
       const loaded = { path: file, role, text: normalized, digest: digestOf(normalized) };
       files.set(file, loaded);
       return loaded;
@@ -509,7 +509,7 @@ export function dependencyClosure(
         }
         let content: string;
         try {
-          const snapshot = readDependency ? readDependency(imported) : stripBom(fs.readFileSync(path.join(root, imported), "utf8"));
+          const snapshot = readDependency ? readDependency(imported) : stripBom(readTextFile(path.join(root, imported)));
           if (snapshot === undefined) throw new Error(`cannot read ${imported}`);
           content = snapshot.replace(/\r\n?/g, "\n");
         } catch (cause) {
@@ -585,7 +585,7 @@ export function externalUses(
     let text: string;
     try {
       count("file.read", path.join(root, file));
-      text = stripBom(fs.readFileSync(path.join(root, file), "utf8"));
+      text = stripBom(readTextFile(path.join(root, file)));
     } catch {
       continue;
     }

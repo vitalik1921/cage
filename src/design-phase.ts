@@ -1,4 +1,3 @@
-import fs from "node:fs";
 import path from "node:path";
 import type ts from "typescript";
 import { resolveInheritance } from "./contract-inheritance.ts";
@@ -24,6 +23,7 @@ import {
   type TypeScriptInfo,
 } from "./typescript.ts";
 import { count, span } from "./profile.ts";
+import { readTextFile } from "./file-view.ts";
 
 /** One `*.cage.mdx` document of a module. */
 export interface DesignDocument {
@@ -254,7 +254,7 @@ function readDocuments(ts: TypeScript, root: string, designs: readonly DesignSou
       let source: string;
       try {
         count("file.read", sourceFile);
-        source = stripBom(given?.get(sourceFile) ?? fs.readFileSync(sourceFile, "utf8"));
+        source = stripBom(given?.get(sourceFile) ?? readTextFile(sourceFile));
       } catch (cause) {
         diagnostics.push({ code: "E_ENVIRONMENT", severity: "error", message: `cannot read the design document: ${(cause as Error).message}`, file });
         readable = false;
