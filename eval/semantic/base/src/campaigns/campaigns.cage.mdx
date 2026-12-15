@@ -1,0 +1,33 @@
+# Campaigns
+
+```gherkin design
+Feature: Campaign runs
+  A campaign queues messages for delivery; an operator may pause it and resume it later.
+  Not: composing messages.
+
+  @CampaignRunner.resume
+  Rule: pause-discards — messages queued before a pause are not delivered after the campaign resumes
+    Example: a message queued before a pause is dropped on resume
+      Given campaign "k1" queued message "m1"
+      And "k1" was paused before "m1" was delivered
+      When "k1" is resumed
+      Then "m1" is never delivered
+
+  @CampaignRunner.pause
+  Rule: pause-stops — no message of a paused campaign is delivered while it is paused
+    Example: nothing is delivered during a pause
+      Given campaign "k1" is paused with message "m1" queued
+      When delivery runs
+      Then "m1" is not delivered
+```
+
+```ts design
+/**
+ * @contract
+ * @description Pauses and resumes the delivery of a campaign's queued messages.
+ */
+export interface CampaignRunner {
+  pause(campaignId: string): Promise<void>;
+  resume(campaignId: string): Promise<void>;
+}
+```

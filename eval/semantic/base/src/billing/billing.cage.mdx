@@ -1,0 +1,24 @@
+# Billing
+
+```gherkin design
+Feature: Billing
+  Charges a [billing account](term:Billing.Account) for the sends of its workspaces.
+  Not: tax.
+
+  @Billing.charge
+  Rule: charge-per-send — an account is charged once per delivered message
+    Example: two deliveries are two charges
+      Given account "a1" pays for workspace "w1"
+      When two messages of "w1" are delivered
+      Then "a1" is charged twice
+```
+
+```ts design
+/**
+ * @contract
+ * @description Charges billing accounts for delivered messages.
+ */
+export interface Billing {
+  charge(accountId: string, sends: number): Promise<number>;
+}
+```

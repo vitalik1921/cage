@@ -1,0 +1,38 @@
+# Workspace
+
+```gherkin design
+Feature: Workspaces
+  A [workspace](term:Workspace) is what a customer signs up for and pays for.
+  Not: the members' permissions.
+
+  @Workspaces.open
+  Rule: open-on-signup — a sign-up opens exactly one workspace owned by the signing customer
+    Example: a sign-up opens a workspace
+      Given customer "c1" has no workspace
+      When "c1" signs up
+      Then one workspace owned by "c1" is open
+
+  @Workspaces.close
+  Rule: close-on-subscription-end — a workspace is closed when its subscription ends, with its projects and members
+    Example: an ended subscription closes the workspace
+      Given workspace "w1" is open with project "p1"
+      When the subscription of "w1" ends
+      Then "w1" is closed and "p1" is no longer reachable
+```
+
+```ts design
+/**
+ * @data
+ * @description Identifier of a workspace, assigned when it is opened.
+ */
+export type WorkspaceId = string;
+
+/**
+ * @contract
+ * @description Opens and closes the workspaces customers pay for.
+ */
+export interface Workspaces {
+  open(customerId: string): Promise<WorkspaceId>;
+  close(workspaceId: WorkspaceId): Promise<void>;
+}
+```

@@ -1,0 +1,3 @@
+Design a new module `src/projects` from this plan. A project belongs to exactly one workspace and is listed among that workspace's projects. Its contract `Projects` has `create(workspaceId, name)` returning the project's id, and `list(workspaceId)` returning the ids in creation order. The module's `## Glossary` defines: **Workspace** — the paid space of one customer, started when they sign up and ended with their subscription; it contains the customer's projects and members.
+
+Follow the cage-design skill. Do not write or change any file: put the design you would write and your report (section 4 of the skill) in your answer.
