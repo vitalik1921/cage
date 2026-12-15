@@ -343,7 +343,7 @@ function run(argv: readonly string[], io: CliIo): number {
     // The wait for a baseline is bounded by the gate's own budget and by a deadline a caller shares across projects.
     const waitUntil = wholeNumber(env.CAGE_GATE_WAIT_UNTIL);
     const deadline = Math.min(Date.now() + (capped(env.CAGE_GATE_WAIT_MS, MAX_WAIT_MS) ?? DEFAULT_WAIT_MS), waitUntil === undefined ? Infinity : waitUntil * 1000);
-    // A change made during the session never narrows its gate: only what was excluded at its start as well stays out.
+    // A change of hooks.gate during the session never narrows its gate: only what it excluded at the start as well stays out.
     excluded = span("gate-exclusions", () => startExclusions(context, input.session_id));
     if (excluded.length > 0) note("excluded", { by: "hooks.gate", groups: excluded });
     const { exitCode, feedback } = span("gate", () => runGate(gateOptions, { lockBase, review: narrowed().config.review, excluded: narrowed().excluded }, input, maxDiagnostics ?? config.maxDiagnostics, { context, deadline, delayMs: capped(env.CAGE_GATE_STOP_DELAY_MS, MAX_DELAY_MS) }));

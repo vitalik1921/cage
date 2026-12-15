@@ -6,7 +6,7 @@ import { describe, test, type TestContext } from "node:test";
 import type { CheckReport } from "../src/check.ts";
 import { CHECK_GROUPS, defaultConfig, loadConfig, type CheckGroup } from "../src/config.ts";
 import { cli, editFile, readFile, writeFile } from "./helpers.ts";
-import { commit, gate, git, reason, repository, start, stop, temporary } from "./gate-helpers.ts";
+import { commit, gate, git, reason, recordOf, repository, start, stop, temporary } from "./gate-helpers.ts";
 
 // Per-hook exclusions: `check --staged` reads `hooks.preCommit`, `gate` reads `hooks.gate`, nothing else reads `hooks`.
 
@@ -258,6 +258,54 @@ describe("hooks: per entry point exclusions", () => {
     assert.deepEqual(json(preCommitOnly, "check", "--staged").report.scope.excluded, { by: "hooks.preCommit", groups: [...CHECK_GROUPS] });
     // Every group left out, nothing else is wrong: the gate passes, silently.
     assert.deepEqual(gate(gateOnly, tmp, undefined), { code: 0, stdout: "", stderr: "" });
+  });
+
+  /** @tests Cli
+   * @covers hook-session-minimum */
+  test("a group taken out of hooks.gate during the session is run at once and its new error blocks", (t) => {
+    const tmp = temporary(t);
+    const config = { version: 1, review: "require", coverage: "require" };
+    const root = repository(t, { ...config, hooks: { gate: { exclude: ["review", "coverage"] } } }, "quota-gherkin");
+    recordReviews(root);
+    commit(root, "reviewed");
+    assert.equal(start(root, tmp, "taken-out").code, 0);
+    writeFile(root, "src/extra.ts", "export class Extra {\n  run(): number {\n    return 1;\n  }\n}\n");
+    // Excluded at the start, the export does not block.
+    assert.deepEqual(stop(root, tmp, "taken-out"), { code: 0, stdout: "", stderr: "" });
+    // coverage taken out of the list: the configuration changed, the gate is strict, and leaves out only review.
+    writeFile(root, ".cage/config.json", JSON.stringify({ ...config, hooks: { gate: { exclude: ["review"] } } }));
+    const run = stop(root, tmp, "taken-out");
+    assert.equal(run.code, 2);
+    assert.match(run.stderr, /^cage gate: blocked — 1 other error\n/);
+    assert.match(run.stderr, /^E_NOT_DESIGNED: class Extra in src /m);
+    assert.ok(run.stderr.includes(GATE_LINE(["review"])));
+    assert.equal(reason(run), "the configuration is not the one the session started with");
+  });
+
+  /** @tests Cli
+   * @covers hook-session-minimum */
+  test("a session-start record that cannot be read, or that lacks the start's list, leaves nothing out", (t) => {
+    const tmp = temporary(t);
+    const root = repository(t, { version: 1, review: "require", hooks: { gate: { exclude: ["review"] } } }, "quota-gherkin");
+    recordReviews(root);
+    commit(root, "reviewed");
+    assert.equal(start(root, tmp, "unreadable").code, 0);
+    editFile(root, "src/quota.cage.mdx", (text) => text.replace("Each account has a limited number of sends.", "Each account has a limited number of sends a day."));
+    // The usable record: review stays out, and the stale review does not block.
+    assert.deepEqual(stop(root, tmp, "unreadable"), { code: 0, stdout: "", stderr: "" });
+    const record = recordOf(tmp, "unreadable");
+    const good = JSON.parse(fs.readFileSync(record, "utf8")) as Record<string, unknown>;
+    const { exclude, ...older } = good;
+    assert.deepEqual(exclude, ["review"]);
+    for (const [text, why] of [["{ not json", /^the session-start record cannot be used: it is not JSON/], [JSON.stringify(older), /^the session-start record cannot be used: it is not a record this version of cage wrote$/]] as const) {
+      fs.rmSync(record);
+      fs.writeFileSync(record, text, { mode: 0o600 });
+      const run = stop(root, tmp, "unreadable");
+      assert.equal(run.code, 2);
+      assert.match(run.stderr, /^E_REVIEW_STALE: Quota /m);
+      assert.doesNotMatch(run.stderr, /not run \(/);
+      assert.match(reason(run) ?? "", why);
+    }
   });
 
   /** @tests Cli

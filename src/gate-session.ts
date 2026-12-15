@@ -716,9 +716,10 @@ function loadRecord(session: string, root: string): SessionRecord | { problem: s
 
 /**
  * The groups a Stop of `session` leaves out: those `hooks.gate` excludes now (`context.exclude`) that it also excluded
- * when the session started. A change made during the session never narrows its gate: a group added to the list is
+ * when the session started. A change of the list during the session never narrows its gate: a group added to it is
  * run, also by the strict gate a changed configuration makes. Without a session id or a record, the configuration as
- * it is decides, as it does for `review`; a record that is there and cannot be read leaves nothing out.
+ * it is decides; a record that is there and cannot be read leaves nothing out. Only the list is held to the start: the
+ * groups' own settings (`review`, `coverage`, `examples`, `lint`) are read as they are now.
  */
 export function startExclusions(context: SessionContext, session: string | undefined): CheckGroup[] {
   const now = [...(context.exclude ?? [])];
