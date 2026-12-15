@@ -335,7 +335,7 @@ function runCheckCommand(io: CliIo, root: string, values: { config?: string; bas
   const phase = values.phase === "lint" ? "lint" : values.phase === "design" ? "design" : "implementation";
   // Design and lint do not look at implementation/test files, so they do not search for them either.
   const sources = phase !== "implementation" || diagnostics.length > 0 ? { implementations: [], tests: [] } : span("discover-sources", () => discoverSources(root, config));
-  const report = span("check", () => runCheck({ ...scope, sources, testAdapter: config.testAdapter, coverage: config.coverage, examples: config.examples, lint: config.lint, reviewScope }, phase, { lockBase, review: config.review, compareGuarantees: true, config, staged: values.staged === true }));
+  const report = span("check", () => runCheck({ ...scope, sources, testAdapter: config.testAdapter, coverage: config.coverage, examples: config.examples, lint: config.lint, reviewScope }, phase, { lockBase, review: config.review, compareGuarantees: true, config, staged: values.staged === true && !refused }));
   // What is shown is limited; the exit code is of everything that was found. JSON limits single diagnostics, text groups.
   const max = maxDiagnostics ?? config.maxDiagnostics;
   io.stdout(span("format-report", () => format === "json" ? `${JSON.stringify(limitCheckReport(report, max), null, 2)}\n` : formatCheckReport(report, max)));

@@ -170,8 +170,8 @@ const CONFLICTING = ["GIT_GLOB_PATHSPECS", "GIT_NOGLOB_PATHSPECS", "GIT_ICASE_PA
 
 /**
  * The environment of every git command: the person's, so that the repository and its configuration are the ones
- * they work with, without what would make the output depend on the machine, fetch over the network, or make a
- * path a pattern.
+ * they work with, without what would make the output depend on the machine or make a path a pattern. Nothing here
+ * keeps git off the network: in a partial clone an object that is not local is fetched, as git itself would.
  */
 export function gitEnvironment(): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...process.env, ...GIT_ENV };

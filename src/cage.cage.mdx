@@ -619,7 +619,7 @@ Feature: Keeping TypeScript specs, code and tests in sync
       Then it is not compared and nothing is removed
 
   @Cli
-  Rule: staged — `check --staged` checks what the Git index holds, the content of the next commit, instead of the working tree, and prints what `check` prints in a directory holding exactly the index's content and the ignored files the project needs, with one line more in text saying that the index was checked and `scope.staged` in JSON; every file the check reads — designs, tests, implementations, the configuration, the review and lock files, `.cageignore`, the tsconfig with its `extends`, package manifests and every source file of the compiler's program, also outside the project root — is read as a checkout of the index writes it: a file deleted in the working tree and not staged is there, one staged for deletion, an untracked one and one added with `--intent-to-add` are not, an ignored file is read from disk and a submodule from its own working tree; an index with unmerged paths or a project root outside a Git work tree is `E_ENVIRONMENT` with exit 2, and `gate` refuses the option; it combines with `--base`, `--phase`, `--format` and `--max-diagnostics`; and it writes nothing: not the index, not a working file, nothing in `.git`.
+  Rule: staged — `check --staged` checks what the Git index holds, the content of the next commit, instead of the working tree, and prints what `check` prints in a directory holding exactly the index's content and the ignored files the project needs, with one line more in text saying that the index was checked and `scope.staged` in JSON; every file the check reads — designs, tests, implementations, the configuration, the review and lock files, `.cageignore`, the tsconfig with its `extends`, package manifests and every source file of the compiler's program, also outside the project root — is read as a checkout of the index writes it: a file deleted in the working tree and not staged is there, an assume-unchanged file is the index's, one staged for deletion, an untracked one, a skip-worktree one and one added with `--intent-to-add` are not, a directory is there only when the index or an ignored file is below it, a link the index points elsewhere leads to the index's target, also for the paths below it, with `core.ignoreCase` a path in another case finds the index's file under the index's spelling, an ignored file is read from disk and a submodule from its own working tree; in a pre-commit hook it checks the index of the commit being made (`commit`, `commit -a`, `commit <paths>`, `--amend`), also after the hook changes directory; an index with unmerged paths or a project root outside a Git work tree is `E_ENVIRONMENT` with exit 2 and no line saying the index was checked, and `gate` refuses the option; it combines with `--base`, `--phase`, `--format` and `--max-diagnostics`; and it writes nothing: not the index, not a working file, nothing in `.git`.
     Example: a partly staged implementation is judged by its staged part, both ways
       Given a staged hunk that breaks a contract and an unstaged one that repairs it, and the reverse
       When check and check --staged run
@@ -656,6 +656,30 @@ Feature: Keeping TypeScript specs, code and tests in sync
       Given staged, unstaged, untracked and deleted changes and files whose stat data alone changed
       When check --staged runs in text and JSON, with --base and in each phase
       Then the index's bytes and time, every working file, the status and every file in .git are as they were
+    Example: a pre-commit hook checks the index of the commit it guards: commit, commit -a, commit with paths and --amend, from the top and after cd
+      Given a pre-commit hook that runs check --staged with --root, or after changing into the project directory
+      When git commit, commit -a, commit with paths and commit --amend each make a commit whose index differs from the working tree
+      Then each run prints what check prints in a checkout of the hook's own index, and the commits hold what they hold without the hook
+    Example: with core.ignoreCase a path in another case finds the index's file and its spelling, and not an untracked file
+      Given a case-insensitive file system, a file staged as one thing and changed on disk, and an untracked file, both imported in another case
+      When check --staged runs
+      Then the import reads the index's content under the index's spelling, and the untracked file is not found
+    Example: an assume-unchanged file is read from the index, and a skip-worktree file is left out as a checkout leaves it
+      Given a configuration relaxed on disk and marked assume-unchanged, and files marked skip-worktree, relaxed on disk or gone from it
+      When check --staged runs
+      Then the assume-unchanged file reads as the index holds it and the skip-worktree files are absent, as in a checkout of the index
+    Example: a link to a directory that the index points elsewhere is followed to the index's target, also for the paths below it
+      Given a link to a directory whose target is changed in the index only
+      When check --staged runs
+      Then the files below the link are read from the index's target
+    Example: a directory is in the view when the index or an ignored file is below it: not one with only untracked files, not an untracked file over an index directory
+      Given an untracked file where the index has a directory, and under TypeScript 5 type roots holding a directory with only an untracked file and an empty one
+      When check --staged runs
+      Then the index's directory is read, and the type roots list neither directory, as a checkout has them
+    Example: include is expanded by the compiler on disk where the index's view cannot differ below a directory, and over the view elsewhere
+      Given a workspace whose app has staged, untracked and deleted files and whose shared package is untouched
+      When the view expands include patterns over each directory
+      Then the expansion lists what TypeScript lists in a checkout of the index, the untouched directory by the compiler's own listing of the disk
 
   @Cli
   Rule: codes — `codes` prints one line per diagnostic code the harness can emit, with what it means and what to do about it.

@@ -4,7 +4,9 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
+import ts from "typescript";
 import type { CheckReport } from "../src/check.ts";
+import { viewSystem } from "../src/file-view.ts";
 import { openStagedView } from "../src/staged-view.ts";
 import { cli, copyFixture, find, readFile, scratchDirectory, writeFile } from "./helpers.ts";
 
@@ -114,10 +116,12 @@ function sameBytesAsCheckout(t: TestContext, root: string, skip: readonly string
   for (const entry of fs.readdirSync(copy, { recursive: true, withFileTypes: true })) {
     if (entry.isDirectory()) continue;
     const file = path.relative(copy, path.join(entry.parentPath, entry.name)).split(path.sep).join("/");
+    // Node lists the files below a link to a directory as well; the walk of the view stops at the link.
+    if (fs.realpathSync(entry.parentPath) !== path.join(fs.realpathSync(copy), path.relative(copy, entry.parentPath))) continue;
     expected.push(file);
     if (entry.isSymbolicLink()) {
       assert.equal(view.lstat(path.join(top, file)), "symlink", file);
-      if (fs.existsSync(path.join(copy, file))) assert.deepEqual(view.readFile(path.join(top, file)), fs.readFileSync(path.join(copy, file)), file);
+      if (fs.statSync(path.join(copy, file), { throwIfNoEntry: false })?.isFile()) assert.deepEqual(view.readFile(path.join(top, file)), fs.readFileSync(path.join(copy, file)), file);
     } else assert.deepEqual(view.readFile(path.join(top, file)), fs.readFileSync(path.join(copy, file)), file);
   }
   assert.deepEqual(listed.sort(), expected.sort());
@@ -466,6 +470,9 @@ test("an unmerged index and a root outside a Git work tree are refused, and an i
   const text = cli(merging, "check", "--staged");
   assert.equal(text.code, 2);
   assert.ok(text.stdout.startsWith(`E_ENVIRONMENT: cannot check the Git index: the index has unmerged paths, such as ${MEMORY_QUOTA}; resolve the merge first\n`), text.stdout);
+  // Nothing was checked: the report does not say the index was.
+  assert.ok(!text.stdout.includes(STAGED_LINE), text.stdout);
+  assert.equal(reportOf(unmerged).scope.staged, undefined);
 
   // Not a repository: git may not look above the scratch directory.
   const outside = scratchDirectory(t, "staged-no-repository");
@@ -567,4 +574,256 @@ test("check --staged writes nothing: not the index, not the working files, not .
     assert.equal(repositoryState(root), before, `check --staged ${args.join(" ")}`);
   }
   assert.match(git(root, "diff-files", "--name-only"), new RegExp(DESIGN.replace(".", "\\.")));
+});
+
+const CLI = path.join(import.meta.dirname, "../src/cli.ts");
+
+/** A repository whose project is `app/`: the quota fixture with reviews off. */
+function nested(t: TestContext, name: string): string {
+  const top = scratchDirectory(t, name);
+  fs.cpSync(path.join(import.meta.dirname, "fixtures/quota-gherkin"), path.join(top, "app"), { recursive: true });
+  fs.rmSync(path.join(top, "app/review-findings.json"));
+  writeFile(top, "app/.cage/config.json", JSON.stringify(QUOTA_CONFIG));
+  repository(top);
+  return top;
+}
+
+/** Runs git with the person's settings for a commit, and `extra` in its environment (and so in its hooks'). */
+function commit(top: string, args: readonly string[], extra: NodeJS.ProcessEnv = {}): void {
+  const result = spawnSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", "commit", "--quiet", ...args], { cwd: top, encoding: "utf8", env: { ...gitEnv(), ...extra } });
+  assert.equal(result.status, 0, `git commit ${args.join(" ")}: ${result.stderr}`);
+}
+
+/** @tests Cli
+ * @covers staged */
+test("a pre-commit hook checks the index of the commit it guards: commit, commit -a, commit with paths and --amend, from the top and after cd", (t) => {
+  const implementationFile = `app/${MEMORY_QUOTA}`;
+  const broken = (top: string) => readFile(top, implementationFile).replace("Promise<boolean>", "Promise<number>");
+  const repaired = (top: string) => readFile(top, implementationFile).replace("Promise<number>", "Promise<boolean>");
+  /** Four commits, each with an index that differs from the working tree; the expected exit code of the check of each. */
+  const commits = (top: string, extra: NodeJS.ProcessEnv): number[] => {
+    const run = (n: number) => ({ ...extra, ...(extra.CAGE_HOOK_LOG ? { CAGE_HOOK_LOG: `${extra.CAGE_HOOK_LOG}/${n}` } : {}) });
+    // git commit: the index breaks the contract, the working copy repairs it.
+    stage(top, implementationFile, broken(top));
+    writeFile(top, implementationFile, repaired(top));
+    commit(top, ["--message", "staged"], run(1));
+    // git commit -a: the working copy, repaired, goes into a temporary index.
+    commit(top, ["--all", "--message", "all"], run(2));
+    // git commit -- <path>: a design change stays staged and out of the commit; the path's working copy breaks the contract.
+    const design = `app/${DESIGN}`;
+    stage(top, design, readFile(top, design).replace("- **Send** — one unit", "- **Send** — exactly one unit"));
+    writeFile(top, implementationFile, broken(top));
+    commit(top, ["--message", "paths", "--", implementationFile], run(3));
+    // git commit --amend: the repair staged, with the design change still in the index.
+    stage(top, implementationFile, repaired(top));
+    writeFile(top, implementationFile, broken(top));
+    commit(top, ["--amend", "--message", "amended"], run(4));
+    return [1, 0, 1, 0];
+  };
+  const twin = nested(t, "staged-hook-twin");
+  commits(twin, {});
+  const trees = (top: string) => git(top, "log", "--format=%T");
+
+  for (const cdFirst of [false, true]) {
+    const top = nested(t, "staged-hook");
+    const logs = scratchDirectory(t, "staged-hook-logs");
+    const checked = cdFirst ? `cd app && "${process.execPath}" "${CLI}" check --staged --format json` : `"${process.execPath}" "${CLI}" check --staged --format json --root app`;
+    writeFile(top, ".git/hooks/pre-commit", [
+      "#!/bin/sh",
+      'top="$(pwd)"',
+      'log="$CAGE_HOOK_LOG"',
+      'mkdir -p "$log/checkout"',
+      `(${checked}) > "$log/staged.json" 2> "$log/staged.err"; echo $? > "$log/staged.code"`,
+      // The oracle: a checkout of the very index the hook is given, checked as a working tree.
+      'git checkout-index --all --prefix="$log/checkout/"',
+      `cd "$log/checkout/app" && "${process.execPath}" "${CLI}" check --format json > "$log/plain.json" 2> "$log/plain.err"; echo $? > "$log/plain.code"`,
+      "exit 0",
+      "",
+    ].join("\n"));
+    fs.chmodSync(path.join(top, ".git/hooks/pre-commit"), 0o755);
+    const expected = commits(top, { CAGE_HOOK_LOG: logs });
+    for (const [at, code] of expected.entries()) {
+      const log = path.join(logs, String(at + 1));
+      const checkout = path.join(log, "checkout");
+      const places = (text: string) => [fs.realpathSync(checkout), checkout].reduce((replaced, from) => replaced.replaceAll(from, top), text);
+      const staged = reportOf({ stdout: fs.readFileSync(path.join(log, "staged.json"), "utf8") });
+      const label = `${cdFirst ? "cd app" : "--root app"}, commit ${at + 1}`;
+      assert.equal(Number(fs.readFileSync(path.join(log, "staged.code"), "utf8")), code, `${label}: ${JSON.stringify(staged.diagnostics)}`);
+      assert.equal(Number(fs.readFileSync(path.join(log, "plain.code"), "utf8")), code, label);
+      assert.equal(fs.readFileSync(path.join(log, "staged.err"), "utf8"), places(fs.readFileSync(path.join(log, "plain.err"), "utf8")), label);
+      assert.equal(staged.scope.staged, true);
+      delete staged.scope.staged;
+      assert.equal(`${JSON.stringify(staged, null, 2)}\n`, places(fs.readFileSync(path.join(log, "plain.json"), "utf8")), label);
+      if (code === 1) assert.ok(codes({ stdout: JSON.stringify(staged) }).includes("E_TYPE_MISMATCH"), label);
+    }
+    // The hook wrote nothing into what was committed: every commit holds the tree the twin without a hook committed.
+    assert.equal(trees(top), trees(twin));
+  }
+});
+
+/** Whether the file system of the scratch directories finds a file by a name in another case. */
+function caseInsensitive(t: TestContext): boolean {
+  const scratch = scratchDirectory(t, "staged-case");
+  fs.writeFileSync(path.join(scratch, "probe"), "");
+  return fs.existsSync(path.join(scratch, "PROBE"));
+}
+
+/** @tests Cli
+ * @covers staged */
+test("with core.ignoreCase a path in another case finds the index's file and its spelling, and not an untracked file", (t) => {
+  if (!caseInsensitive(t)) {
+    t.skip("the file system is case-sensitive: git does not set core.ignoreCase, and an import in another case finds nothing");
+    return;
+  }
+  // The index has lib/Types.ts as one thing, the working copy as another; the implementation imports ../lib/types.ts.
+  const root = quota(t);
+  assert.equal(git(root, "config", "--bool", "core.ignoreCase").trim(), "true");
+  stage(root, "lib/Types.ts", "export type Granted = boolean;\n");
+  const source = readFile(root, MEMORY_QUOTA).replace("/** @implements Quota */", 'import type { Granted } from "../lib/types.ts";\n\n/** @implements Quota */').replace("Promise<boolean>", "Promise<Granted>");
+  stage(root, MEMORY_QUOTA, source);
+  git(root, "commit", "--quiet", "--message", "types");
+  stage(root, "lib/Types.ts", "export type Granted = number;\n");
+  writeFile(root, "lib/Types.ts", "export type Granted = boolean;\n");
+  const differing = sameAsCheckout(t, root, ["--format", "json"]);
+  assert.deepEqual(places(differing.staged, "E_TYPE_MISMATCH"), [at(MEMORY_QUOTA, source, "MemoryQuota {")]);
+  assert.deepEqual(codes(differing.plain), []);
+  const opened = openStagedView(root);
+  assert.ok("view" in opened);
+  assert.equal(opened.view.realpath(path.join(root, "lib/types.ts")), path.join(fs.realpathSync(root), "lib/Types.ts"));
+  assert.deepEqual(opened.view.readdir(path.join(root, "LIB")).map(({ name }) => name), ["Types.ts"]);
+  assert.equal(opened.view.readFile(path.join(root, "lib/TYPES.ts")).toString("utf8"), "export type Granted = number;\n");
+
+  // An untracked lib/Types.ts, imported as ../lib/types.ts, is not in the next commit.
+  const untracked = quota(t);
+  stage(untracked, MEMORY_QUOTA, source);
+  writeFile(untracked, "lib/Types.ts", "export type Granted = boolean;\n");
+  const missing = sameAsCheckout(t, untracked, ["--format", "json"]);
+  assert.ok(codes(missing.staged).includes("E_TYPESCRIPT"), missing.staged.stdout);
+  assert.deepEqual(codes(missing.plain), []);
+});
+
+/** @tests Cli
+ * @covers staged */
+test("an assume-unchanged file is read from the index, and a skip-worktree file is left out as a checkout leaves it", (t) => {
+  // assume-unchanged: git does not compare the relaxed working copy of the configuration; the index requires reviews.
+  const assumed = quota(t, { ...QUOTA_CONFIG, review: "require" });
+  writeFile(assumed, ".cage/config.json", JSON.stringify(QUOTA_CONFIG));
+  git(assumed, "update-index", "--assume-unchanged", "--", ".cage/config.json");
+  assert.equal(git(assumed, "diff-files", "--name-only"), "");
+  const assume = sameAsCheckout(t, assumed, ["--format", "json"]);
+  assert.deepEqual(codes(assume.staged), ["E_REVIEW_MISSING"]);
+  assert.deepEqual(codes(assume.plain), []);
+  sameBytesAsCheckout(t, assumed);
+
+  // skip-worktree: a relaxed configuration on disk, and an implementation gone from disk as a sparse checkout leaves it.
+  const skipped = quota(t, { ...QUOTA_CONFIG, review: "require" });
+  writeFile(skipped, ".cage/config.json", JSON.stringify(QUOTA_CONFIG));
+  git(skipped, "update-index", "--skip-worktree", "--", ".cage/config.json", MEMORY_QUOTA);
+  fs.rmSync(path.join(skipped, MEMORY_QUOTA));
+  assert.equal(git(skipped, "diff-files", "--name-only"), "");
+  const skip = sameAsCheckout(t, skipped, ["--format", "json"]);
+  const opened = openStagedView(skipped);
+  assert.ok("view" in opened);
+  assert.deepEqual([opened.view.stat(path.join(skipped, ".cage/config.json")), opened.view.stat(path.join(skipped, MEMORY_QUOTA))], [undefined, undefined]);
+  assert.equal(skip.staged.code, 1);
+  sameBytesAsCheckout(t, skipped);
+  // A skip-worktree tsconfig.json, relaxed on disk: a checkout has none.
+  const relaxed = quota(t);
+  writeFile(relaxed, "tsconfig.json", readFile(relaxed, "tsconfig.json").replace('"strict": true', '"strict": false'));
+  git(relaxed, "update-index", "--skip-worktree", "--", "tsconfig.json");
+  const noTsconfig = sameAsCheckout(t, relaxed, ["--format", "json"]);
+  assert.deepEqual(reportOf(noTsconfig.staged).diagnostics.map(({ code, tsCode }) => [code, tsCode]), [["E_ENVIRONMENT", 5083]]);
+  assert.deepEqual(codes(noTsconfig.plain), ["W_WEAK_TYPECHECK"]);
+});
+
+/** @tests Cli
+ * @covers staged */
+test("a link to a directory that the index points elsewhere is followed to the index's target, also for the paths below it", (t) => {
+  const root = quota(t);
+  stage(root, "src/kinds/flag/granted.ts", "export type Granted = boolean;\n");
+  stage(root, "src/kinds/count/granted.ts", "export type Granted = number;\n");
+  fs.symlinkSync("kinds/flag", path.join(root, "src/granted"));
+  const source = readFile(root, MEMORY_QUOTA).replace("/** @implements Quota */", 'import type { Granted } from "./granted/granted.ts";\n\n/** @implements Quota */').replace("Promise<boolean>", "Promise<Granted>");
+  stage(root, MEMORY_QUOTA, source);
+  git(root, "add", "--", "src/granted");
+  git(root, "commit", "--quiet", "--message", "a link to a directory");
+  // The index points the link at kinds/count; the disk still at kinds/flag.
+  fs.rmSync(path.join(root, "src/granted"));
+  fs.symlinkSync("kinds/count", path.join(root, "src/granted"));
+  git(root, "add", "--", "src/granted");
+  fs.rmSync(path.join(root, "src/granted"));
+  fs.symlinkSync("kinds/flag", path.join(root, "src/granted"));
+  const { staged, plain } = sameAsCheckout(t, root, ["--format", "json"]);
+  assert.deepEqual(places(staged, "E_TYPE_MISMATCH"), [at(MEMORY_QUOTA, source, "MemoryQuota {")]);
+  assert.deepEqual(codes(plain), []);
+  const opened = openStagedView(root);
+  assert.ok("view" in opened);
+  assert.equal(opened.view.readFile(path.join(root, "src/granted/granted.ts")).toString("utf8"), "export type Granted = number;\n");
+  assert.equal(opened.view.realpath(path.join(root, "src/granted/granted.ts")), path.join(fs.realpathSync(root), "src/kinds/count/granted.ts"));
+  sameBytesAsCheckout(t, root);
+});
+
+/** @tests Cli
+ * @covers staged */
+test("a directory is in the view when the index or an ignored file is below it: not one with only untracked files, not an untracked file over an index directory", (t) => {
+  // An untracked file where the index has a directory.
+  const replaced = quota(t);
+  stage(replaced, "src/lib/granted.ts", "export type Granted = boolean;\n");
+  const source = readFile(replaced, MEMORY_QUOTA).replace("/** @implements Quota */", 'import type { Granted } from "./lib/granted.ts";\n\n/** @implements Quota */').replace("Promise<boolean>", "Promise<Granted>");
+  stage(replaced, MEMORY_QUOTA, source);
+  git(replaced, "commit", "--quiet", "--message", "a directory");
+  fs.rmSync(path.join(replaced, "src/lib"), { recursive: true });
+  writeFile(replaced, "src/lib", "x\n");
+  const file = sameAsCheckout(t, replaced, ["--format", "json"]);
+  assert.deepEqual([file.staged.code, codes(file.staged)], [0, []]);
+  assert.ok(codes(file.plain).includes("E_TYPESCRIPT"), file.plain.stdout);
+  sameBytesAsCheckout(t, replaced);
+
+  // Type roots under TypeScript 5, which includes every directory of a type root when `types` is not set: one holds
+  // only an untracked declaration, one is empty; a checkout has neither. The ignored link to Node's types is read from disk.
+  const rooted = quota(t);
+  writeFile(rooted, ".gitignore", "node_modules\ntypes/node\n");
+  fs.mkdirSync(path.join(rooted, "node_modules"));
+  fs.symlinkSync(path.join(import.meta.dirname, "../node_modules/typescript-5"), path.join(rooted, "node_modules/typescript"));
+  fs.mkdirSync(path.join(rooted, "types"));
+  fs.symlinkSync(path.join(import.meta.dirname, "../node_modules/@types/node"), path.join(rooted, "types/node"));
+  const options = JSON.parse(readFile(rooted, "tsconfig.json")) as { compilerOptions: Record<string, unknown> };
+  delete options.compilerOptions.types;
+  options.compilerOptions.typeRoots = ["./types"];
+  stage(rooted, "tsconfig.json", JSON.stringify(options, null, 2));
+  git(rooted, "add", "--", ".gitignore");
+  git(rooted, "commit", "--quiet", "--message", "type roots");
+  writeFile(rooted, "types/local/index.d.ts", "export {};\n");
+  fs.mkdirSync(path.join(rooted, "types/empty"));
+  const typeRoots = sameAsCheckout(t, rooted, ["--format", "json"], { ignored: ["node_modules", "types/node"] });
+  assert.equal(reportOf(typeRoots.staged).scope.typescript.version, "5.9.3");
+  assert.deepEqual([typeRoots.staged.code, codes(typeRoots.staged)], [0, []]);
+  assert.equal(typeRoots.plain.code, 2);
+  const opened = openStagedView(rooted);
+  assert.ok("view" in opened);
+  assert.deepEqual(opened.view.readdir(path.join(rooted, "types")).map(({ name }) => name), ["node"]);
+  assert.deepEqual([opened.view.stat(path.join(rooted, "types/local")), opened.view.stat(path.join(rooted, "types/empty")), opened.view.stat(path.join(rooted, "types/node"))], [undefined, undefined, "directory"]);
+});
+
+/** @tests Cli
+ * @covers staged */
+test("include is expanded by the compiler on disk where the index's view cannot differ below a directory, and over the view elsewhere", (t) => {
+  const { top, app } = monorepo(t);
+  // The app: a staged file, an untracked one and one deleted on disk; the shared package: untouched.
+  stage(top, "apps/app/src/staged.ts", "export const staged = 1;\n");
+  writeFile(top, "apps/app/src/untracked.ts", "export const untracked = 1;\n");
+  fs.rmSync(path.join(app, MEMORY_QUOTA));
+  const opened = openStagedView(app);
+  assert.ok("view" in opened);
+  const { view } = opened;
+  const shared = path.join(top, "packages/shared");
+  assert.deepEqual([view.sameAsDisk?.(shared), view.sameAsDisk?.(app), view.sameAsDisk?.(path.join(app, "src")), view.sameAsDisk?.(top)], [true, false, false, false]);
+  const copy = checkout(t, top, ["node_modules", "packages/shared/dist"]);
+  const system = viewSystem(ts, view);
+  for (const [directory, includes] of [[shared, ["src/**/*"]], [app, ["src/**/*.ts"]], [app, ["src", "../../packages/shared/src"]], [top, ["**/*"]]] as const) {
+    const inCopy = path.join(copy, path.relative(top, directory));
+    const expected = ts.sys.readDirectory(inCopy, [".ts", ".d.ts"], ["node_modules"], includes).map((file) => path.relative(fs.realpathSync(copy), fs.realpathSync(file)));
+    const listed = system.readDirectory(directory, [".ts", ".d.ts"], ["node_modules"], includes).map((file) => path.relative(top, file));
+    assert.deepEqual(listed, expected, `${directory} ${includes.join(" ")}`);
+  }
 });

@@ -59,6 +59,8 @@ project-source.ts
 # The files as the check reads them: the disk, or the Git index's view under check --staged; behind Cli (staged).
 file-view.ts
 staged-view.ts
+# TypeScript's expansion of include/exclude, ported (Apache-2.0, see THIRD-PARTY-NOTICES.md); behind Cli (staged).
+tsconfig-matcher.ts
 # The syntax-level index of designs' promises and test links of a project state, for comparing two states.
 guarantee-index.ts
 # What check --base states a branch lost against its base; behind Cli (base-losses).
