@@ -355,7 +355,7 @@ Feature: Keeping TypeScript specs, code and tests in sync
       Then their output is byte for byte that of 1.0.1
 
   @Cli
-  Rule: not-examined — A design error that stops the design phase reports nothing about what it kept from being examined: a contract that a Gherkin rule of its module names is not reported without invariants before the rules are bound, and when invariants were still to come — from a rule that names a contract of its module, before the rules are bound, or from a contract that a contract extends, directly or through other design declarations — their count and list are not checked (`null`, `invariants not checked`), never a partial number, while otherwise the count is complete and given; a contract that no rule names and that has no `@invariant` is still reported.
+  Rule: not-examined — A design error that stops the design phase reports nothing about what it kept from being examined: a contract that a Gherkin rule of its module names is not reported without invariants before the rules are bound, and their count and list are given only when provably complete, otherwise not checked (`null`, `invariants not checked`), never a partial number: some may still come from a rule that names a contract of its module or a declaration its module's designs have that the index does not hold, before the rules are bound, from a base that a contract extends, directly or through `@data` interfaces, that is a contract, a declaration of a design the index does not hold, or one the compiler cannot resolve, and from a declaration the index does not hold that has `@invariant` or extends such a base; a contract that no rule names and that has no `@invariant` is still reported.
     Example: a design import error reports no contract without invariants that a Gherkin rule names, and does not count the invariants
       Given contracts whose invariants come from Gherkin rules only, a contract with none, and a design that imports without `import type`
       When check and its design phase run, in JSON and text, also with a limit of one
@@ -372,6 +372,14 @@ Feature: Keeping TypeScript specs, code and tests in sync
       Given a design error beside a contract that extends only a `@data` interface, and beside a Gherkin rule that names no contract of its module
       When check and its design phase run, in text and JSON
       Then both print 1.0.1's output, while a contract extending a contract of another design leaves the invariants uncounted
+    Example: a declaration the index does not hold leaves the invariants uncounted: a base without a marker or with two, an interface a rule names or with invariants of its own; once fixed, the true number is counted
+      Given a design error that is itself a declaration the index does not hold: a base of a contract without a marker, with or without an invariant, or with both markers, an interface without a marker that a Gherkin rule names, and one with an invariant of its own
+      When check runs, and again once the marker is fixed
+      Then the invariants are not counted and the text says invariants not checked, and once fixed the true number is counted; an interface without a marker that nothing names, with no invariant and nothing it extends, leaves 1.0.1's count
+    Example: a design error leaves the invariants uncounted for a contract reaching a contract through a data interface, or extending a base the compiler cannot resolve
+      Given a type error beside a contract that extends a `@data` interface extending a contract, and a contract whose base the compiler cannot resolve
+      When check runs
+      Then the invariants are not counted in either
     Example: a design cycle reports no contract without invariants that a Gherkin rule names, keeps the real one, and does not count the invariants
       Given two designs importing each other, each with a contract its Gherkin rule names, and a contract with no invariants
       When the design phase runs
@@ -543,6 +551,7 @@ Feature: Keeping TypeScript specs, code and tests in sync
       Given reviews required and recorded for every contract, and an implementation they all depend on changed so that it no longer fits its contract
       When both versions run check with limits of one, three and all, its JSON, and the gate with a limit of one
       Then under a limit 1.0.1 shows only reviews and counts the type error among those left out while this build shows the type error first, and with nothing left out both list the same diagnostics, 1.0.1 the error last and this build first
+      And with warnings among the reviews and after the error, under coverage warn and lint limits, each warning keeps its place among the other diagnostics while the reviews move after the error
       And for a weak finding and for missing reviews beside an undesigned export, 1.0.1 shows the review error under a limit of one and this build the undesigned export, which it also lists first with nothing left out
 
   @Cli

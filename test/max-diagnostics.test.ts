@@ -3,7 +3,7 @@ import { test, type TestContext } from "node:test";
 import type { CheckReport } from "../src/check.ts";
 import { type Diagnostic, isError } from "../src/diagnostic.ts";
 import { formatCheckReport, limitCheckReport } from "../src/report.ts";
-import { assertSameOutput, BASELINE_CLI, CANDIDATE_CLI, reviewErrorsAfterOthers, reviewErrorsAfterOthersInText, runCliProcess } from "./baseline-compare.ts";
+import { assertSameOutput, BASELINE_CLI, CANDIDATE_CLI, jsonWithReviewErrorsAfterOthers, reviewErrorsAfterOthersInText, runCliProcess } from "./baseline-compare.ts";
 import { cli, cliWithStdin, contract, designProject, inFile, mdx, outdatedReviewProject, writeFile } from "./helpers.ts";
 
 /** Three modules, each with a contract of two invariants and one without any, and no code: errors and warnings of several codes. */
@@ -239,10 +239,7 @@ test("with nothing left out, the report under review require is 1.0.1's with the
     const [old, now] = [runCliProcess(BASELINE_CLI, root, args), runCliProcess(CANDIDATE_CLI, root, args)];
     assert.equal(now.status, old.status, args.join(" "));
     assert.equal(now.stderr, reviewErrorsAfterOthersInText(old.stderr, errorCodes), args.join(" "));
-    if (args.includes("json")) {
-      const before = JSON.parse(old.stdout) as CheckReport;
-      assert.deepEqual(JSON.parse(now.stdout), { ...before, diagnostics: reviewErrorsAfterOthers(before.diagnostics, ({ code }) => code, isError) }, args.join(" "));
-    } else assert.equal(now.stdout, reviewErrorsAfterOthersInText(old.stdout, errorCodes), args.join(" "));
+    assert.equal(now.stdout, args.includes("json") ? jsonWithReviewErrorsAfterOthers(old.stdout) : reviewErrorsAfterOthersInText(old.stdout, errorCodes), args.join(" "));
     // And the order is not 1.0.1's: something moved.
     assert.notEqual(now.stdout + now.stderr, old.stdout + old.stderr, args.join(" "));
   }

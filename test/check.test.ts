@@ -458,6 +458,64 @@ test("a design error leaves 1.0.1's invariant count where nothing was still to c
   assert.deepEqual([check(across).report.counts.invariants, check(across).report.invariants], [null, null]);
 });
 
+/** The invariant count of a project and the summary of its design phase. */
+const invariantCount = (root: string) => {
+  const { report } = check(root, "--max-diagnostics", "all");
+  return { count: report.counts.invariants, errors: report.diagnostics.filter(isError).map(({ code }) => code), text: cli(root, "check", "--phase", "design").stdout };
+};
+
+/** @tests Cli
+ * @covers not-examined */
+test("a declaration the index does not hold leaves the invariants uncounted: a base without a marker or with two, an interface a rule names or with invariants of its own; once fixed, the true number is counted", (t) => {
+  const base = (markers: string[]) => ["/**", ...markers.map((marker) => ` * ${marker}`), " * @description Base.", " * @invariant once Base runs once.", " */", "export interface Base {", "  run(): void;", "}"].join("\n");
+  const child = ["/**", " * @contract", " * @description Child.", " * @invariant stops Child stops.", " */", "export interface Child extends Base {", "  stop(): void;", "}"].join("\n");
+  const rule = ["```gherkin design", "Feature: Ghost", "  What Ghost does.", "", "  @Ghost.run", "  Rule: first — Ghost does the first thing", "```", ""].join("\n");
+  const ghost = (tags: string[]) => ["/**", ...tags.map((tag) => ` * ${tag}`), " * @description Ghost.", " */", "export interface Ghost {", "  run(): void;", "}"].join("\n");
+  const cases: [string, string, string, string, string, number][] = [
+    // Base has no marker: once it is a contract, Child has its own invariant and Base's, and Base its own.
+    ["no marker", mdx(base([]), child), "E_UNSUPPORTED_DECLARATION", " * @description Base.", " * @contract\n * @description Base.", 3],
+    ["two markers", mdx(base(["@contract", "@data"]), child), "E_TAG_FORMAT", " * @data\n", "", 3],
+    // A base without a marker is not known to be no contract, even with no invariant written in it.
+    ["no marker, no invariant", mdx(base([]).replace(" * @invariant once Base runs once.\n", ""), child), "E_UNSUPPORTED_DECLARATION", " * @description Base.", " * @contract\n * @description Base.", 1],
+    // A rule names Ghost, which has no marker: once it is a contract, the rule is its invariant.
+    ["named by a rule", `${mdx(ghost([]))}\n${rule}`, "E_UNSUPPORTED_DECLARATION", " * @description Ghost.", " * @contract\n * @description Ghost.", 1],
+    ["invariants of its own", mdx(ghost(["@invariant once Ghost runs once."]), contract("A", "run(): void;", "@invariant once A runs once.")), "E_UNSUPPORTED_DECLARATION", " * @description Ghost.", " * @contract\n * @description Ghost.", 2],
+  ];
+  for (const [name, design, code, from, to, fixed] of cases) {
+    const root = designProject(t, { a: design });
+    const broken = invariantCount(root);
+    assert.deepEqual(broken.errors, [code], name);
+    assert.equal(broken.count, null, name);
+    assert.match(broken.text, /, invariants not checked; 1 error/, name);
+    editFile(root, "src/a/a.cage.mdx", (text) => text.replace(from, to));
+    const whole = invariantCount(root);
+    assert.deepEqual(whole.errors, [], name);
+    assert.equal(whole.count, fixed, name);
+  }
+  // Without a marker but with nothing that could bring an invariant once it is a contract — no invariant of its own,
+  // nothing it extends, no rule naming it — the count stands, as 1.0.1 gives it.
+  const plain = designProject(t, { a: mdx(ghost([]), contract("A", "run(): void;", "@invariant once A runs once.")) });
+  assert.deepEqual([invariantCount(plain).errors, invariantCount(plain).count], [["E_UNSUPPORTED_DECLARATION"], 1]);
+  sameCountsAsBaseline(plain);
+});
+
+/** @tests Cli
+ * @covers not-examined */
+test("a design error leaves the invariants uncounted for a contract reaching a contract through a data interface, or extending a base the compiler cannot resolve", (t) => {
+  const broken = contract("Broken", "run(): Missing;");
+  const base = contract("Base", "run(): void;", "@invariant once Base runs once.");
+  const middle = ["/**", " * @data", " * @description Middle.", " */", "export interface Middle extends Base {", "  size: number;", "}"].join("\n");
+  const child = (parent: string) => ["/**", " * @contract", " * @description Child.", " * @invariant stops Child stops.", " */", `export interface Child extends ${parent} {`, "  stop(): void;", "}"].join("\n");
+  const through = designProject(t, { a: mdx(base, middle, child("Middle"), broken) });
+  assert.deepEqual(invariantCount(through).errors, ["E_TYPESCRIPT"]);
+  assert.equal(invariantCount(through).count, null);
+  // The base the compiler cannot resolve is the error itself: what it would bring is not known.
+  const unresolved = designProject(t, { a: mdx(child("Elsewhere")) });
+  assert.deepEqual(invariantCount(unresolved).errors, ["E_TYPESCRIPT"]);
+  assert.equal(invariantCount(unresolved).count, null);
+  assert.match(invariantCount(unresolved).text, /, invariants not checked; 1 error/);
+});
+
 /** @tests Cli
  * @covers not-examined */
 test("a design cycle reports no contract without invariants that a Gherkin rule names, keeps the real one, and does not count the invariants", (t) => {

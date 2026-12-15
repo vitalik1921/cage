@@ -4,7 +4,7 @@ import { resolveInheritance } from "./contract-inheritance.ts";
 import { indexDesigns, type DesignSourceFile, type ImportTarget } from "./design-index.ts";
 import { bindGherkinRules } from "./gherkin-index.ts";
 import type { GherkinDesign } from "./gherkin.ts";
-import type { DesignIndex } from "./design-model.ts";
+import type { DesignIndex, SourceLocation } from "./design-model.ts";
 import { compareDiagnostics, isError, type Diagnostic } from "./diagnostic.ts";
 import { DESIGN_SUFFIX, type DesignSource } from "./discovery.ts";
 import { blockAt, buildGeneratedModule, CAGE_DIRECTORY, extractBlock, toSourceOffset, VIRTUAL_FILE_NAME, type ExtractedText, type GeneratedModule, type Replacement } from "./extraction.ts";
@@ -186,41 +186,77 @@ export function checkDesignPhase(options: DesignPhaseOptions): DesignPhaseResult
   /**
    * An error stopped the phase after the designs were indexed and before every invariant was known (`bound`: the Gherkin
    * rules were bound). What was not examined is not reported: a contract that a Gherkin rule of its module names is not
-   * said to have no invariants before the rule was bound. The invariants are not counted when some were still to come:
-   * from a rule that names a contract of its module, before the rules were bound, or from a contract that a contract
-   * extends, directly or through other design declarations, before inheritance was resolved. Anything else adds none.
+   * said to have no invariants before the rule was bound. The invariants are counted only when the count is provably
+   * complete; it is not when some may still come:
+   * - from a rule, before the rules were bound, that names a contract of its module or a declaration of its module's
+   *   designs that the index does not hold;
+   * - from a base that a contract extends, directly or through `@data` interfaces, before inheritance was resolved:
+   *   a contract, a declaration of a design the index does not hold, or a base the compiler cannot resolve;
+   * - from a declaration of a design the index does not hold (no marker, a rejected marker, declared twice, a contract
+   *   that is no interface) that has `@invariant` in its text or would inherit as above, once it is a contract.
+   * A declaration the index does not hold may be a contract once the error is fixed. Only what is provably no contract
+   * lets the number stand: an indexed `@data` declaration with no contract above it, a type of a package or of the
+   * project's source, a rule naming nothing declared in its module's designs.
    */
   const stopped = (bound: boolean) => {
-    const isContract = (module: string, name: string) => indexed.index.contracts.some((contract) => contract.module === module && contract.name === name);
-    const named = new Set(modules.flatMap((module) => module.documents.flatMap((document) => (document.gherkin?.rules ?? []).flatMap((rule) => (!rule.assumption && rule.carrier && isContract(module.moduleId, rule.carrier.contract) ? [`${module.moduleId}\n${rule.carrier.contract}`] : [])))));
-    const moduleOf = (diagnostic: Diagnostic) => indexed.index.contracts.find((contract) => contract.name === diagnostic.contract && contract.location.file === diagnostic.file)?.module;
-    if (!bound) for (let i = diagnostics.length - 1; i >= 0; i--) {
-      if (diagnostics[i].code === "W_NO_INVARIANTS" && named.has(`${moduleOf(diagnostics[i])}\n${diagnostics[i].contract}`)) diagnostics.splice(i, 1);
-    }
-    const checker = overlay.program.getTypeChecker();
     const designOf = new Map(designs.map((design) => [design.sourceFile, design]));
+    const same = (entry: { module: string; name: string; location: SourceLocation }, design: DesignSourceFile, declaration: ts.DeclarationStatement & { name: ts.Identifier }) => {
+      const at = design.locate(declaration.name.getStart(design.sourceFile));
+      return entry.module === design.moduleId && entry.name === declaration.name.text && entry.location.file === at.file && entry.location.line === at.line && entry.location.column === at.column;
+    };
+    /** What the index holds of a top-level interface or type alias of a design: a contract, a data type, or nothing. */
+    const indexedAs = (design: DesignSourceFile, declaration: ts.InterfaceDeclaration | ts.TypeAliasDeclaration): "contract" | "data" | undefined =>
+      indexed.index.contracts.some((contract) => same(contract, design, declaration)) ? "contract" : indexed.index.data.some((data) => same(data, design, declaration)) ? "data" : undefined;
+    const isContract = (module: string, name: string) => indexed.index.contracts.some((contract) => contract.module === module && contract.name === name);
+    const declarationsOf = (design: DesignSourceFile) => design.sourceFile.statements.filter((node) => ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node));
+    const checker = overlay.program.getTypeChecker();
     /**
-     * Whether an interface of a design extends a contract, directly or through design declarations it extends. A base
-     * the compiler cannot resolve counts as one: what it would bring is not known.
+     * Whether a base may bring invariants: a contract, a declaration of a design the index does not hold, or one the
+     * compiler cannot resolve; through an indexed `@data` interface, whether one of its bases may.
      */
-    const extendsContract = (node: ts.InterfaceDeclaration, seen: Set<ts.Node>): boolean =>
+    const mayBring = (declaration: ts.Declaration, seen: Set<ts.Node>): boolean => {
+      // A package's or the project's own types carry no invariants.
+      const design = designOf.get(declaration.getSourceFile());
+      if (!design) return false;
+      if (!((ts.isInterfaceDeclaration(declaration) || ts.isTypeAliasDeclaration(declaration)) && declaration.parent === design.sourceFile)) return true;
+      const kind = indexedAs(design, declaration);
+      if (kind !== "data") return true;
+      // A `@data` alias hands on no invariants, whatever it names.
+      if (!ts.isInterfaceDeclaration(declaration) || seen.has(declaration)) return false;
+      seen.add(declaration);
+      return basesMayBring(declaration, seen);
+    };
+    const basesMayBring = (node: ts.InterfaceDeclaration, seen: Set<ts.Node>): boolean =>
       (node.heritageClauses ?? []).filter((clause) => clause.token === ts.SyntaxKind.ExtendsKeyword).flatMap((clause) => clause.types).some((type) => {
         let symbol = checker.getSymbolAtLocation(ts.isPropertyAccessExpression(type.expression) ? type.expression.name : type.expression);
         if (symbol && symbol.flags & ts.SymbolFlags.Alias) symbol = checker.getAliasedSymbol(symbol);
         const declarations = symbol?.declarations ?? [];
+        // What a base the compiler cannot resolve would bring is not known.
         if (declarations.length === 0) return true;
-        return declarations.some((declaration) => {
-          // A package's or the project's own types carry no invariants.
-          const design = designOf.get(declaration.getSourceFile());
-          if (!design || !(ts.isInterfaceDeclaration(declaration) || ts.isTypeAliasDeclaration(declaration))) return false;
-          if (isContract(design.moduleId, declaration.name.text)) return true;
-          if (!ts.isInterfaceDeclaration(declaration) || seen.has(declaration)) return false;
-          seen.add(declaration);
-          return extendsContract(declaration, seen);
-        });
+        return declarations.some((declaration) => mayBring(declaration, seen));
       });
-    const inherits = indexed.index.contracts.some((contract) => designs.some((design) => design.moduleId === contract.module && design.sourceFile.statements.some((node) => ts.isInterfaceDeclaration(node) && node.name.text === contract.name && extendsContract(node, new Set([node])))));
-    if ((!bound && named.size > 0) || inherits) result.invariantsIncomplete = true;
+    // A rule's carrier: a contract of its module (`named`), or a declaration of its module's designs the index does not hold.
+    const named = new Set<string>();
+    let unknownCarrier = false;
+    for (const module of modules) {
+      for (const rule of module.documents.flatMap((document) => document.gherkin?.rules ?? [])) {
+        if (rule.assumption || !rule.carrier) continue;
+        const carrier = rule.carrier.contract;
+        if (isContract(module.moduleId, carrier)) named.add(`${module.moduleId}\n${carrier}`);
+        else if (designs.some((design) => design.moduleId === module.moduleId && declarationsOf(design).some((node) => node.name.text === carrier && indexedAs(design, node) === undefined))) unknownCarrier = true;
+      }
+    }
+    const moduleOf = (diagnostic: Diagnostic) => indexed.index.contracts.find((contract) => contract.name === diagnostic.contract && contract.location.file === diagnostic.file)?.module;
+    if (!bound) for (let i = diagnostics.length - 1; i >= 0; i--) {
+      if (diagnostics[i].code === "W_NO_INVARIANTS" && named.has(`${moduleOf(diagnostics[i])}\n${diagnostics[i].contract}`)) diagnostics.splice(i, 1);
+    }
+    const open = designs.some((design) => declarationsOf(design).some((node) => {
+      const kind = indexedAs(design, node);
+      if (kind === "data") return false;
+      if (kind === undefined && /@invariant\b/.test(node.getFullText(design.sourceFile))) return true;
+      return ts.isInterfaceDeclaration(node) && basesMayBring(node, new Set([node]));
+    }));
+    if ((!bound && (named.size > 0 || unknownCarrier)) || open) result.invariantsIncomplete = true;
     return done();
   };
   if (failed("E_DESIGN_IMPORT", "E_DESIGN_OUT_OF_SCOPE")) return stopped(false);

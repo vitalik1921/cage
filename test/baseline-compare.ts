@@ -113,3 +113,16 @@ export function reviewErrorsAfterOthersInText(text: string, errorCodes: Readonly
   let next = 0;
   return pieces.map((piece) => (piece.code === null ? piece : ordered[next++])).flatMap((piece) => piece.lines).join("\n");
 }
+
+/**
+ * A JSON report of 1.0.1 (stdout) with its `diagnostics` in the order this build documents, serialised as the CLI
+ * serialises a report (two-space indent, a final newline), with every key in its place: the bytes this build must print.
+ * Re-serialising 1.0.1's report unchanged must first give its bytes back, so that the comparison is of bytes, not of
+ * parsed values.
+ */
+export function jsonWithReviewErrorsAfterOthers(stdout: string): string {
+  const serialise = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
+  const report = JSON.parse(stdout) as { diagnostics: { code: string; severity: string }[] };
+  assert.equal(serialise(report), stdout, "1.0.1's JSON re-serialised unchanged is its own bytes");
+  return serialise({ ...report, diagnostics: reviewErrorsAfterOthers(report.diagnostics, ({ code }) => code, ({ severity }) => severity === "error") });
+}
