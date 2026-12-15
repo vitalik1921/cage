@@ -154,7 +154,7 @@ function differences(recorded: Locked, current: Locked, enforcePackageScheme = f
  * taking the tag off or deleting the declaration: what is recorded stays
  * locked until its entry is removed from the lock file by hand.
  */
-export function compareLocks(index: DesignIndex, entries: readonly LockEntry[]): LockComparison {
+export function compareLocks(index: DesignIndex, entries: readonly LockEntry[], material?: Map<Diagnostic, string>): LockComparison {
   const violations: Diagnostic[] = [];
   const unrecorded: Diagnostic[] = [];
   const recorded = new Map(entries.map((entry) => [keyOf(entry), entry]));
@@ -176,13 +176,16 @@ export function compareLocks(index: DesignIndex, entries: readonly LockEntry[]):
     if (entry.level !== declaration.level) changes.unshift(`recorded \`@${entry.level}\`, now \`@${declaration.level}\``);
 
     if (changes.length > 0) {
-      violations.push({
+      const violation: Diagnostic = {
         code: "E_LOCK_VIOLATION",
         severity: "error",
         message: `${subject} is \`@${entry.level}\`\n${changes.join("\n")}`,
         ...declaration.location,
         ...(declaration.kind === "contract" ? { contract: declaration.name } : {}),
-      });
+      };
+      // The declaration as it is now, for the gate's identity: a further change to a changed lock is another violation.
+      material?.set(violation, JSON.stringify([declaration.level, declaration.members, declaration.invariants ?? {}]));
+      violations.push(violation);
     } else if (additions.length > 0) {
       unrecorded.push({
         code: "W_LOCK_UNRECORDED",

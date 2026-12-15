@@ -330,8 +330,6 @@ export function recordVerdicts(options: ImplementationPhaseOptions, verdictsFile
   if (existing.diagnostics.length > 0) return report([]);
 
   const { read } = createFileReader(root, diagnostics, result.linking?.sources);
-  // What reading the material of a contract without a review finds is not a finding of `check`: its reader keeps it apart.
-  let quiet: ReturnType<typeof createFileReader>["read"] | undefined;
   const entries = new Map(existing.entries.map((entry) => [keyOf(entry), entry]));
   const recorded: RecordReport["recorded"] = [];
   for (const [order, verdict] of given.entries()) {
@@ -466,8 +464,6 @@ export function acceptContracts(options: ImplementationPhaseOptions, names: read
   selected.sort((a, b) => compareText(a.module, b.module) || compareText(a.name, b.name));
 
   const { read } = createFileReader(root, diagnostics, result.linking?.sources);
-  // What reading the material of a contract without a review finds is not a finding of `check`: its reader keeps it apart.
-  let quiet: ReturnType<typeof createFileReader>["read"] | undefined;
   const entries = new Map(existing.entries.map((entry) => [keyOf(entry), entry]));
   const accepted: AcceptReport["accepted"] = [];
   for (const contract of selected) {

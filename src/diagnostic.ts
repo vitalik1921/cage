@@ -61,21 +61,37 @@ export function messageSubject(message: string): string {
     .trim();
 }
 
+/** What the identity of a diagnostic takes from outside the diagnostic itself. */
+export interface IdentityContext {
+  /** A contract's material fingerprint as it is now, for its review diagnostics. */
+  fingerprint?: (contract: string) => string | undefined;
+  /** The current text of what the diagnostic is about, where its message does not hold it (a changed locked declaration). */
+  material?: string;
+  /** The text of the source line the diagnostic points at, as the file is now. */
+  line?: string;
+}
+
+/** A source line as the identity holds it: trimmed, whitespace collapsed. */
+export const lineSubject = (text: string) => text.replace(/\s+/g, " ").trim();
+
 /**
  * The identity of a diagnostic across runs and edits: the same thing wrong in the same place of the design,
- * wherever its line moved. Code, project-relative file, contract, invariant, TypeScript code and a subject:
- * the message reduced by `messageSubject`, never a line or column. For the review codes (`*_REVIEW_STALE`,
- * `*_REVIEW_MISSING`, `*_REVIEW_WEAK`) of a contract the subject is the contract's material fingerprint as it is
- * now (`fingerprint`), with the assessment for a weak finding: a pre-existing outdated review whose material
- * changes again is another diagnostic, one whose material stays is the same. Without a fingerprint, or for a
- * review diagnostic of no contract (a record of a deleted contract), the message decides. Equal diagnostics
- * have equal identities, so a set of them is a multiset.
+ * wherever its line moved. The JSON array `[code, file, contract, invariant, tsCode, subject, line, material]`:
+ * `subject` is the message reduced by `messageSubject`, never a line or column; for the review codes
+ * (`*_REVIEW_STALE`, `*_REVIEW_MISSING`, `*_REVIEW_WEAK`) of a contract it is the contract's material fingerprint as
+ * it is now, with the assessment for a weak finding — a pre-existing outdated review whose material changes again
+ * is another diagnostic. `line` is the text of the source line the diagnostic points at (`lineSubject`), so the
+ * same error on another statement is another one and an edit of the erroring line makes it new; null for a
+ * diagnostic without a line. `material` is the current text of a changed locked declaration. Without a
+ * fingerprint, or for a review diagnostic of no contract, the message decides. Equal diagnostics have equal
+ * identities, so a set of them is a multiset.
  */
-export function diagnosticIdentity(diagnostic: Diagnostic, fingerprint?: (contract: string) => string | undefined): string {
+export function diagnosticIdentity(diagnostic: Diagnostic, context: IdentityContext = {}): string {
   const { code, file, contract, invariant, tsCode } = diagnostic;
-  const material = contract !== undefined && REVIEW_MATERIAL.test(code) ? fingerprint?.(contract) : undefined;
-  const subject = material === undefined ? messageSubject(diagnostic.message) : /_WEAK$/.test(code) ? `${material} ${diagnostic.review?.finding?.assessment ?? ""}`.trim() : material;
-  return JSON.stringify([code, file ?? null, contract ?? null, invariant ?? null, tsCode ?? null, subject]);
+  const fingerprint = contract !== undefined && REVIEW_MATERIAL.test(code) ? context.fingerprint?.(contract) : undefined;
+  const subject = fingerprint === undefined ? messageSubject(diagnostic.message) : /_WEAK$/.test(code) ? `${fingerprint} ${diagnostic.review?.finding?.assessment ?? ""}`.trim() : fingerprint;
+  const line = file !== undefined && diagnostic.line !== undefined ? lineSubject(context.line ?? "") : null;
+  return JSON.stringify([code, file ?? null, contract ?? null, invariant ?? null, tsCode ?? null, subject, line, context.material ?? null]);
 }
 
 export const isError = (diagnostic: Diagnostic) => diagnostic.severity === "error";

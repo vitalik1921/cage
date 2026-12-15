@@ -151,7 +151,7 @@ test("a gate written by an earlier init or by hand, however it quotes, is recogn
     assert.equal(statusOf(report, ".claude/settings.json"), "updated", command);
     assert.deepEqual(report.diagnostics, [], command);
     assert.deepEqual(stopCommands(root), [command]);
-    assert.deepEqual(JSON.parse(readFile(root, ".claude/settings.json")).hooks.SessionStart, [{ hooks: [{ type: "command", command, timeout: 30 }] }], command);
+    assert.deepEqual(JSON.parse(readFile(root, ".claude/settings.json")).hooks.SessionStart, [{ hooks: [{ type: "command", command: `${command} --session-start`, timeout: 30 }] }], command);
     assert.equal(statusOf(init(root, "claude"), ".claude/settings.json"), "kept", command);
   }
   const legacyCodex = repository(t, { ".codex/config.toml": "[[hooks.Stop]]\n[[hooks.Stop.hooks]]\ntype = \"command\"\ncommand = '\"node_modules/.bin/cage\" gate --root \".\"'\n" });

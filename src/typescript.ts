@@ -3,7 +3,7 @@ import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import type ts from "typescript";
-import { activeFileView, viewCompilerHost, viewSystem } from "./file-view.ts";
+import { activeFileView, recordingCompilerHost, recordingReads, recordingSystem, viewCompilerHost, viewSystem } from "./file-view.ts";
 import { count, note, span } from "./profile.ts";
 
 /** The compiler API. Always the loaded instance, never a static import: see `loadTypeScript`. */
@@ -100,8 +100,10 @@ function parseCompilerOptions(ts: TypeScript, tsconfigFile: string): CompilerSet
   const unrecoverable: ts.Diagnostic[] = [];
   // Under `check --staged` the tsconfig, its `extends` and the expansion of `include` are the index's.
   const view = activeFileView();
+  const system = view ? viewSystem(ts, view) : ts.sys;
+  // While the gate records what its check read, the tsconfig files and listings are noted too.
   const parsed = ts.getParsedCommandLineOfConfigFile(tsconfigFile, undefined, {
-    ...(view ? viewSystem(ts, view) : ts.sys),
+    ...(recordingReads() ? recordingSystem(system) : system),
     onUnRecoverableConfigFileDiagnostic: (diagnostic) => unrecoverable.push(diagnostic),
   });
   if (!parsed) return { options: {}, fileNames: [], errors: unrecoverable };
@@ -154,7 +156,9 @@ export function createOverlay(ts: TypeScript, options: ts.CompilerOptions, initi
   const created = ts.createCompilerHost(options, true);
   // Under `check --staged` every read of the compiler — sources, existence, listings, real paths — is the index's.
   const view = activeFileView();
-  const base = view ? viewCompilerHost(ts, created, view) : created;
+  const viewed = view ? viewCompilerHost(ts, created, view) : created;
+  // While the gate records what its check read, every file and listing the compiler reads is noted too.
+  const base = recordingReads() ? recordingCompilerHost(viewed) : viewed;
   const key = (fileName: string) => base.getCanonicalFileName(path.resolve(fileName));
   const moduleResolutions = ts.createModuleResolutionCache(base.getCurrentDirectory(), base.getCanonicalFileName, options);
   const typeResolutions = ts.createTypeReferenceDirectiveResolutionCache(base.getCurrentDirectory(), base.getCanonicalFileName, options);

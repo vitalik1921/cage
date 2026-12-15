@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import path from "node:path";
 import type ts from "typescript";
 import { basePathsOf, combinePaths, matchFiles, normalizePath } from "./tsconfig-matcher.ts";
 import type { TypeScript } from "./typescript.ts";
@@ -76,10 +77,43 @@ export function withFileView<T>(view: FileView | undefined, run: () => T): T {
 
 export const activeFileView = (): FileView | undefined => active;
 
+/**
+ * The paths read while `recordReads` runs: every file whose content and every directory whose listing the check read,
+ * on disk or through a view. Undefined when nobody records: then a read costs one test of this variable more.
+ */
+let recording: Set<string> | undefined;
+
+/** Runs `run` noting every file and directory the check reads through this layer and the compiler hosts (`recordingSystem`). */
+export function recordReads<T>(run: () => T): { result: T; inputs: string[] } {
+  const previous = recording;
+  const reads = new Set<string>();
+  recording = reads;
+  try {
+    const result = run();
+    return { result, inputs: [...reads].sort() };
+  } finally {
+    recording = previous;
+  }
+}
+
+/** Notes a read when reads are recorded. */
+export const noteRead = (file: string): void => {
+  if (recording !== undefined) recording.add(path.resolve(file));
+};
+
+/** Whether reads are being recorded: the compiler's hosts then note theirs too. */
+export const recordingReads = (): boolean => recording !== undefined;
+
 /** `fs.readFileSync(file, "utf8")`. */
-export const readTextFile = (file: string): string => (active ? active.readFile(file).toString("utf8") : fs.readFileSync(file, "utf8"));
+export const readTextFile = (file: string): string => {
+  noteRead(file);
+  return active ? active.readFile(file).toString("utf8") : fs.readFileSync(file, "utf8");
+};
 /** `fs.readFileSync(file)`. */
-export const readFileBytes = (file: string): Buffer => (active ? active.readFile(file) : fs.readFileSync(file));
+export const readFileBytes = (file: string): Buffer => {
+  noteRead(file);
+  return active ? active.readFile(file) : fs.readFileSync(file);
+};
 /** `fs.existsSync(file)`. */
 export const pathExists = (file: string): boolean => (active ? active.stat(file) !== undefined : fs.existsSync(file));
 /** `fs.realpathSync(file)`. */
@@ -87,7 +121,10 @@ export const realPath = (file: string): string => (active ? active.realpath(file
 /** `fs.realpathSync.native(file)`. */
 export const realPathNative = (file: string): string => (active ? active.realpath(file) : fs.realpathSync.native(file));
 /** `fs.readdirSync(directory, { withFileTypes: true })`. */
-export const readDirectoryEntries = (directory: string): ViewEntry[] => (active ? active.readdir(directory) : fs.readdirSync(directory, { withFileTypes: true }));
+export const readDirectoryEntries = (directory: string): ViewEntry[] => {
+  noteRead(directory);
+  return active ? active.readdir(directory) : fs.readdirSync(directory, { withFileTypes: true });
+};
 /** `fs.lstatSync(file)`, as far as the kind goes. */
 export function lstatKind(file: string): KindOf {
   if (!active) return fs.lstatSync(file);
@@ -195,6 +232,59 @@ export function viewSystem(ts: TypeScript, view: FileView): ts.System {
       return matchFiles(directory, extensions, excludes, includes, ts.sys.useCaseSensitiveFileNames, process.cwd(), depth, (at) => entriesForCompiler(view, at), realpath);
     },
   };
+}
+
+/**
+ * TypeScript's reads as `recordReads` notes them, for the system of a config parse and the compiler host, view or
+ * not: the text of a file (`readFile`, `getSourceFile` — sources, declaration files wherever they are, the libraries,
+ * `package.json` files, tsconfig files and their `extends`) and the listings (`readDirectory`, `getDirectories`).
+ * Existence checks and real paths are not reads: a path looked up and not found is not noted.
+ */
+export function recordingSystem<S extends Pick<ts.System, "readFile" | "readDirectory" | "getDirectories">>(system: S): S {
+  const noted: Pick<ts.System, "readFile" | "readDirectory" | "getDirectories"> = {
+    readFile: (file, encoding) => {
+      noteRead(file);
+      return system.readFile(file, encoding);
+    },
+    readDirectory: (directory, extensions, exclude, include, depth) => {
+      noteRead(directory);
+      return system.readDirectory(directory, extensions, exclude, include, depth);
+    },
+    getDirectories: (directory) => {
+      noteRead(directory);
+      return system.getDirectories(directory);
+    },
+  };
+  return { ...system, ...noted };
+}
+
+/** A compiler host whose reads are noted (`recordingSystem`), its source files too. */
+export function recordingCompilerHost(base: ts.CompilerHost): ts.CompilerHost {
+  const host: ts.CompilerHost = {
+    ...base,
+    readFile: (file) => {
+      noteRead(file);
+      return base.readFile(file);
+    },
+    getSourceFile: (fileName, languageVersionOrOptions, onError, shouldCreate) => {
+      noteRead(fileName);
+      return base.getSourceFile(fileName, languageVersionOrOptions, onError, shouldCreate);
+    },
+  };
+  const { readDirectory, getDirectories } = base;
+  if (readDirectory) {
+    host.readDirectory = (directory, extensions, exclude, include, depth) => {
+      noteRead(directory);
+      return readDirectory.call(base, directory, extensions, exclude, include, depth);
+    };
+  }
+  if (getDirectories) {
+    host.getDirectories = (directory) => {
+      noteRead(directory);
+      return getDirectories.call(base, directory);
+    };
+  }
+  return host;
 }
 
 /** A compiler host whose every read — existence, text, listings, real paths — is answered by the view. */

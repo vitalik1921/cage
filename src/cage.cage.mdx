@@ -456,18 +456,18 @@ Feature: Keeping TypeScript specs, code and tests in sync
       Given a generated project and the quota project in a repository
       When review, graph, codes and lock print JSON, each kind of exit is provoked, check --staged and --help run, and check --base runs before and after a rule is removed
       Then the output is the same, check --base differs only by the base key in JSON and by its comparison lines and summary in text, 1.0.1 refuses check --staged as an unknown option, and the help differs by that option's line
-    Example: the hooks 1.0.1's init wrote run this build's gate with the same exit code and feedback, and this build's init changes nothing there
+    Example: the hooks 1.0.1's init wrote run this build's gate with the same exit code and feedback, and this build's init adds only the SessionStart entry
       Given a project initialised for Claude Code and Codex by 1.0.1 and one by this build
-      When the Stop hook commands run with either version installed on a passing and a blocking project, and this build's init runs over the 1.0.1 project
-      Then the files written are byte-identical, every stop exits and says the same, and init keeps every file and reports what 1.0.1 reports
+      When the Stop hook commands run with either version installed on a passing and a blocking project, the SessionStart command runs with either installed, and this build's init runs over the 1.0.1 project
+      Then the files differ only by the SessionStart entry and the rules, every stop exits alike and a block of this build ends with the reason line, 1.0.1 refuses the SessionStart command at once with nothing on stdout, and init adds only that entry
     Example: the gate's block counter of a session is one file that either version reads and carries on
       Given a project whose gate blocks
       When the two versions stop in turn within one session, and a passing stop follows blocks counted by the other version
-      Then the blocks count one, two, three in one file, the fourth stop is let go with the same feedback, and the passing stop removes the file
+      Then the blocks count one, two, three in one file, the fourth stop is let go with the same feedback, a stop not marked as a repeat blocks again with either, and the passing stop removes the file
 
   @Cli
-  Rule: gate-session-record — `gate` with a `SessionStart` hook input writes, once per session and project and only in the system temporary directory, a record of the project's state and of the errors `check` reports for that state, taken from a cache of known states or computed in the background; it prints nothing to stdout and exits 0 whatever happens. A Stop never writes or replaces a record. A record that is missing, unreadable, not cage's, of another cage version, configuration or base, whose errors were not ready in time or were computed while the project changed, makes the gate strict, and the gate says why when it blocks.
-    Example: a session-start record is written once, prints nothing, and is never made or replaced by a Stop
+  Rule: gate-session-record — `gate --session-start`, or `gate` with a `SessionStart` hook input, writes, only when the session starts or is cleared, once per session and project and only in the system temporary directory, a record of the project's state and of the errors `check` reports for that state with the inputs that check read, taken from a cache of known states whose inputs are unchanged or computed by a background worker that only the start's token makes one, at most a few at once; it prints nothing and exits 0 whatever happens. A record that is there is kept and marked used by every start and Stop that uses it. A Stop never writes or replaces a record. A record that is missing, unreadable, not cage's, of another cage version, configuration or base, whose errors were not ready in time, whose worker is gone or never started, or that were computed while the project changed, makes the gate strict, and the gate says why when it blocks.
+    Example: a record is written only when a session starts or is cleared, prints nothing, and is kept and marked used, never made by a Stop
       Given a project in a Git repository and a session id
       When the session starts, starts again after an edit, and stops
       Then the first record stays, the edit blocks, a Stop without a record is strict and makes none, and the start prints nothing even for a broken project
@@ -483,6 +483,14 @@ Feature: Keeping TypeScript specs, code and tests in sync
       Given a state whose errors a start or a Stop already computed
       When another session starts in that state, and one in a state never seen
       Then the first runs no check and the second does
+    Example: a cached state is used only with the same configuration and while every input it read is as it was
+      Given a state cached under one configuration
+      When a session starts there with another configuration, and one after an input outside the snapshot was rewritten
+      Then both run the check, and the configuration's own errors are those of the start
+    Example: only the worker the start launched computes a baseline, at most as many at once as allowed, and a missing or dead one makes the Stop strict at once
+      Given the worker variables set by hand, a start's worker note with a dead, missing or never started worker, and two starts with one worker allowed
+      When the agent stops, and the two workers run
+      Then the variables make no worker, the Stop is strict at once and says why, and the workers compute one after the other
 
   @Cli
   Rule: gate-new-errors — With a usable record and a project that changed since it, the errors that block are those of the current check whose identities are not among the recorded ones, counted as a multiset; the others are one line of counts that does not block, and errors fixed since the start another. The block counter and the release after three blocks count only the errors that block.
@@ -500,18 +508,30 @@ Feature: Keeping TypeScript specs, code and tests in sync
       Then the new error and the review of the touched contract block, three times, and the release reports only them
 
   @Cli
-  Rule: gate-unchanged — With a usable record and the project in the recorded state, `gate` runs no check and exits 0; when the record holds errors it prints one line of their counts by code, saying they were there when the session started and that `cage check` lists them, and never asks for a review.
+  Rule: gate-unchanged — The project is in the recorded state when the snapshot of what could add inputs — `HEAD`, the identities of tracked and untracked files, nested repositories and submodules, the install markers, and the names of the readable ignored files under the project — is the recorded one and every input the start's check read still has its identity; a run during which either moved is neither a baseline nor a cached state. With a usable record and the project in the recorded state, `gate` runs no check and exits 0; when the record holds errors it prints one line of their counts by code, saying they were there when the session started and that `cage check` lists them, and never asks for a review.
     Example: a session that changed nothing stops without a check, with the errors of its start counted
       Given a session start with and without errors under review require
       When the agent stops without having changed anything, and after a commit
       Then no check runs, the errors are one line of counts, and after the commit the check runs and the same errors do not block
+    Example: every kind of change makes the Stop run the check, through the snapshot or through the inputs the start's check read
+      Given a repository with tracked, untracked, ignored, excluded, nested, skip-worktree and installed files, and a project whose root is ignored
+      When one kind of them changes after each session start
+      Then the Stop runs the check every time, the snapshot changes for what could add inputs, and the inputs show the rewritten files it does not look into
+    Example: a run during which the project moved is neither a baseline nor a cached state, even when it moved back
+      Given a worker and a Stop between their check and their second snapshot
+      When a tracked input moves and moves back, an ignored input outside the project does, or a new untracked file appears
+      Then the baseline is tainted and neither run caches the state
 
   @Cli
-  Rule: diagnostic-identity — A diagnostic's identity is its code, file, contract, invariant, TypeScript code and its message with every location reduced to its path and whitespace collapsed, never a line or column; for a missing, outdated or weak review of a contract the message is replaced by the contract's material fingerprint as it is now, with the assessment of a weak finding.
+  Rule: diagnostic-identity — A diagnostic's identity is its code, file, contract, invariant, TypeScript code, its message with every location reduced to its path and whitespace collapsed, and the trimmed, whitespace-collapsed text of the source line it points at, never a line or column; for a missing, outdated or weak review of a contract the message is replaced by the contract's material fingerprint as it is now, with the assessment of a weak finding, and a lock violation also carries the locked declaration as it is now.
     Example: a diagnostic keeps its identity when lines move; equal diagnostics count apart; a review's identity is its material
       Given diagnostics whose lines moved, two equal diagnostics, and review diagnostics with equal and different material
       When their identities are compared
       Then moved lines keep the identity, equal diagnostics are two, and only the material decides a review's identity
+    Example: a locked declaration changed again, or an erroring line edited, is a new error; a moved or re-indented line is not
+      Given a lock violation and a type error at the session start
+      When their lines move or are re-indented, and then the locked declaration changes again and the erroring line is edited
+      Then the moves do not block, and the further change and the edit do
 
   @Cli
   Rule: profile-neutral — With `CAGE_PROFILE` naming a file, a command prints the same report with its diagnostics in the same order, writes the same files and ends with the same exit code as without it; the measurements go only to the named file, and a file that cannot be written changes nothing.

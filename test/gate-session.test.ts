@@ -1,76 +1,12 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { describe, test, type TestContext } from "node:test";
+import { describe, test } from "node:test";
 import { diagnosticIdentity, messageSubject, type Diagnostic } from "../src/diagnostic.ts";
-import { stateKey } from "../src/gate-session.ts";
+import { NO_RECORD, stateKey } from "../src/gate-session.ts";
 import { MAX_BLOCKS } from "../src/gate.ts";
-import { cli, copyFixture, editFile, scratchDirectory, writeFile } from "./helpers.ts";
-
-const CLI = path.join(import.meta.dirname, "..", "src", "cli.ts");
-
-/** A copy of a fixture committed in a Git repository of its own, with a configuration. */
-function repository(t: TestContext, config: object = { version: 1, review: "off" }, fixture = "vertical"): string {
-  const root = copyFixture(t, fixture);
-  writeFile(root, ".cage/config.json", JSON.stringify(config));
-  git(root, "init", "--quiet", "--initial-branch=main");
-  commit(root, "start");
-  return root;
-}
-
-function git(root: string, ...args: string[]): string {
-  const run = spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", ...args], { cwd: root, encoding: "utf8" });
-  assert.equal(run.status, 0, run.stderr);
-  return run.stdout;
-}
-
-const commit = (root: string, message: string) => {
-  git(root, "add", "-A");
-  git(root, "commit", "--quiet", "--allow-empty", "-m", message);
-};
-
-/** A temporary directory of the test's own: the gate's records go there and nowhere else. */
-function temporary(t: TestContext): string {
-  return scratchDirectory(t, "gate-tmp");
-}
-
-interface Run { code: number | null; stdout: string; stderr: string }
-
-/** The CLI in its own process, as a hook runs it, with the test's temporary directory and nothing of the gate's internal variables but `env`. */
-function gate(root: string, tmp: string, input: object | string | undefined, env: Record<string, string> = {}, ...args: string[]): Run {
-  const environment: NodeJS.ProcessEnv = { ...process.env, TMPDIR: tmp, ...env };
-  for (const name of ["CAGE_PROFILE", "CAGE_GATE_WORKER", "CAGE_GATE_SYNC_WORKER", "CAGE_GATE_WAIT_MS", "CAGE_GATE_WORKER_DELAY_MS"]) if (!(name in env)) delete environment[name];
-  const result = spawnSync(process.execPath, [CLI, "gate", "--root", root, ...args], { input: typeof input === "object" ? JSON.stringify(input) : (input ?? ""), env: environment, encoding: "utf8" });
-  if (result.error) throw result.error;
-  return { code: result.status, stdout: result.stdout, stderr: result.stderr };
-}
-
-/** The SessionStart hook; the baseline is computed before it returns unless `env` says otherwise. */
-const start = (root: string, tmp: string, session: string, env: Record<string, string> = { CAGE_GATE_SYNC_WORKER: "1" }, ...args: string[]) =>
-  gate(root, tmp, { session_id: session, hook_event_name: "SessionStart", source: "startup", cwd: root }, env, ...args);
-
-const stop = (root: string, tmp: string, session: string, env: Record<string, string> = {}, active = false, ...args: string[]) =>
-  gate(root, tmp, { session_id: session, hook_event_name: "Stop", stop_hook_active: active }, env, ...args);
-
-/** The gate's files in the temporary directory. */
-const files = (tmp: string, prefix = "cage-") => fs.readdirSync(tmp).filter((name) => name.startsWith(prefix)).sort();
-const recordOf = (tmp: string) => {
-  const [name] = files(tmp, "cage-session-").filter((file) => /^cage-session-[0-9a-f]+-[0-9a-f]+\.json$/.test(file));
-  assert.ok(name, "a session record");
-  return path.join(tmp, name);
-};
-
-/** Whether the run whose profile is in `file` ran the check: the implementation phase is a span of every full check. */
-function ranCheck(file: string): boolean {
-  const names: string[] = [];
-  const walk = (span: { name: string; children: unknown[] }) => {
-    names.push(span.name);
-    for (const child of span.children) walk(child as { name: string; children: unknown[] });
-  };
-  walk(JSON.parse(fs.readFileSync(file, "utf8")).spans);
-  return names.includes("implementation-phase");
-}
+import { cli, editFile, scratchDirectory, writeFile } from "./helpers.ts";
+import { commit, files, gate, git, ranCheck, reason, recordOf, repository, start, stop, temporary, waitFor } from "./gate-helpers.ts";
 
 const SEND_TEST = "src/modules/campaigns/send.test.ts";
 /** Unlinks the test of Send's sender-error: E_TEST_MISSING. */
@@ -169,7 +105,7 @@ describe("the gate remembers where a session started", () => {
     assert.notEqual(diagnosticIdentity(at(3)), diagnosticIdentity({ ...at(3), invariant: "limit" }));
     assert.notEqual(diagnosticIdentity(at(3)), diagnosticIdentity({ ...at(3), tsCode: 2322 }));
     const stale: Diagnostic = { code: "E_REVIEW_STALE", severity: "error", message: "Send\n- test \"a\" (src/a.test.ts) changed", file: "src/x.cage.mdx", line: 3, column: 1, contract: "Send" };
-    const material = (fingerprint: string) => (contract: string) => (contract === "Send" ? fingerprint : undefined);
+    const material = (fingerprint: string) => ({ fingerprint: (contract: string) => (contract === "Send" ? fingerprint : undefined) });
     // The same material is the same review diagnostic whatever its message says; other material is another one.
     assert.equal(diagnosticIdentity(stale, material("f1")), diagnosticIdentity({ ...stale, message: "Send\n- other parts" }, material("f1")));
     assert.notEqual(diagnosticIdentity(stale, material("f1")), diagnosticIdentity(stale, material("f2")));
@@ -178,7 +114,7 @@ describe("the gate remembers where a session started", () => {
     assert.equal(diagnosticIdentity(weak, material("f1")), diagnosticIdentity({ ...weak, review: { finding: { assessment: "weak", reason: "other words" } } }, material("f1")));
     // A record of a deleted contract has no contract: its message decides.
     const orphan: Diagnostic = { code: "E_REVIEW_STALE", severity: "error", message: "Gone (src/m) is not in the designs", file: ".cage/review.json" };
-    assert.equal(diagnosticIdentity(orphan, material("f1")), JSON.stringify(["E_REVIEW_STALE", ".cage/review.json", null, null, null, "Gone src/m is not in the designs"]));
+    assert.equal(diagnosticIdentity(orphan, material("f1")), JSON.stringify(["E_REVIEW_STALE", ".cage/review.json", null, null, null, "Gone src/m is not in the designs", null, null]));
   });
 
   /** @tests Cli
@@ -240,46 +176,81 @@ describe("the gate remembers where a session started", () => {
 
   /** @tests Cli
    * @covers gate-session-record */
-  test("a session-start record is written once, prints nothing, and is never made or replaced by a Stop", (t) => {
+  test("a record is written only when a session starts or is cleared, prints nothing, and is kept and marked used, never made by a Stop", (t) => {
     const tmp = temporary(t);
     const root = repository(t);
+    const records = () => files(tmp, "cage-session-").filter((name) => /^cage-session-[0-9a-f]+-[0-9a-f]+\.json$/.test(name));
+    const noRecord = `cage gate: every error blocks: ${NO_RECORD}.\n`;
     // A Stop with a session id and no record is strict, says why, and makes no record.
     unlinkSenderError(root);
     const strict = stop(root, tmp, "s1");
     assert.equal(strict.code, 2);
-    assert.ok(strict.stderr.endsWith("cage gate: every error blocks: there is no session-start record for this session; the SessionStart hook that `cage init --agent claude` adds keeps one, and then only errors the session brings in block.\n"));
     assert.match(strict.stderr, /^cage gate: blocked — 1 other error\n/);
+    assert.ok(strict.stderr.endsWith(noRecord), strict.stderr);
     assert.deepEqual(files(tmp, "cage-session-"), []);
     // Without hook input the gate is the strict one and says nothing more.
     const plain = gate(root, tmp, undefined);
     assert.equal(plain.code, 2);
     assert.doesNotMatch(plain.stderr, /every error blocks/);
 
+    // A resumed, compacted or forked session, or one whose source is missing or unknown, gets no record: its Stop is strict.
+    for (const source of ["resume", "compact", "fork", null, "something-new"]) {
+      assert.deepEqual(start(root, tmp, `other-${source}`, { CAGE_GATE_SYNC_WORKER: "1" }, source), { code: 0, stdout: "", stderr: "" });
+      assert.deepEqual(files(tmp, "cage-session-"), [], String(source));
+      const resumed = stop(root, tmp, `other-${source}`);
+      assert.equal(resumed.code, 2);
+      assert.ok(resumed.stderr.endsWith(noRecord), resumed.stderr);
+    }
+
     // The record is made at the start, in the state with the error, and is the current user's alone.
     assert.deepEqual(start(root, tmp, "s1"), { code: 0, stdout: "", stderr: "" });
     const record = recordOf(tmp);
     assert.equal(fs.statSync(record).mode & 0o777, 0o600);
     const written = fs.readFileSync(record, "utf8");
-    // A second start in the same session after an edit (a resume, a compaction, /clear) keeps it: the edit is not laundered.
+    // A resume, a compaction or /clear of the same session after an edit keeps it, marked used: the edit is not laundered.
+    const aged = (file: string) => {
+      const old = (Date.now() - 3 * 24 * 60 * 60 * 1000) / 1000;
+      fs.utimesSync(file, old, old);
+    };
+    const fresh = (file: string) => Date.now() - fs.statSync(file).mtimeMs < 60_000;
+    const baseline = record.replace(/\.json$/, ".baseline.json");
     unlinkLimit(root);
-    assert.deepEqual(start(root, tmp, "s1", { CAGE_GATE_SYNC_WORKER: "1" }), { code: 0, stdout: "", stderr: "" });
-    assert.equal(fs.readFileSync(record, "utf8"), written);
+    for (const source of ["resume", "compact", "clear"]) {
+      aged(record);
+      aged(baseline);
+      assert.deepEqual(start(root, tmp, "s1", { CAGE_GATE_SYNC_WORKER: "1" }, source), { code: 0, stdout: "", stderr: "" });
+      assert.equal(fs.readFileSync(record, "utf8"), written);
+      assert.ok(fresh(record) && fresh(baseline), source);
+    }
+    aged(record);
+    aged(baseline);
     const blocked = stop(root, tmp, "s1");
     assert.equal(blocked.code, 2);
     assert.match(blocked.stderr, /^E_TEST_MISSING: Send\.limit/m);
     assert.doesNotMatch(blocked.stderr, /^E_TEST_MISSING: Send\.sender-error/m);
-    // Stops do not touch the record either.
+    // A Stop that uses the record marks it used and leaves it as it is.
     assert.equal(fs.readFileSync(record, "utf8"), written);
-    // A new session gets its own record whatever its source says.
-    assert.equal(gate(root, tmp, { session_id: "s2", hook_event_name: "SessionStart", source: "resume" }, { CAGE_GATE_SYNC_WORKER: "1" }).code, 0);
-    assert.equal(files(tmp, "cage-session-").filter((name) => /^cage-session-[0-9a-f]+-[0-9a-f]+\.json$/.test(name)).length, 2);
+    assert.ok(fresh(record) && fresh(baseline));
+    // A new session that is cleared, or started by the event name alone without the option, gets its own record.
+    assert.equal(start(root, tmp, "s2", { CAGE_GATE_SYNC_WORKER: "1" }, "clear").code, 0);
+    assert.equal(records().length, 2);
     assert.equal(stop(root, tmp, "s2").code, 0);
+    assert.deepEqual(gate(root, tmp, { session_id: "s5", hook_event_name: "SessionStart", source: "startup" }, { CAGE_GATE_SYNC_WORKER: "1" }), { code: 0, stdout: "", stderr: "" });
+    assert.equal(records().length, 3);
 
+    // The option without a usable session id: 0, nothing written.
+    const before = files(tmp);
+    for (const input of [{ hook_event_name: "SessionStart", source: "startup" }, { session_id: "", source: "startup" }, "not json", undefined]) {
+      assert.deepEqual(gate(root, tmp, input, { CAGE_GATE_SYNC_WORKER: "1" }, "--session-start"), { code: 0, stdout: "", stderr: "" });
+    }
+    assert.deepEqual(files(tmp), before);
     // A broken project, a broken configuration or a root that is not there: the start still prints nothing and ends with 0.
     writeFile(root, ".cage/config.json", "{ nope");
     assert.deepEqual(start(root, tmp, "s3"), { code: 0, stdout: "", stderr: "" });
-    assert.equal(start(path.join(root, "not-there"), tmp, "s3").code, 0);
-    assert.equal(start(path.join(root, "not-there"), tmp, "s3").stdout, "");
+    assert.deepEqual(start(path.join(root, "not-there"), tmp, "s3"), { code: 0, stdout: "", stderr: "" });
+    assert.deepEqual(start(root, tmp, "s3", {}, "startup", "--no-such-option"), { code: 0, stdout: "", stderr: "" });
+    // The option belongs to gate.
+    assert.equal(cli(root, "check", "--session-start").code, 2);
 
     // Two projects in one session: each has its own record and its own errors.
     const other = repository(t);
@@ -296,39 +267,44 @@ describe("the gate remembers where a session started", () => {
   test("a record the gate cannot trust, or of another version, configuration or base, makes the gate strict and says why", (t) => {
     const tmp = temporary(t);
     const root = repository(t, { version: 1, review: "require" });
-    const reason = (run: Run) => /cage gate: every error blocks: (.*)\.\n$/.exec(run.stderr)?.[1];
     assert.equal(start(root, tmp, "s1").code, 0);
     const record = recordOf(tmp);
     const original = JSON.parse(fs.readFileSync(record, "utf8")) as Record<string, string | null>;
-    const write = (text: string, mode = 0o600) => {
-      fs.rmSync(record);
-      fs.writeFileSync(record, text, { mode });
+    const write = (file: string, text: string, mode = 0o600) => {
+      fs.rmSync(file, { force: true });
+      fs.writeFileSync(file, text, { mode });
     };
     // The same record, mismatched: the strict gate blocks on the missing reviews of the start.
     const forge = (fields: Record<string, string | null>) => {
       const forged = { ...original, ...fields };
-      write(JSON.stringify({ ...forged, key: stateKey(forged.snapshot as string, forged as { version: string; config: string; base: string | null }) }));
+      write(record, JSON.stringify({ ...forged, key: stateKey(forged.snapshot as string, forged as { version: string; config: string; base: string | null }) }));
       return stop(root, tmp, "s1");
     };
     assert.equal(reason(forge({ version: "0.0.1" })), `the session started with cage 0.0.1, and this is ${JSON.parse(fs.readFileSync(path.join(import.meta.dirname, "..", "package.json"), "utf8")).version}`);
     assert.equal(reason(forge({ config: "0".repeat(64) })), "the configuration is not the one the session started with");
     assert.equal(reason(forge({ base: "1".repeat(40) })), "--base is not the commit the session started with");
     // A record whose key does not follow from its state is not cage's.
-    write(JSON.stringify({ ...original, snapshot: "2".repeat(64) }));
+    write(record, JSON.stringify({ ...original, snapshot: "2".repeat(64) }));
     assert.equal(reason(stop(root, tmp, "s1")), "the session-start record cannot be used: its key does not match its state");
-    write("{ corrupt");
+    write(record, "{ corrupt");
     assert.match(reason(stop(root, tmp, "s1")) ?? "", /^the session-start record cannot be used: it is not JSON/);
-    write(JSON.stringify({ kind: "cage-gate-session", errors: [] }));
-    assert.equal(reason(stop(root, tmp, "s1")), "the session-start record cannot be used: it is not a record cage wrote");
-    write(JSON.stringify(original), 0o644);
+    write(record, JSON.stringify({ kind: "cage-gate-session", errors: [] }));
+    assert.equal(reason(stop(root, tmp, "s1")), "the session-start record cannot be used: it is not a record this version of cage wrote");
+    write(record, JSON.stringify(original), 0o644);
     assert.equal(reason(stop(root, tmp, "s1")), "the session-start record cannot be used: others may write or read it");
-    write(JSON.stringify(original));
+    write(record, JSON.stringify(original));
     assert.equal(stop(root, tmp, "s1").code, 0);
-    // A forged baseline of another shape is not one either.
+    // A baseline of another shape, of another record's key, or one that failed, is no baseline.
     const baseline = record.replace(/\.json$/, ".baseline.json");
-    fs.rmSync(baseline);
-    fs.writeFileSync(baseline, JSON.stringify({ kind: "cage-gate-baseline", format: 1, status: "complete", errors: ["anything"] }), { mode: 0o600 });
+    const good = JSON.parse(fs.readFileSync(baseline, "utf8")) as Record<string, unknown>;
+    write(baseline, JSON.stringify({ kind: "cage-gate-baseline", format: 2, status: "complete", errors: ["anything"] }));
     assert.equal(reason(stop(root, tmp, "s1")), "the baseline cannot be used: it is not one cage wrote for this record");
+    write(baseline, JSON.stringify({ ...good, key: "3".repeat(32) }));
+    assert.equal(reason(stop(root, tmp, "s1")), "the baseline cannot be used: it is not one cage wrote for this record");
+    write(baseline, JSON.stringify({ ...good, status: "failed", reason: "it broke" }));
+    assert.equal(reason(stop(root, tmp, "s1")), "the baseline of the session start could not be computed: it broke");
+    write(baseline, JSON.stringify(good));
+    assert.equal(stop(root, tmp, "s1").code, 0);
 
     // The configuration changed during the session.
     const configured = repository(t, { version: 1, review: "require" });
@@ -355,22 +331,11 @@ describe("the gate remembers where a session started", () => {
    * @covers gate-session-record */
   test("a baseline computed while the project changed, or not ready in time, makes the gate strict", (t) => {
     const tmp = temporary(t);
-    const reason = (run: Run) => /cage gate: every error blocks: (.*)\.\n$/.exec(run.stderr)?.[1];
-    const waitFor = (file: string) => {
-      const deadline = Date.now() + 60_000;
-      while (!fs.existsSync(file)) {
-        assert.ok(Date.now() < deadline, `${file} did not appear`);
-        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
-      }
-    };
-
     // The real detached worker: the start returns at once, the Stop waits for its baseline and leans on it.
     const root = repository(t, { version: 1, review: "require" });
-    const started = Date.now();
     assert.deepEqual(start(root, tmp, "s1", {}), { code: 0, stdout: "", stderr: "" });
     const record = recordOf(tmp);
     waitFor(record.replace(/\.json$/, ".baseline.json"));
-    assert.ok(Date.now() - started < 60_000);
     assert.match(stop(root, tmp, "s1").stderr, /^cage gate: nothing changed since the session started; 3 errors/);
 
     // The project changes while the worker computes: the baseline is tainted and the gate strict.
@@ -381,10 +346,14 @@ describe("the gate remembers where a session started", () => {
     assert.equal(reason(blocked), "the project changed while the baseline of the session start was computed");
     assert.match(blocked.stderr, /^E_REVIEW_MISSING/m);
 
-    // A worker that is not done within the bound: strict, and the worker is let finish before the test cleans up.
+    // A worker that is not done within the bound, or within a deadline shared with other projects: strict at once.
     const slow = repository(t, { version: 1, review: "require" });
     assert.equal(start(slow, tmp, "s3", { CAGE_GATE_WORKER_DELAY_MS: "4000" }).code, 0);
-    assert.equal(reason(stop(slow, tmp, "s3", { CAGE_GATE_WAIT_MS: "200" })), "the baseline of the session start was not ready within 0.2 s");
+    assert.equal(reason(stop(slow, tmp, "s3", { CAGE_GATE_WAIT_MS: "200" })), "the baseline of the session start was not ready in time");
+    const shared = Date.now();
+    const late = stop(slow, tmp, "s3", { CAGE_GATE_WAIT_UNTIL: String(Math.floor(Date.now() / 1000)) });
+    assert.equal(reason(late), "the baseline of the session start was not ready in time");
+    assert.ok(Date.now() - shared < 3500, "the shared deadline bounds the wait");
     const slowRecord = files(tmp, "cage-session-").filter((name) => /^cage-session-[0-9a-f]+-[0-9a-f]+\.json$/.test(name)).map((name) => path.join(tmp, name)).find((file) => JSON.parse(fs.readFileSync(file, "utf8")).session === "s3");
     assert.ok(slowRecord);
     waitFor(slowRecord.replace(/\.json$/, ".baseline.json"));

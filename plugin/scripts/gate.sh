@@ -9,6 +9,11 @@ input=$(cat)
 projects=$(cage_projects)
 [ -n "$projects" ] || exit 0
 
+# The wait for the baselines of the session start is one budget for all projects, not one per project: the
+# projects run one after another under this hook's single timeout, and a hook that times out blocks nothing.
+CAGE_GATE_WAIT_UNTIL=$(( $(date +%s) + 15 ))
+export CAGE_GATE_WAIT_UNTIL
+
 status=0
 report=$(mktemp "${TMPDIR:-/tmp}/cage-plugin.XXXXXX")
 output=$(mktemp "${TMPDIR:-/tmp}/cage-plugin.XXXXXX")

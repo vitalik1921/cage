@@ -114,7 +114,7 @@ export function runInit(options: InitOptions): InitReport {
   const claudeCommand = `"$CLAUDE_PROJECT_DIR"/${shellWord(binPath)} gate --root "$CLAUDE_PROJECT_DIR"/${shellWord(projectPath)}`;
   const codexCommand = `${shellWord(binPath)} gate --root ${shellWord(projectPath)}`;
   /** Whether a hook command runs `cage gate` for this project: parsed as the shell would, never by its mere text. */
-  const gatesProject = (command: string, base: "$CLAUDE_PROJECT_DIR" | "") => runsGate(command, base, projectPath);
+  const gatesProject = (command: string, base: "$CLAUDE_PROJECT_DIR" | "", sessionStart = false) => runsGate(command, base, projectPath, sessionStart);
   /** A hook that is not the gate but looks like one: kept as it is, and said, since it may be a gate gone wrong. */
   const nearMiss = (file: string, command: string, under: "$CLAUDE_PROJECT_DIR" | "") => {
     // Another project's gate in the same repository is a gate: nothing to say about it.
@@ -156,7 +156,8 @@ export function runInit(options: InitOptions): InitReport {
   if (options.agents.includes("claude")) {
     const entry = { hooks: [{ type: "command", command: claudeCommand, timeout: GATE_TIMEOUT }] };
     // The same command at the session start records where the session began: then only errors the session brings in block.
-    const startEntry = { hooks: [{ type: "command", command: claudeCommand, timeout: SESSION_START_TIMEOUT }] };
+    // `--session-start` makes 1.0.x refuse it at once (a usage error) instead of running a whole check there.
+    const startEntry = { hooks: [{ type: "command", command: `${claudeCommand} --session-start`, timeout: SESSION_START_TIMEOUT }] };
     const settingsFile = path.join(repository, ".claude", "settings.json");
     put(settingsFile, `${JSON.stringify({ hooks: { SessionStart: [startEntry], Stop: [entry] } }, null, 2)}\n`, (current) => {
       try {
@@ -180,9 +181,9 @@ export function runInit(options: InitOptions): InitReport {
         const stop = commandsOf("Stop");
         const start = commandsOf("SessionStart");
         // The same project is gated once; another project of the repository gets its own entry. Other hooks stay.
-        const gated = (commands: unknown[]) => commands.some((command) => typeof command === "string" && gatesProject(command, "$CLAUDE_PROJECT_DIR"));
+        const gated = (commands: unknown[], sessionStart = false) => commands.some((command) => typeof command === "string" && gatesProject(command, "$CLAUDE_PROJECT_DIR", sessionStart));
         const needStop = !gated(stop.commands);
-        const needStart = !gated(start.commands);
+        const needStart = !gated(start.commands, true);
         if (!needStop && !needStart) return undefined;
         if (needStop) {
           for (const command of stop.commands) if (typeof command === "string") nearMiss(settingsFile, command, "$CLAUDE_PROJECT_DIR");
@@ -190,7 +191,7 @@ export function runInit(options: InitOptions): InitReport {
         }
         // Beside a gate that is there already, the same command, options and all: the start and the stop must agree on them.
         const existing = stop.commands.find((command): command is string => typeof command === "string" && gatesProject(command, "$CLAUDE_PROJECT_DIR"));
-        if (needStart) start.groups.push(existing === undefined ? startEntry : { hooks: [{ type: "command", command: existing, timeout: SESSION_START_TIMEOUT }] });
+        if (needStart) start.groups.push(existing === undefined ? startEntry : { hooks: [{ type: "command", command: `${existing} --session-start`, timeout: SESSION_START_TIMEOUT }] });
         return `${JSON.stringify(settings, null, 2)}\n`;
       } catch (cause) {
         return cause as Error;
@@ -355,20 +356,23 @@ function shellWords(command: string): string[] | undefined {
  * Codex, relative to the repository; any project of the repository when `projectPath` is undefined. A command that
  * only mentions `cage gate` is not one.
  */
-function runsGate(command: string, under: "$CLAUDE_PROJECT_DIR" | "", projectPath: string | undefined): boolean {
+function runsGate(command: string, under: "$CLAUDE_PROJECT_DIR" | "", projectPath: string | undefined, sessionStart = false): boolean {
   const base = under === "" ? "" : PROJECT_DIR;
   const words = shellWords(command);
   if (!words || words.length < 2 || !/(^|\/)cage(\.cmd)?$/.test(words[0]) || words[1] !== "gate") return false;
   let root: string | undefined;
+  let startFlag = false;
   for (let index = 2; index < words.length; index++) {
     const word = words[index];
-    if (word.startsWith("--root=")) root = word.slice("--root=".length);
+    if (word === "--session-start") startFlag = true;
+    else if (word.startsWith("--root=")) root = word.slice("--root=".length);
     else if ((word === "--root" || word === "--base" || word === "--config") && index + 1 < words.length) {
       if (word === "--root") root = words[index + 1];
       index++;
     } else return false;
   }
-  if (root === undefined) return false;
+  // The session-start run is the same command with `--session-start`; a Stop gate is the command without it.
+  if (root === undefined || startFlag !== sessionStart) return false;
   let relative: string;
   if (base === "") {
     if (root.includes(PROJECT_DIR) || path.posix.isAbsolute(root)) return false;
@@ -435,7 +439,8 @@ export function formatInitReport(report: InitReport): string {
     return `${lines.join("\n")}\n`;
   }
   const where = report.repository === "." ? "" : `, its files at the repository root (${report.repository})`;
-  const agents = report.agents.length === 0 ? "no Stop gate set up (--agent claude or codex)" : `Stop gate for ${report.agents.join(" and ")}${where}`;
+  const hooks = report.agents.map((agent) => (agent === "claude" ? "Stop gate and SessionStart hook for claude" : `Stop gate for ${agent}`));
+  const agents = report.agents.length === 0 ? "no Stop gate set up (--agent claude or codex)" : `${hooks.join("; ")}${where}`;
   lines.push(`init: ${agents}.`);
   lines.push("Next: describe a module in a *.cage.mdx next to its code, tag its implementation with `@implements` and its tests with `@tests` / `@covers`, then run `cage check`.");
   if (report.agents.includes("codex")) {

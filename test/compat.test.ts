@@ -4,6 +4,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
+import { NO_RECORD } from "../src/gate-session.ts";
 import { BASELINE_CLI, CANDIDATE_CLI } from "./baseline-compare.ts";
 import { contract, copyFixture, data, designFile, designProject, editFile, mdx, readFile, scratchDirectory, writeFile } from "./helpers.ts";
 
@@ -48,12 +49,25 @@ const cage = (cli: string, root: string, args: readonly string[], tmp: string, s
 /** Both CLIs on the same project, at once. */
 const both = (root: string, args: readonly string[], tmp: string, stdin = "") => Promise.all([cage(OLD, root, args, tmp, stdin), cage(NEW, root, args, tmp, stdin)]);
 
-/** Asserts that both CLIs give the same exit code, stdout and stderr for one command on one project. */
+/** The line this build's gate ends a block or a release with when the hook input has a session id and there is no session-start record. */
+const NO_RECORD_LINE = `cage gate: every error blocks: ${NO_RECORD}.\n`;
+
+/**
+ * What this build's gate prints on stderr where 1.0.1 printed `old`: the same, and with a session id in the input
+ * the reason it is strict after a block or a release (there is no session-start record: 1.0.1 writes none).
+ */
+function gateStderr(args: readonly string[], stdin: string, old: Run): string {
+  const withSession = args[0] === "gate" && /"session_id"/.test(stdin);
+  const blockedOrReleased = old.status === 2 || old.stderr.includes("letting the agent stop.");
+  return withSession && blockedOrReleased ? `${old.stderr}${NO_RECORD_LINE}` : old.stderr;
+}
+
+/** Asserts that both CLIs give the same exit code, stdout and stderr for one command on one project (for the gate, but for `gateStderr`). */
 async function same(root: string, args: readonly string[], tmp: string, stdin = ""): Promise<Run> {
   const [old, now] = await both(root, args, tmp, stdin);
   const label = `cage ${args.join(" ")} on ${path.basename(root)}`;
   assert.equal(now.status, old.status, `${label}: exit code\n${now.stderr}`);
-  assert.equal(now.stderr, old.stderr, `${label}: stderr`);
+  assert.equal(now.stderr, gateStderr(args, stdin, old), `${label}: stderr`);
   assert.equal(now.stdout, old.stdout, `${label}: stdout`);
   return now;
 }
@@ -100,6 +114,7 @@ const session = () => `compat-${crypto.randomUUID().slice(0, 8)}`;
 /** What a reader of `.cage/review.json` prints: the check, its gate, the review index and a packet. */
 const REVIEW_READERS: string[][] = [
   ["check", "--format", "json", "--max-diagnostics", "all"],
+  ["review"],
   ["check"],
   ["gate"],
   ["review", "--format", "json"],
@@ -186,6 +201,23 @@ test("a lock file written by either version is the same bytes, and check and che
     assert.equal(refused.status, 1);
     assert.deepEqual((JSON.parse(refused.stdout) as { diagnostics: { code: string }[] }).diagnostics.map(({ code }) => code), ["E_LOCK_BASE"]);
   }
+
+  // A new lock recorded by the version that did not write the lock file there: an entry is added to the other's file,
+  // the files are the same bytes again, and each version reads them alike.
+  const LEDGER = contract("Ledger", "add(entry: string): void;", "@final", "@invariant kept An added entry is kept.");
+  const before = [readFile(byOld, LOCK_FILE), readFile(byNew, LOCK_FILE)];
+  for (const root of [byOld, byNew]) editFile(root, designFile("m"), (text) => `${text}\n\`\`\`ts design\n${LEDGER}\n\`\`\`\n`);
+  const [oldAdd, newAdd] = await Promise.all([cage(OLD, byOld, ["lock"], tmp), cage(NEW, byNew, ["lock"], tmp)]);
+  assert.deepEqual([newAdd.status, newAdd.stdout], [oldAdd.status, oldAdd.stdout]);
+  assert.equal(oldAdd.status, 0, oldAdd.stderr);
+  const after = [readFile(byOld, LOCK_FILE), readFile(byNew, LOCK_FILE)];
+  assert.equal(after[1], after[0]);
+  for (const [index, text] of after.entries()) {
+    assert.notEqual(text, before[index]);
+    assert.ok((JSON.parse(text) as { locks: { name: string }[] }).locks.some(({ name }) => name === "Ledger"), text);
+  }
+  await Promise.all([byOld, byNew].flatMap((root) => readers.map((args) => same(root, args, tmp))));
+  for (const root of [byOld, byNew]) await sameAgainstBase(root);
 });
 
 /**
@@ -305,11 +337,15 @@ test("the JSON of check, review, graph and codes and every exit code are 1.0.1's
   const [, newPlain] = await both(quota, ["check"], tmp);
   assert.equal(newStaged.status, 1);
   assert.equal(newStaged.stdout.replace("Checked the Git index (what the next commit holds), not the working tree.\n", ""), newPlain.stdout);
-  // Its help is 1.0.1's with the option's one line.
+  // Its help is 1.0.1's with the option's one line, and the gate's session start in three lines.
   const [oldHelp, newHelp] = await both(quota, ["--help"], tmp);
-  const option = "  check --staged        Check what the Git index holds (the next commit) instead of the working tree; writes nothing\n";
-  assert.equal(newHelp.stdout.split(option).length, 2);
-  assert.equal(newHelp.stdout.replace(option, ""), oldHelp.stdout);
+  const added = [
+    "  check --staged        Check what the Git index holds (the next commit) instead of the working tree; writes nothing\n",
+    "                        With --session-start (the SessionStart hook) it records where the session started, when it starts or\n                        is cleared (prints nothing, exits 0); at the stop of that session only the errors it brought in block\n",
+    "  --session-start   gate: the SessionStart hook's run (records where the session started; prints nothing, exits 0)\n",
+  ];
+  for (const lines of added) assert.equal(newHelp.stdout.split(lines).length, 2, lines);
+  assert.equal(added.reduce((help, lines) => help.replace(lines, ""), newHelp.stdout), oldHelp.stdout);
 
   // With --base and nothing lost: JSON one key more, text and gate the same.
   await onlyBaseAdded(quota, ["check", "--format", "json", "--base", "main"], tmp);
@@ -366,18 +402,43 @@ function hookCommands(root: string): { claude: string; codex: string } {
   return { claude, codex: JSON.parse(codex[1]) as string };
 }
 
+/** The settings `init` of 1.0.1 wrote, with the SessionStart entry this build adds: the Stop command with `--session-start`. */
+function withSessionStart(settings: string): unknown {
+  const parsed = JSON.parse(settings) as { hooks: Record<string, unknown> & { Stop: { hooks: { command: string }[] }[] } };
+  const [command] = parsed.hooks.Stop.flatMap(({ hooks }) => hooks.map(({ command }) => command));
+  return { ...parsed, hooks: { ...parsed.hooks, SessionStart: [{ hooks: [{ type: "command", command: `${command} --session-start`, timeout: 30 }] }] } };
+}
+
+/** The rules for an agent in CLAUDE.md and AGENTS.md: this build's say what blocks with a session-start record. */
+const RULES = [path.join(path.dirname(OLD), "..", "plugin", "rules.md"), path.join(import.meta.dirname, "..", "plugin", "rules.md")].map((file) => fs.readFileSync(file, "utf8").split("\n"));
+
+/** Files 1.0.1's init wrote, with its rules for an agent replaced by this build's, line for line. */
+function withNewRules(written: Record<string, string>): Record<string, string> {
+  const [before, after] = RULES;
+  assert.equal(after.length, before.length);
+  const changed = before.map((line, index) => [line, after[index]] as const).filter(([line, next]) => line !== next);
+  assert.ok(changed.length > 0);
+  return Object.fromEntries(Object.entries(written).map(([file, text]) => [file, changed.reduce((result, [line, next]) => result.replace(line, next), text)]));
+}
+
+const INIT_LINE_OLD = "init: Stop gate for claude and codex.\n";
+const INIT_LINE_NEW = "init: Stop gate and SessionStart hook for claude; Stop gate for codex.\n";
+
 /** @tests Cli
  * @covers compatible-1-0 */
-test("the hooks 1.0.1's init wrote run this build's gate with the same exit code and feedback, and this build's init changes nothing there", async (t) => {
+test("the hooks 1.0.1's init wrote run this build's gate with the same exit code and feedback, and this build's init adds only the SessionStart entry", async (t) => {
   const tmp = temporary(t);
   const AGENTS = ["init", "--agent", "claude", "--agent", "codex"];
   const [byOld, byNew] = [uninitialised(t, OLD), uninitialised(t, NEW)];
   const [oldInit, newInit] = await Promise.all([cage(OLD, byOld, AGENTS, tmp), cage(NEW, byNew, AGENTS, tmp)]);
-  assert.deepEqual([newInit.status, newInit.stdout, newInit.stderr], [oldInit.status, oldInit.stdout, oldInit.stderr]);
   assert.equal(oldInit.status, 0, oldInit.stdout);
-  // The same files, byte for byte: configuration, settings, Codex configuration, CLAUDE.md, AGENTS.md, skills.
+  // The same report but for the line that names the hooks; the same files but for the SessionStart entry.
+  assert.deepEqual([newInit.status, newInit.stdout, newInit.stderr], [oldInit.status, oldInit.stdout.replace(INIT_LINE_OLD, INIT_LINE_NEW), oldInit.stderr]);
   const written = files(byOld);
-  assert.deepEqual(files(byNew), written);
+  const { [".claude/settings.json"]: newSettings, ...newRest } = files(byNew);
+  const { [".claude/settings.json"]: oldSettings, ...oldRest } = written;
+  assert.deepEqual(newRest, withNewRules(oldRest));
+  assert.deepEqual(JSON.parse(newSettings), withSessionStart(oldSettings));
   assert.deepEqual(Object.keys(written).filter((file) => !file.startsWith("src/")).sort(), [
     ".agents/skills/cage-design/SKILL.md", ".agents/skills/cage-review/SKILL.md", ".cage/config.json", ".claude/settings.json",
     ".claude/skills/cage-design/SKILL.md", ".claude/skills/cage-review/SKILL.md", ".codex/config.toml", "AGENTS.md", "CLAUDE.md", "package.json", "tsconfig.json",
@@ -398,18 +459,50 @@ test("the hooks 1.0.1's init wrote run this build's gate with the same exit code
   assert.deepEqual(passing[0].map(({ status }) => status), [0, 0]);
   fs.rmSync(path.join(byOld, "src/memory-quota.ts"));
   const blocking = [await stop(OLD), await stop(NEW)];
-  assert.deepEqual(blocking[1], blocking[0]);
+  // Blocked alike; the inputs have a session id and there is no session-start record, so this build says it is strict.
+  assert.deepEqual(blocking[1], blocking[0].map((run) => ({ ...run, stderr: `${run.stderr}${NO_RECORD_LINE}` })));
   assert.deepEqual(blocking[0].map(({ status }) => status), [2, 2]);
   assert.ok(blocking[0][0].stderr.startsWith("cage gate: blocked"), blocking[0][0].stderr);
 
-  // This build's init over the project 1.0.1 initialised keeps every file and says what 1.0.1's own second run says.
+  // The SessionStart command this build's init wrote: run by this build it records and prints nothing; run by 1.0.1 it
+  // is refused at once as a usage error — no check, no counter, nothing on stdout (the agent's context).
+  const sessionStart = (JSON.parse(newSettings) as { hooks: { SessionStart: { hooks: { command: string }[] }[] } }).hooks.SessionStart[0].hooks[0].command;
+  const startInput = JSON.stringify({ session_id: session(), hook_event_name: "SessionStart", source: "startup", cwd: byNew });
+  const startTmp = scratchDirectory(t, "compat-start-tmp");
+  for (const cli of [OLD, NEW]) {
+    install(byNew, cli);
+    const began = Date.now();
+    const run = await exec("/bin/sh", ["-c", sessionStart], { cwd: byNew, env: { CLAUDE_PROJECT_DIR: byNew, TMPDIR: startTmp }, stdin: startInput });
+    const took = Date.now() - began;
+    if (cli === OLD) {
+      assert.equal(run.status, 2);
+      assert.equal(run.stdout, "");
+      assert.match(run.stderr, /^cage: Unknown option '--session-start'/);
+      assert.deepEqual(fs.readdirSync(startTmp).filter((name) => name.startsWith("cage-")), []);
+      assert.ok(took < 5_000, `refused in ${took} ms`);
+    } else {
+      assert.deepEqual([run.status, run.stdout, run.stderr], [0, "", ""]);
+      assert.ok(fs.readdirSync(startTmp).some((name) => /^cage-session-[0-9a-f]+-[0-9a-f]+\.json$/.test(name)));
+    }
+  }
+
+  // This build's init over the project 1.0.1 initialised adds the SessionStart entry and nothing else, then keeps everything.
   install(byNew, OLD);
+  const before = files(byOld);
+  const [again, over] = await Promise.all([cage(OLD, byNew, AGENTS, tmp), cage(NEW, byOld, AGENTS, tmp)]);
+  assert.equal(over.status, 0, over.stdout);
+  assert.deepEqual([over.status, over.stdout, over.stderr], [again.status, again.stdout.replace("kept      .claude/settings.json", "updated   .claude/settings.json").replace(INIT_LINE_OLD, INIT_LINE_NEW), again.stderr]);
+  // The rules already in CLAUDE.md and AGENTS.md are kept as 1.0.1 wrote them.
+  const { [".claude/settings.json"]: updated, ...rest } = files(byOld);
+  const { [".claude/settings.json"]: original, ...restBefore } = before;
+  assert.deepEqual(rest, restBefore);
+  assert.deepEqual(JSON.parse(updated), withSessionStart(original));
   for (const agents of [AGENTS, ["init", "--agent", "none"]]) {
-    const before = [files(byOld), files(byNew)];
-    const [again, over] = await Promise.all([cage(OLD, byNew, agents, tmp), cage(NEW, byOld, agents, tmp)]);
-    assert.deepEqual([over.status, over.stdout, over.stderr], [again.status, again.stdout, again.stderr]);
-    assert.equal(over.status, 0, over.stdout);
-    assert.deepEqual([files(byOld), files(byNew)], before);
+    const kept = files(byOld);
+    const run = await cage(NEW, byOld, agents, tmp);
+    assert.equal(run.status, 0, run.stdout);
+    assert.doesNotMatch(run.stdout, /^(created|updated) /m);
+    assert.deepEqual(files(byOld), kept);
   }
 });
 
@@ -434,8 +527,24 @@ test("the gate's block counter of a session is one file that either version read
     assert.deepEqual(fs.readdirSync(tmp).filter((name) => name.startsWith("cage-gate-")), [path.basename(counter(id))]);
     fs.rmSync(counter(id));
   }
-  assert.equal(releases[1], releases[0]);
+  // Released alike; this build adds the reason it is strict (the input has a session id and there is no record).
+  const old = (text: string) => text.replace(NO_RECORD_LINE, "");
+  assert.equal(old(releases[1]), old(releases[0]));
+  assert.ok(releases[0].endsWith(NO_RECORD_LINE), releases[0]);
+  assert.ok(!releases[1].includes(NO_RECORD_LINE), releases[1]);
   assert.ok(releases[0].startsWith("cage gate: `cage check` still fails after 3 attempts; letting the agent stop.\n"), releases[0]);
+
+  // A stop the agent's environment does not mark as a repeat (`stop_hook_active: false`) after three blocks counted
+  // by both versions blocks again with either, and counts on.
+  for (const [blockers, last] of [[[OLD, NEW, OLD], NEW], [[NEW, OLD, NEW], OLD]] as const) {
+    const id = session();
+    for (const [at, cli] of blockers.entries()) assert.equal((await cage(cli, root, ["gate"], tmp, stopInput(id, at > 0))).status, 2);
+    const fresh = await cage(last, root, ["gate"], tmp, stopInput(id, false));
+    assert.equal(fresh.status, 2);
+    assert.match(fresh.stderr, /^cage gate: blocked/);
+    assert.equal(fs.readFileSync(counter(id), "utf8"), "4");
+    fs.rmSync(counter(id));
+  }
 
   // A stop that passes removes the counter, whichever version counted the blocks.
   for (const [blocker, passer] of [[OLD, NEW], [NEW, OLD]]) {

@@ -115,9 +115,11 @@ export interface CheckOptions {
    * `review: "require"` of each contract without one: the identity of a review diagnostic for the gate. Not part of the report.
    */
   fingerprints?: Map<string, string>;
+  /** Filled, when given, with the current text of each changed locked declaration, by its `E_LOCK_VIOLATION`: the gate's identity of it. */
+  lockMaterial?: Map<Diagnostic, string>;
 }
 
-export function runCheck(options: ImplementationPhaseOptions, phase: Phase, { lockBase, review = "off", compareGuarantees = false, config, staged = false, fingerprints }: CheckOptions = {}): CheckReport {
+export function runCheck(options: ImplementationPhaseOptions, phase: Phase, { lockBase, review = "off", compareGuarantees = false, config, staged = false, fingerprints, lockMaterial }: CheckOptions = {}): CheckReport {
   const root = path.resolve(options.root);
   const design = phase === "lint" ? span("lint", () => checkLint(options, options.lint)) : phase === "design" ? span("design-phase", () => checkDesignPhase(options)) : undefined;
   const result: ImplementationPhaseResult = design ? { ...design, root, reviewScope: options.reviewScope ?? DEFAULT_REVIEW_SCOPE, designSound: !hasErrors(design.diagnostics), linking: null } : span("implementation-phase", () => checkImplementationPhase(options));
@@ -129,7 +131,7 @@ export function runCheck(options: ImplementationPhaseOptions, phase: Phase, { lo
     const lockFile = readLockFile(root);
     diagnostics.push(...lockFile.diagnostics);
     if (lockFile.diagnostics.length === 0 && designsAreSound) {
-      const { violations, unrecorded } = compareLocks(index, lockFile.entries);
+      const { violations, unrecorded } = compareLocks(index, lockFile.entries, lockMaterial);
       diagnostics.push(...violations, ...unrecorded);
     }
     if (lockFile.diagnostics.length === 0 && lockBase !== undefined) {

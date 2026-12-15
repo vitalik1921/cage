@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { NO_RECORD } from "../src/gate-session.ts";
 import { spawnSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -369,7 +370,7 @@ test("lock errors and design errors come with the comparison, the JSON shape is 
   const expected = runCliProcess(BASELINE_CLI, root, ["gate", "--base", "main"], JSON.stringify({ session_id: sessions[0] }));
   const actual = runCliProcess(CANDIDATE_CLI, root, ["gate", "--base", "main"], JSON.stringify({ session_id: sessions[1] }));
   // With a session id and no session-start record the gate is the strict one of 1.0.1, plus its last line saying why.
-  const strictLine = "cage gate: every error blocks: there is no session-start record for this session; the SessionStart hook that `cage init --agent claude` adds keeps one, and then only errors the session brings in block.\n";
+  const strictLine = `cage gate: every error blocks: ${NO_RECORD}.\n`;
   assert.ok(actual.stderr.endsWith(strictLine));
   assert.deepEqual({ status: actual.status, stdout: actual.stdout, stderr: actual.stderr.slice(0, -strictLine.length) }, { status: expected.status, stdout: expected.stdout, stderr: expected.stderr });
   assert.doesNotMatch(actual.stderr, /Compared with|Against main/);

@@ -4,10 +4,11 @@ import os from "node:os";
 import path from "node:path";
 import { runCheck, type CheckOptions } from "./check.ts";
 import { diagnosticIdentity, isError, type Diagnostic } from "./diagnostic.ts";
+import { recordReads } from "./file-view.ts";
 import type { ImplementationPhaseOptions } from "./implementation-phase.ts";
 import { formatGateReport } from "./gate-report.ts";
-import { stateKey, storeState, sweep, usableRecord, type SessionContext, type UsableRecord } from "./gate-session.ts";
-import { takeSnapshot, type Snapshot } from "./gate-snapshot.ts";
+import { delay, stateKey, storeState, sweep, usableRecord, type Identified, type SessionContext, type UsableRecord } from "./gate-session.ts";
+import { fileClock, inputIdentities, inputsUnchanged, takeSnapshot, type Snapshot } from "./gate-snapshot.ts";
 import { span } from "./profile.ts";
 import { plural } from "./report.ts";
 
@@ -40,6 +41,8 @@ export interface HookInput {
   stop_hook_active?: boolean;
   /** `SessionStart` makes the run the session-start record; absent or `Stop`, the gate. */
   hook_event_name?: string;
+  /** Why a session started: `startup`, `resume`, `clear`, `compact` or `fork`. */
+  source?: string;
 }
 
 export interface GateResult {
@@ -52,13 +55,48 @@ export interface GateResult {
 /** The session's side of the gate: where the session started, and what was wrong there. */
 export interface GateSession {
   context: SessionContext;
-  /** How long to wait for a baseline still being computed. */
-  waitMs: number;
+  /** Until when (ms since the epoch) to wait for a baseline still being computed. */
+  deadline: number;
+  /** Internal, for tests: how long a Stop that ran the check waits before its second snapshot. */
+  delayMs?: number;
 }
 
-/** The identities of a report's errors, as the baseline holds them. */
-export function errorIdentities(diagnostics: readonly Diagnostic[], fingerprints: ReadonlyMap<string, string>): string[] {
-  return diagnostics.filter(isError).map((diagnostic) => diagnosticIdentity(diagnostic, (contract) => fingerprints.get(contract)));
+/** What the identity of a diagnostic takes from the run: fingerprints of contracts and the text of changed locks. */
+export interface IdentitySources {
+  fingerprints: Map<string, string>;
+  lockMaterial: Map<Diagnostic, string>;
+}
+
+export const identitySources = (): IdentitySources => ({ fingerprints: new Map(), lockMaterial: new Map() });
+
+/** The identities of a report's errors, as the baseline holds them; source lines are read from the project as it is. */
+export function errorIdentities(root: string, diagnostics: readonly Diagnostic[], sources: IdentitySources): string[] {
+  const files = new Map<string, string[]>();
+  const lineOf = (file: string, line: number) => {
+    let lines = files.get(file);
+    if (lines === undefined) {
+      try {
+        lines = fs.readFileSync(path.resolve(root, file), "utf8").split(/\r?\n/);
+      } catch {
+        lines = [];
+      }
+      files.set(file, lines);
+    }
+    return lines[line - 1] ?? "";
+  };
+  return diagnostics.filter(isError).map((diagnostic) => diagnosticIdentity(diagnostic, {
+    fingerprint: (contract) => sources.fingerprints.get(contract),
+    material: sources.lockMaterial.get(diagnostic),
+    line: diagnostic.file !== undefined && diagnostic.line !== undefined ? lineOf(diagnostic.file, diagnostic.line) : undefined,
+  }));
+}
+
+/** The check of the gate with what identifies its errors and every input it read. */
+export function identifiedCheck(root: string, check: (sources: IdentitySources) => ReturnType<typeof runCheck>): { report: ReturnType<typeof runCheck>; identified: Identified } {
+  const sources = identitySources();
+  // The identities' source lines are read after the check, outside the record: the check read those files already.
+  const { result: report, inputs } = recordReads(() => check(sources));
+  return { report, identified: { errors: errorIdentities(root, report.diagnostics, sources), implementation: report.counts.implementations !== null, inputs } };
 }
 
 /** `3 errors (2 E_REVIEW_STALE, 1 E_TEST_MISSING)`, for identities. */
@@ -103,14 +141,21 @@ export function runGate(options: () => ImplementationPhaseOptions, checkOptions:
   // Where the session started, when the gate can lean on it.
   let usable: UsableRecord | undefined;
   let strict: string | undefined;
-  let now: Snapshot | undefined;
+  let now: { snapshot: Snapshot; clock: bigint } | undefined;
   if (session && input.session_id !== undefined) {
-    const found = span("gate-record", () => usableRecord(session.context, input.session_id!, session.waitMs));
+    const found = span("gate-record", () => usableRecord(session.context, input.session_id!, session.deadline));
     if ("reason" in found) strict = found.reason;
     else {
-      const snapshot = span("gate-snapshot", () => takeSnapshot(root, session.context.exclude));
-      if ("problem" in snapshot) strict = `the project's state cannot be read (${snapshot.problem})`;
-      else if (snapshot.digest === found.record.snapshot) {
+      let clock: bigint | undefined;
+      try {
+        clock = fileClock(os.tmpdir());
+      } catch {
+        // Without the clock no run can be told to have seen one state: strict below.
+      }
+      const snapshot = span("gate-snapshot", () => takeSnapshot(root));
+      if (clock === undefined) strict = "the system temporary directory cannot be written";
+      else if ("problem" in snapshot) strict = `the project's state cannot be read (${snapshot.problem})`;
+      else if (snapshot.digest === found.record.snapshot && span("gate-inputs", () => inputsUnchanged(found.inputs))) {
         // Nothing changed since the start: what was wrong then is all that is wrong now, and it does not block.
         sweep(root);
         fs.rmSync(counter, { force: true });
@@ -120,20 +165,24 @@ export function runGate(options: () => ImplementationPhaseOptions, checkOptions:
       } else if (!found.implementation) strict = "a design error at the session start hid the rest of its check, and the project changed since";
       else {
         usable = found;
-        now = snapshot;
+        now = { snapshot, clock };
       }
     }
   }
 
-  const fingerprints = new Map<string, string>();
-  const report = runCheck(options(), "implementation", usable ? { ...checkOptions, fingerprints } : checkOptions);
-  let blocking = report.diagnostics.filter(isError);
+  let report: ReturnType<typeof runCheck>;
+  let blocking: Diagnostic[];
   const notes: string[] = [];
   if (usable && now) {
-    const identities = errorIdentities(blocking, fingerprints);
+    const checked = identifiedCheck(root, (sources) => runCheck(options(), "implementation", { ...checkOptions, ...sources }));
+    report = checked.report;
+    blocking = report.diagnostics.filter(isError);
+    const identities = checked.identified.errors;
+    if ((session!.delayMs ?? 0) > 0) delay(session!.delayMs!);
     // The check saw one state from start to end: its result is that state's, for the next session that starts there.
-    const after = span("gate-snapshot", () => takeSnapshot(root, session!.context.exclude));
-    if (!("problem" in after) && after.digest === now.digest) storeState(root, stateKey(now.digest, session!.context), identities, report.counts.implementations !== null);
+    const after = span("gate-snapshot", () => takeSnapshot(root));
+    const inputs = inputIdentities(checked.identified.inputs);
+    if (!("problem" in after) && after.digest === now.snapshot.digest) storeState(root, stateKey(now.snapshot.digest, session!.context), checked.identified, inputs, now.clock);
     sweep(root);
     const remaining = new Map<string, number>();
     for (const identity of usable.errors) remaining.set(identity, (remaining.get(identity) ?? 0) + 1);
@@ -150,6 +199,9 @@ export function runGate(options: () => ImplementationPhaseOptions, checkOptions:
     if (before.length > 0) notes.push(`cage gate: ${countByCode(before)} that ${before.length === 1 ? "was" : "were"} there when the session started ${before.length === 1 ? "does" : "do"} not block; \`cage check\` lists them.`);
     const gone = [...remaining.values()].reduce((sum, count) => sum + count, 0);
     if (gone > 0) notes.push(`cage gate: ${plural(gone, "error")} that ${gone === 1 ? "was" : "were"} there when the session started ${gone === 1 ? "is" : "are"} gone.`);
+  } else {
+    report = runCheck(options(), "implementation", checkOptions);
+    blocking = report.diagnostics.filter(isError);
   }
   const tail = (released: boolean) => [...notes, ...(strict !== undefined && (released || blocking.length > 0) ? [`cage gate: every error blocks: ${strict}.`] : [])].map((line) => `${line}\n`).join("");
 
@@ -187,11 +239,12 @@ export function parseHookInput(stdin: string | undefined): HookInput {
   try {
     const value: unknown = JSON.parse(stdin);
     if (typeof value !== "object" || value === null) return {};
-    const { session_id, stop_hook_active, hook_event_name } = value as Record<string, unknown>;
+    const { session_id, stop_hook_active, hook_event_name, source } = value as Record<string, unknown>;
     return {
       ...(typeof session_id === "string" ? { session_id } : {}),
       ...(typeof stop_hook_active === "boolean" ? { stop_hook_active } : {}),
       ...(typeof hook_event_name === "string" ? { hook_event_name } : {}),
+      ...(typeof source === "string" ? { source } : {}),
     };
   } catch {
     return {};

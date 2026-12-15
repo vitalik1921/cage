@@ -3,7 +3,8 @@
 # when the repository has cage projects. Its output is added to the session's context.
 # It also hands the hook's input to `cage gate` for each project, which records where the
 # session started (then the Stop gate blocks only on errors the session brings in); that
-# run prints nothing here: its output and errors are dropped, and it never fails the hook.
+# run prints nothing here: its output and errors are dropped, and it never fails the hook. A cage
+# without --session-start (1.0.x) refuses it at once as a usage error instead of running a check.
 set -u
 . "$(dirname -- "$0")/common.sh"
 
@@ -17,7 +18,7 @@ case $input in
   while IFS= read -r project; do
     command=$(cage_command "$project")
     # $command is word-split on purpose: it may be `npx --yes cage-ts@x` or a CAGE_BIN with arguments.
-    printf '%s' "$input" | $command gate --root "$project" >/dev/null 2>&1 || :
+    printf '%s' "$input" | $command gate --root "$project" --session-start >/dev/null 2>&1 || :
   done <<PROJECTS
 $projects
 PROJECTS

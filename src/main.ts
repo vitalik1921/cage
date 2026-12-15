@@ -11,8 +11,8 @@ import { activateDraft, checkDraft, createDraft, formatDraftReport, type DraftAc
 import { DRAFT_SUFFIX, projectPathArgument } from "./draft-file.ts";
 import { formatGraph, runGraph } from "./graph-command.ts";
 import { formatMigration, migrateGherkin } from "./migrate.ts";
-import { errorIdentities, parseHookInput, runGate } from "./gate.ts";
-import { computeBaseline, DEFAULT_WAIT_MS, noteWorker, startSession, type SessionContext } from "./gate-session.ts";
+import { identifiedCheck, parseHookInput, runGate } from "./gate.ts";
+import { computeBaseline, DEFAULT_WAIT_MS, isWorker, startSession, workerLimit, type SessionContext } from "./gate-session.ts";
 import type { ImplementationPhaseOptions } from "./implementation-phase.ts";
 import { formatInitReport, runInit, type Agent } from "./init.ts";
 import { runLock } from "./lock-command.ts";
@@ -78,9 +78,9 @@ Commands:
                         is still the one the draft was created from. Records no lock and no review
                         Paths are relative to the project root; drafts are never designs for check, gate, lock or review
   gate                  Stop hook for an agent's environment: the full check; only errors block (exit 2,
-                        only blocking diagnostics and guidance on stderr); after 3 blocks in one session the agent may stop. Reads the hook's JSON on stdin.
-                        With "hook_event_name": "SessionStart" it records where the session started (prints nothing, exits 0);
-                        at the stop of that session only the errors the session brought in block
+                        only blocking diagnostics and guidance on stderr); after 3 blocks in one session the agent may stop. Reads the hook's JSON on stdin
+                        With --session-start (the SessionStart hook) it records where the session started, when it starts or
+                        is cleared (prints nothing, exits 0); at the stop of that session only the errors it brought in block
   codes                 What every diagnostic code means and what to do about it; a diagnostic line itself names only the thing and the place
 
 Options:
@@ -94,6 +94,7 @@ Options:
   --files <mode>    review <name...>: changed (default), context (experimental), all or none
   --agent <name>    init: claude, codex or none; may be repeated (claude and codex)
   --test-adapter <name>  init: node:test or vitest (default: vitest when package.json depends on it)
+  --session-start   gate: the SessionStart hook's run (records where the session started; prints nothing, exits 0)
   -h, --help        Show this help
   --version         Show the version
 
@@ -109,9 +110,10 @@ class UsageError extends Error {}
  * @implements Cli
  */
 export function runCli(argv: readonly string[], io: CliIo): number {
-  // A session-start hook's stdout goes into the agent's context and it cannot block: it prints nothing there and ends with 0, whatever happens.
-  if (argv.includes("gate") && parseHookInput(io.stdin).hook_event_name === "SessionStart") {
-    runReporting(argv, { ...io, stdout: () => {} });
+  // A session-start hook's stdout goes into the agent's context, and a failing one is shown to the person as a failure:
+  // it prints nothing and ends with 0, whatever happens.
+  if (argv.includes("gate") && (argv.includes("--session-start") || parseHookInput(io.stdin).hook_event_name === "SessionStart")) {
+    runReporting(argv, { ...io, stdout: () => {}, stderr: () => {} });
     return 0;
   }
   return runReporting(argv, io);
@@ -154,6 +156,7 @@ function run(argv: readonly string[], io: CliIo): number {
         "used-by": { type: "boolean" },
         depth: { type: "string" },
         "max-diagnostics": { type: "string" },
+        "session-start": { type: "boolean" },
         agent: { type: "string", multiple: true },
         "test-adapter": { type: "string" },
         help: { type: "boolean", short: "h" },
@@ -208,6 +211,7 @@ function run(argv: readonly string[], io: CliIo): number {
   if (command !== "check" && command !== "gate" && values["max-diagnostics"] !== undefined) throw new UsageError("--max-diagnostics is an option of the check and gate commands.");
   const maxDiagnostics = parseMaxDiagnostics(values["max-diagnostics"]);
   if (command !== "check" && values.phase !== undefined) throw new UsageError("--phase is an option of the check command.");
+  if (command !== "gate" && values["session-start"]) throw new UsageError("--session-start is an option of the gate command.");
   if (command !== "check" && command !== "gate" && values.base !== undefined) throw new UsageError("--base is an option of the check and gate commands.");
   if (command === "gate" && values.format !== undefined) throw new UsageError("gate has no --format: its report goes to the agent as text.");
   if (command === "gate" && values.staged !== undefined) throw new UsageError("gate has no --staged: the Stop hook checks the working tree; use check --staged for what the next commit holds.");
@@ -295,7 +299,6 @@ function run(argv: readonly string[], io: CliIo): number {
       version: readVersion(),
       config: crypto.createHash("sha256").update(JSON.stringify([values.config ?? null, config, diagnostics.map(({ code, message }) => [code, message])])).digest("hex"),
       base: lockBase === undefined ? null : "sha" in lockBase.revision ? lockBase.revision.sha : `!${lockBase.ref}`,
-      exclude: config.exclude,
     };
     let options: ImplementationPhaseOptions | undefined;
     const gateOptions = () => (options ??= (() => {
@@ -303,30 +306,32 @@ function run(argv: readonly string[], io: CliIo): number {
       const sources = diagnostics.length > 0 ? { implementations: [], tests: [] } : span("discover-sources", () => discoverSources(root, config));
       return { ...scope, sources, testAdapter: config.testAdapter, coverage: config.coverage, examples: config.examples, lint: config.lint, reviewScope: reviewScopeOf(config) };
     })());
-    // The identities of the errors of the state as it is: what a session-start baseline holds.
-    const identify = () => {
-      const fingerprints = new Map<string, string>();
-      const report = runCheck(gateOptions(), "implementation", { lockBase, review: config.review, fingerprints });
-      return { errors: errorIdentities(report.diagnostics, fingerprints), implementation: report.counts.implementations !== null };
-    };
-    // Internal: the background worker a SessionStart started, and the knobs of the tests (documented as internal).
+    // The identities of the errors of the state as it is, with what the check read: what a session-start baseline holds.
+    const identify = () => identifiedCheck(root, (sources) => runCheck(gateOptions(), "implementation", { lockBase, review: config.review, ...sources })).identified;
+    // Internal: the background worker a SessionStart started — only a process that shows the token the start wrote for
+    // it; with any other value the variable is ignored — and the knobs of the tests (documented as internal).
     const env = process.env;
-    const worker = env.CAGE_GATE_WORKER;
-    if (worker !== undefined && worker !== "") {
-      span("gate-worker", () => computeBaseline(context, worker, identify, wholeNumber(env.CAGE_GATE_WORKER_DELAY_MS) ?? 0));
+    const token = env.CAGE_GATE_WORKER;
+    const workerSession = env.CAGE_GATE_SESSION;
+    if (token !== undefined && workerSession !== undefined && isWorker(workerSession, root, token)) {
+      span("gate-worker", () => computeBaseline(context, workerSession, identify, { delayMs: wholeNumber(env.CAGE_GATE_WORKER_DELAY_MS) ?? 0, workers: workerLimit(env.CAGE_GATE_WORKERS) }));
       return 0;
     }
-    if (input.hook_event_name === "SessionStart") {
+    if (values["session-start"] || input.hook_event_name === "SessionStart") {
       const session = input.session_id;
-      span("gate-session-start", () => startSession(context, session, () => {
-        if (session === undefined) return;
-        if (env.CAGE_GATE_SYNC_WORKER === "1") return computeBaseline(context, session, identify);
-        const pid = io.startWorker?.(argv, { CAGE_GATE_WORKER: session });
-        if (pid !== undefined) noteWorker(session, root, pid);
+      span("gate-session-start", () => startSession(context, session, input.source, (token) => {
+        if (env.CAGE_GATE_SYNC_WORKER === "1") {
+          computeBaseline(context, session!, identify, { workers: workerLimit(env.CAGE_GATE_WORKERS) });
+          return process.pid;
+        }
+        return io.startWorker?.(argv.filter((argument) => argument !== "--session-start"), { CAGE_GATE_WORKER: token, CAGE_GATE_SESSION: session! });
       }));
       return 0;
     }
-    const { exitCode, feedback } = span("gate", () => runGate(gateOptions, { lockBase, review: config.review }, input, maxDiagnostics ?? config.maxDiagnostics, { context, waitMs: wholeNumber(env.CAGE_GATE_WAIT_MS) ?? DEFAULT_WAIT_MS }));
+    // The wait for a baseline is bounded by the gate's own budget and by a deadline a caller shares across projects.
+    const waitUntil = wholeNumber(env.CAGE_GATE_WAIT_UNTIL);
+    const deadline = Math.min(Date.now() + (wholeNumber(env.CAGE_GATE_WAIT_MS) ?? DEFAULT_WAIT_MS), waitUntil === undefined ? Infinity : waitUntil * 1000);
+    const { exitCode, feedback } = span("gate", () => runGate(gateOptions, { lockBase, review: config.review }, input, maxDiagnostics ?? config.maxDiagnostics, { context, deadline, delayMs: wholeNumber(env.CAGE_GATE_STOP_DELAY_MS) }));
     if (feedback !== "") io.stderr(feedback);
     return exitCode;
   }

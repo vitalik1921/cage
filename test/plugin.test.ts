@@ -59,6 +59,20 @@ test("the gate hook runs cage gate for each project of the repository and blocks
   assert.deepEqual(hook("gate.sh", repository, JSON.stringify({ session_id: id })), { code: 0, stdout: "", stderr: "" });
 });
 
+test("the gate hook gives all its projects one deadline for the wait for a session-start baseline", (t) => {
+  const repository = scratchDirectory(t, "plugin-projects");
+  for (const project of ["a", "b", "c"]) writeFile(repository, `${project}/.cage/config.json`, JSON.stringify({ version: 1 }));
+  // A cage that notes the deadline it was given and lets the agent stop.
+  const seen = path.join(repository, "seen.txt");
+  writeFile(repository, "cage.sh", `printf '%s\\n' "$CAGE_GATE_WAIT_UNTIL" >> '${seen}'\nsleep 1\n`);
+  const began = Math.floor(Date.now() / 1000);
+  assert.deepEqual(hook("gate.sh", repository, JSON.stringify({ session_id: "deadline" }), { CAGE_BIN: `sh ${path.join(repository, "cage.sh")}` }), { code: 0, stdout: "", stderr: "" });
+  const deadlines = fs.readFileSync(seen, "utf8").trim().split("\n").map(Number);
+  assert.equal(deadlines.length, 3);
+  assert.equal(new Set(deadlines).size, 1, "one deadline for every project, though each ran a second after the other");
+  assert.ok(deadlines[0] >= began + 15 && deadlines[0] <= began + 16, String(deadlines[0] - began));
+});
+
 test("the context hook gives the rules and the command that runs cage for each project", (t) => {
   const repository = copyFixture(t, "vertical");
   writeFile(repository, ".cage/config.json", JSON.stringify({ version: 1 }));
@@ -81,7 +95,7 @@ test("the context hook hands a session start to cage gate for each project and a
   assert.deepEqual(started, plain);
   assert.equal(started.code, 0);
   // The gate recorded where the session started, and its baseline.
-  assert.equal(fs.readdirSync(tmp).filter((name) => name.startsWith("cage-session-")).length, 2);
+  assert.equal(fs.readdirSync(tmp).filter((name) => /^cage-session-[0-9a-f]+-[0-9a-f]+(\.baseline)?\.json$/.test(name)).length, 2);
 });
 
 test("the skills installed in this repository by init are the plugin's, byte for byte", () => {
