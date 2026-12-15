@@ -527,10 +527,10 @@ Feature: Keeping TypeScript specs, code and tests in sync
       Given locks recorded by each version on equal projects committed as the base, and a lock then lifted and recorded by the other version
       When check, lock and check --base of each version read them
       Then the lock files are byte-identical, the reports are the same, and the JSON of check --base differs only by this build's base key
-    Example: every documented configuration key is read alike, and an unknown key is E_CONFIG for both
-      Given configurations with every documented key, with lint off, with an unknown key at the top and inside an object, and with wrong values
+    Example: every documented configuration key is read alike, an unknown key is E_CONFIG for both, and hooks is E_CONFIG for 1.0.1 only
+      Given configurations with every documented key, with lint off, with an unknown key at the top and inside an object, with hooks, and with wrong values
       When check, its lint phase, gate and review of each version read them
-      Then the reports are the same but for the order under review require, where this build lists the review error after the other error, and an unknown key is E_CONFIG with exit 2 that blocks the gate of 1.0.1
+      Then the reports are the same but for the order under review require, where this build lists the review error after the other error, an unknown key and hooks are E_CONFIG with exit 2 that blocks the gate of 1.0.1, and this build prints for hooks what it prints without them but in the gate, which leaves review out as review off does with one line more
     Example: the JSON of check, review, graph and codes and every exit code are 1.0.1's, and check --base adds only its own key and lines
       Given a generated project and the quota project in a repository
       When review, graph, codes and lock print JSON, each kind of exit is provoked, check --staged and --help run, and check --base runs before and after a rule is removed
@@ -934,6 +934,43 @@ Feature: Keeping TypeScript specs, code and tests in sync
       Then one batch fetched them all and no file was fetched alone, byte for byte as a checkout writes them
 
   @Cli
+  Rule: hook-exclusion — `check --staged` leaves out the groups of checks `hooks.preCommit` excludes and `gate` those `hooks.gate` excludes — `coverage`, `review`, `examples`, `lint` — from the full check: an excluded group is not run, and the report is the one with that group's own setting turned off, with one line more in text before the summary naming the block and the groups, in the gate's feedback only when it blocks or lets the agent go with errors, and `scope.excluded` in JSON; designs, types, implementations, test links, locks and the `--base` comparison are never left out; the design phase ignores the exclusions, a lint phase runs whatever they say of the other groups, and `check --staged --phase lint` while `hooks.preCommit` excludes lint is a usage error.
+    Example: each excluded group gives the report of its setting turned off, with one line or key more
+      Given a project where coverage, reviews, Examples and lint each report an error, and copies of it with one group excluded by both hooks or turned off by its own setting
+      When check --staged runs in text and JSON, and the gate stops
+      Then each excluded run's output is the turned-off run's with only the line or the scope key added, and the group's finding is gone; a group already off may be excluded too
+    Example: a passing gate says nothing of what it left out; a released one does
+      Given a gate that excludes every group
+      When it passes, and when an error no group holds blocks it three times and it lets the agent go
+      Then the passing stop prints nothing and the released one ends with the line naming the groups
+    Example: locks hold and the lock base is compared with every group excluded
+      Given every group excluded by both hooks and a recorded lock on a contract
+      When the locked declaration is changed and staged, and then the lock is lifted with its entry
+      Then check --staged and the gate report the lock violation, and with --base the lifted lock
+    Example: the design phase ignores the exclusions and a lint phase that excludes lint is refused
+      Given hooks.preCommit excluding every group, or every group but lint
+      When check --staged runs its design and lint phases, and check its lint phase
+      Then the design phase and a lint phase that runs print what they print without hooks, and the staged lint phase that excludes lint exits 2 with a usage error
+    Example: under the profile an excluded review is not run, and the exclusions are noted
+      Given review excluded by hooks.preCommit and by hooks.gate
+      When check --staged and the gate run with CAGE_PROFILE
+      Then the check ran without the reviews span, the profile notes the block and the groups, and the report counts no reviewed invariant
+
+  @Cli
+  Rule: hook-entry-points — Only `check --staged` reads `hooks.preCommit` and only `gate` reads `hooks.gate`; plain `check`, `check --base`, its design and lint phases, `review`, `graph`, `lock` and `codes` print what they print without `hooks`.
+    Example: plain check, check --base, review, graph and lock print what they print without hooks, and each hook reads only its own block
+      Given the same project with every group excluded by both hooks, by one of them, and without hooks
+      When check, check --base, the phases, review, graph, lock and codes run, check --staged with only hooks.gate and the gate with only hooks.preCommit
+      Then every output and exit code is the one without hooks, and check still reports every group
+
+  @Cli
+  Rule: hook-session-minimum — A Stop never leaves out a group the start of its session did not leave out: with a session-start record only the groups `hooks.gate` excluded both at the start and now stay out, also when a changed configuration makes the gate strict, and a record that is there and cannot be read leaves nothing out; without a record the configuration as it is decides, as it does for `review` itself.
+    Example: a group added to hooks.gate during the session is still run and its new error blocks
+      Given a reviewed project whose session starts with review checked, or with review excluded
+      When the session makes the review stale and adds review, or coverage beside review, to hooks.gate, and when a session without a record does the same
+      Then the Stop blocks on the stale review, or on the undesigned export with review still left out, the control session's Stop passes silently and names the excluded group when another error blocks, and the session without a record leaves review out
+
+  @Cli
   Rule: codes — `codes` prints one line per diagnostic code the harness can emit, with what it means and what to do about it.
     Example: cage codes prints one line per code, what it means and what to do, and takes no options
       Given the complete diagnostic legend
@@ -1002,6 +1039,13 @@ Feature: Keeping TypeScript specs, code and tests in sync
       Given a configuration supplying only selected fields and review dependency depth
       When configuration is loaded
       Then specified values replace defaults and omitted fields including dependency bounds retain their defaults
+
+  @ConfigLoader
+  Rule: hooks-config — `hooks` holds `gate` and/or `preCommit`, each `{ "exclude": [...] }` of `"coverage"`, `"review"`, `"examples"` and `"lint"`; an unknown field inside it, a wrong shape, an unknown group or a group named more than once is an `E_CONFIG` naming the field, and a group whose own setting is off may be named. Without the block the configuration has no `hooks`.
+    Example: a hooks block is read, and each wrong shape, unknown group or repeated group is an E_CONFIG naming it
+      Given configurations with a valid hooks block, with one excluding a group already off, without one, and with each kind of mistake
+      When configuration is loaded and check runs
+      Then the valid block is kept as written, each mistake is one E_CONFIG naming its field with the defaults returned, and check exits 2
 
   @ConfigLoader
   Rule: fields — An unknown field, a wrong type or invalid JSON is an `E_CONFIG` for each problem, and the defaults are returned with it.
@@ -1098,7 +1142,7 @@ export interface LintConfig {
 
 /**
  * @data
- * @description The project's configuration, every field present: the file's values over the defaults.
+ * @description The project's configuration, every field present but `hooks`, which only a file that has it holds: the file's values over the defaults.
  */
 export interface Config {
   version: 1;
@@ -1115,6 +1159,10 @@ export interface Config {
   lint: false | LintConfig;
   reviewDependencies: ReviewDependencies;
   maxDiagnostics: number | "all";
+  hooks?: {
+    gate?: { exclude: ("coverage" | "review" | "examples" | "lint")[] };
+    preCommit?: { exclude: ("coverage" | "review" | "examples" | "lint")[] };
+  };
 }
 
 /**

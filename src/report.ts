@@ -26,6 +26,10 @@ export function formatDiagnostic(diagnostic: Diagnostic): string {
   return lines.join("\n");
 }
 
+/** The line of a run that an entry point's `hooks` narrowed: the groups not run, which block left them out, and where they run. */
+export const formatExcluded = ({ by, groups }: { by: string; groups: readonly string[] }) =>
+  `Not run (excluded by ${by}): ${groups.join(", ")}; cage check runs ${groups.length === 1 ? "it" : "them"}.`;
+
 export const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 
 function countBySeverity(diagnostics: readonly Diagnostic[]) {
@@ -177,7 +181,9 @@ export function formatCheckReport(report: CheckReport, max: number | "all" = "al
   const section = report.base ? baseSection(report.base, max) : { lines: [], summary: "" };
   // Once, before the summary: what was read was the index, not the working tree.
   const staged = scope.staged ? ["Checked the Git index (what the next commit holds), not the working tree."] : [];
-  const lines = [...groups.map((group) => formatGroup(group)), ...formatOmitted({ omitted }), ...section.lines, ...staged];
+  // Once, before the summary: what an entry point's hooks left out, and where it runs.
+  const excluded = scope.excluded ? [formatExcluded(scope.excluded)] : [];
+  const lines = [...groups.map((group) => formatGroup(group)), ...formatOmitted({ omitted }), ...section.lines, ...staged, ...excluded];
   const against = section.summary;
 
   const facts = [plural(scope.designFiles.length, "design")];

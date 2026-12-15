@@ -272,7 +272,13 @@ export function runGate(options: () => ImplementationPhaseOptions, checkOptions:
     blocking = report.diagnostics.filter(isError);
     gateTrace = { answer: "strict" };
   }
-  const tail = (released: boolean) => [...notes, ...(strict !== undefined && (released || blocking.length > 0) ? [`cage gate: every error blocks: ${strict}.`] : [])].map((line) => `${line}\n`).join("");
+  // What `hooks.gate` left out is said where the gate blocks or lets the agent go with errors; a passing gate stays silent.
+  const excluded = report.scope.excluded;
+  const tail = (released: boolean) => [
+    ...notes,
+    ...(excluded !== undefined && (released || blocking.length > 0) ? [`cage gate: not run (excluded by ${excluded.by}): ${excluded.groups.join(", ")}; \`cage check\` runs ${excluded.groups.length === 1 ? "it" : "them"}.`] : []),
+    ...(strict !== undefined && (released || blocking.length > 0) ? [`cage gate: every error blocks: ${strict}.`] : []),
+  ].map((line) => `${line}\n`).join("");
 
   if (blocking.length === 0) {
     fs.rmSync(counter, { force: true });

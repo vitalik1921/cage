@@ -4,7 +4,7 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 import { runCheck } from "./check.ts";
 import { formatCodes } from "./codes.ts";
-import { defaultConfig, isMaxDiagnostics, loadConfig, MAX_DIAGNOSTICS_LIMIT, type Config } from "./config.ts";
+import { defaultConfig, excludedBy, isMaxDiagnostics, loadConfig, MAX_DIAGNOSTICS_LIMIT, withoutGroups, type Config } from "./config.ts";
 import { isError, type Diagnostic } from "./diagnostic.ts";
 import { DESIGN_SUFFIX, discoverDesigns, discoverSources } from "./discovery.ts";
 import { activateDraft, checkDraft, createDraft, formatDraftReport, type DraftAction } from "./draft.ts";
@@ -12,7 +12,7 @@ import { DRAFT_SUFFIX, projectPathArgument } from "./draft-file.ts";
 import { formatGraph, runGraph } from "./graph-command.ts";
 import { formatMigration, migrateGherkin } from "./migrate.ts";
 import { identifiedCheck, parseHookInput, runGate } from "./gate.ts";
-import { claimWorker, computeBaseline, DEFAULT_WAIT_MS, MAX_DELAY_MS, MAX_WAIT_MS, SLOT_WAIT_MS, startSession, workerLimit, type SessionContext } from "./gate-session.ts";
+import { claimWorker, computeBaseline, DEFAULT_WAIT_MS, MAX_DELAY_MS, MAX_WAIT_MS, SLOT_WAIT_MS, startExclusions, startSession, workerLimit, type SessionContext } from "./gate-session.ts";
 import type { ImplementationPhaseOptions } from "./implementation-phase.ts";
 import { formatInitReport, runInit, type Agent } from "./init.ts";
 import { runLock } from "./lock-command.ts";
@@ -22,7 +22,7 @@ import { formatReviewIndexMarkdown, formatReviewMarkdown, runReview, runReviewIn
 import { formatCheckReport, formatLockReport, limitCheckReport } from "./report.ts";
 import { withFileView } from "./file-view.ts";
 import { openStagedView } from "./staged-view.ts";
-import { span } from "./profile.ts";
+import { note, span } from "./profile.ts";
 
 export interface CliIo {
   cwd: string;
@@ -299,15 +299,21 @@ function run(argv: readonly string[], io: CliIo): number {
       version: readVersion(),
       config: crypto.createHash("sha256").update(JSON.stringify([values.config ?? null, config, diagnostics.map(({ code, message }) => [code, message])])).digest("hex"),
       base: lockBase === undefined ? null : "sha" in lockBase.revision ? lockBase.revision.sha : `!${lockBase.ref}`,
+      exclude: excludedBy(config, "gate"),
     };
+    // The groups this run leaves out, each its own setting turned off: what `hooks.gate` excludes, and for a Stop only
+    // what it excluded at the session start as well (set below, before the check runs).
+    let excluded = [...context.exclude!];
+    const narrowed = () => ({ config: withoutGroups(config, excluded), excluded: { by: "hooks.gate", groups: excluded } });
     let options: ImplementationPhaseOptions | undefined;
     const gateOptions = () => (options ??= (() => {
       const scope = scopeOf(root, config, diagnostics);
       const sources = diagnostics.length > 0 ? { implementations: [], tests: [] } : span("discover-sources", () => discoverSources(root, config));
-      return { ...scope, sources, testAdapter: config.testAdapter, coverage: config.coverage, examples: config.examples, lint: config.lint, reviewScope: reviewScopeOf(config) };
+      const run = narrowed().config;
+      return { ...scope, sources, testAdapter: config.testAdapter, coverage: run.coverage, examples: run.examples, lint: run.lint, reviewScope: reviewScopeOf(config) };
     })());
     // The identities of the errors of the state as it is, with what the check read: what a session-start baseline holds.
-    const identify = () => identifiedCheck(root, (sources) => runCheck(gateOptions(), "implementation", { lockBase, review: config.review, ...sources }));
+    const identify = () => identifiedCheck(root, (sources) => runCheck(gateOptions(), "implementation", { lockBase, review: narrowed().config.review, excluded: narrowed().excluded, ...sources }));
     // Internal: the background worker a SessionStart started — a run without hook input that shows the token the
     // start wrote, the first to show it (`claimWorker`); anyone else is the gate — and the knobs of the tests
     // (documented as internal), each capped so that a Stop stays inside the hook's timeout.
@@ -337,7 +343,10 @@ function run(argv: readonly string[], io: CliIo): number {
     // The wait for a baseline is bounded by the gate's own budget and by a deadline a caller shares across projects.
     const waitUntil = wholeNumber(env.CAGE_GATE_WAIT_UNTIL);
     const deadline = Math.min(Date.now() + (capped(env.CAGE_GATE_WAIT_MS, MAX_WAIT_MS) ?? DEFAULT_WAIT_MS), waitUntil === undefined ? Infinity : waitUntil * 1000);
-    const { exitCode, feedback } = span("gate", () => runGate(gateOptions, { lockBase, review: config.review }, input, maxDiagnostics ?? config.maxDiagnostics, { context, deadline, delayMs: capped(env.CAGE_GATE_STOP_DELAY_MS, MAX_DELAY_MS) }));
+    // A change made during the session never narrows its gate: only what was excluded at its start as well stays out.
+    excluded = span("gate-exclusions", () => startExclusions(context, input.session_id));
+    if (excluded.length > 0) note("excluded", { by: "hooks.gate", groups: excluded });
+    const { exitCode, feedback } = span("gate", () => runGate(gateOptions, { lockBase, review: narrowed().config.review, excluded: narrowed().excluded }, input, maxDiagnostics ?? config.maxDiagnostics, { context, deadline, delayMs: capped(env.CAGE_GATE_STOP_DELAY_MS, MAX_DELAY_MS) }));
     if (feedback !== "") io.stderr(feedback);
     return exitCode;
   }
@@ -391,9 +400,17 @@ function runCheckCommand(io: CliIo, root: string, values: { config?: string; bas
   // Review fingerprints skip what the project excludes from its scope, and what it excludes from them on top.
   const reviewScope = { ...config.reviewDependencies, exclude: [...config.exclude, ...config.reviewDependencies.exclude] };
   const phase = values.phase === "lint" ? "lint" : values.phase === "design" ? "design" : "implementation";
+  // A pre-commit run (`--staged`) leaves out what `hooks.preCommit` excludes, from the full check only: the design phase
+  // runs none of the groups, and a lint phase that excludes lint would run nothing.
+  const preCommit = values.staged === true && !refused ? excludedBy(config, "preCommit") : [];
+  if (phase === "lint" && preCommit.includes("lint")) throw new UsageError("check --staged --phase lint runs only lint, which hooks.preCommit excludes: nothing would run.");
+  const excluded = phase === "implementation" ? preCommit : [];
+  if (excluded.length > 0) note("excluded", { by: "hooks.preCommit", groups: excluded });
+  // An excluded group is its own setting turned off, for this run only; the base comparison keeps the configuration as it is.
+  const run = withoutGroups(config, excluded);
   // Design and lint do not look at implementation/test files, so they do not search for them either.
   const sources = phase !== "implementation" || diagnostics.length > 0 ? { implementations: [], tests: [] } : span("discover-sources", () => discoverSources(root, config));
-  const report = span("check", () => runCheck({ ...scope, sources, testAdapter: config.testAdapter, coverage: config.coverage, examples: config.examples, lint: config.lint, reviewScope }, phase, { lockBase, review: config.review, compareGuarantees: true, config, staged: values.staged === true && !refused }));
+  const report = span("check", () => runCheck({ ...scope, sources, testAdapter: config.testAdapter, coverage: run.coverage, examples: run.examples, lint: run.lint, reviewScope }, phase, { lockBase, review: run.review, compareGuarantees: true, config, staged: values.staged === true && !refused, excluded: { by: "hooks.preCommit", groups: excluded } }));
   // What is shown is limited; the exit code is of everything that was found. JSON limits single diagnostics, text groups.
   const max = maxDiagnostics ?? config.maxDiagnostics;
   io.stdout(span("format-report", () => format === "json" ? `${JSON.stringify(limitCheckReport(report, max), null, 2)}\n` : formatCheckReport(report, max)));

@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { CheckReport } from "./check.ts";
+import { CHECK_GROUPS, type CheckGroup } from "./config.ts";
 import { fullIdentity, inputIdentity, inputPath, isInput } from "./file-view.ts";
 import { fileClock, inputContent, inputIdentities, inputsChangedSince, inputsMoved, inputsUnchanged } from "./gate-snapshot.ts";
 import { runGit } from "./project-source.ts";
@@ -12,7 +13,7 @@ import { runGit } from "./project-source.ts";
  *
  * - A **record** per (session, project), written by the SessionStart hook when a session starts or is cleared
  *   (`source` `startup` or `clear`), never on a resume, a compaction or a fork: the file system's clock when the session
- *   started, the cage version, the configuration digest and the `--base` commit. A record that is there is kept, whatever the source, and every SessionStart and Stop that
+ *   started, the cage version, the configuration digest, the groups `hooks.gate` excluded then and the `--base` commit. A record that is there is kept, whatever the source, and every SessionStart and Stop that
  *   uses it marks it used; one unused for `STALE_MS` is swept, and a session that then resumes has none.
  * - A **baseline** per (session, project), written once beside it: the identities of the errors `check` reports for
  *   the recorded state and every input that check read with its identity, or why there are none (`tainted`: the
@@ -66,6 +67,8 @@ export interface SessionContext {
   config: string;
   /** The `--base` commit, `!<ref>` for one that did not resolve, or null without `--base`. */
   base: string | null;
+  /** The groups `hooks.gate` of that configuration excludes: what a session-start record keeps of them. None when absent. */
+  exclude?: readonly CheckGroup[];
 }
 
 /** Inputs as `[absolute path, identity]`. */
@@ -79,6 +82,8 @@ export interface SessionRecord {
   version: string;
   config: string;
   base: string | null;
+  /** The groups `hooks.gate` excluded when the session started: a Stop never leaves out more (`startExclusions`). */
+  exclude: CheckGroup[];
   /** The file system's clock (ns, decimal) when the session started. */
   clock: string;
   /** `contextKey` of version, configuration and base. */
@@ -248,9 +253,9 @@ const isInputs = (value: unknown): value is Inputs =>
 
 function asRecord(value: unknown): SessionRecord | undefined {
   if (!isObject(value)) return undefined;
-  const { kind, format, session, root, version, config, base, clock, key, createdAt } = value;
+  const { kind, format, session, root, version, config, base, exclude, clock, key, createdAt } = value;
   const ok = kind === "cage-gate-session" && format === RECORD_FORMAT && isText(session) && isText(root) && isText(version) && isHex(config, 64)
-    && (base === null || isText(base)) && isText(clock) && /^\d+$/.test(clock) && isHex(key, 32) && isText(createdAt);
+    && (base === null || isText(base)) && Array.isArray(exclude) && exclude.every((group) => (CHECK_GROUPS as readonly unknown[]).includes(group)) && isText(clock) && /^\d+$/.test(clock) && isHex(key, 32) && isText(createdAt);
   return ok ? (value as unknown as SessionRecord) : undefined;
 }
 
@@ -482,7 +487,7 @@ export function startSession(context: SessionContext, session: string | undefine
     const key = contextKey(context);
     const record: SessionRecord = {
       kind: "cage-gate-session", format: RECORD_FORMAT, session, root, version: context.version, config: context.config, base: context.base,
-      clock: String(clock), key, createdAt: new Date().toISOString(),
+      exclude: [...(context.exclude ?? [])], clock: String(clock), key, createdAt: new Date().toISOString(),
     };
     if (!writeOnce(recordFile(session, root), record)) return "kept";
     const base = { kind: "cage-gate-baseline" as const, format: RECORD_FORMAT, session, root, key };
@@ -707,6 +712,21 @@ function loadRecord(session: string, root: string): SessionRecord | { problem: s
   if (record.session !== session || record.root !== root) return { problem: "it is of another session or project" };
   if (record.key !== contextKey(record)) return { problem: "its key does not match its version, configuration and base" };
   return record;
+}
+
+/**
+ * The groups a Stop of `session` leaves out: those `hooks.gate` excludes now (`context.exclude`) that it also excluded
+ * when the session started. A change made during the session never narrows its gate: a group added to the list is
+ * run, also by the strict gate a changed configuration makes. Without a session id or a record, the configuration as
+ * it is decides, as it does for `review`; a record that is there and cannot be read leaves nothing out.
+ */
+export function startExclusions(context: SessionContext, session: string | undefined): CheckGroup[] {
+  const now = [...(context.exclude ?? [])];
+  if (session === undefined || now.length === 0) return now;
+  const record = loadRecord(session, path.resolve(context.root));
+  if (record === undefined) return now;
+  if ("problem" in record) return [];
+  return now.filter((group) => record.exclude.includes(group));
 }
 
 const matches = (record: SessionRecord, context: SessionContext) => record.version === context.version && record.config === context.config && record.base === context.base;

@@ -30,6 +30,40 @@ export interface Config {
    * shows every one.
    */
   maxDiagnostics: number | "all";
+  /**
+   * Groups of checks that one entry point leaves out: `gate` reads `gate`, `check --staged` reads `preCommit`; every other
+   * command ignores it. An excluded group is not run, exactly as its own setting turned off. Absent unless the file has it.
+   */
+  hooks?: Hooks;
+}
+
+/** The groups of checks an entry point may leave out: the configuration keys that already turn each off. */
+export type CheckGroup = "coverage" | "review" | "examples" | "lint";
+
+/** In the order a report names them. */
+export const CHECK_GROUPS: readonly CheckGroup[] = ["coverage", "review", "examples", "lint"];
+
+/** Per entry point, the groups it does not run. */
+export interface Hooks {
+  gate?: { exclude: CheckGroup[] };
+  preCommit?: { exclude: CheckGroup[] };
+}
+
+/** The entry points that read `hooks`. */
+export type Hook = keyof Hooks;
+
+/** The groups `hook` excludes in `config`, in the order of `CHECK_GROUPS`; none without the block. */
+export const excludedBy = (config: Config, hook: Hook): CheckGroup[] => CHECK_GROUPS.filter((group) => config.hooks?.[hook]?.exclude.includes(group) ?? false);
+
+/** The configuration with `groups` turned off by their own settings: what an excluded group means, and all it means. */
+export function withoutGroups(config: Config, groups: readonly CheckGroup[]): Config {
+  return {
+    ...config,
+    coverage: groups.includes("coverage") ? "off" : config.coverage,
+    review: groups.includes("review") ? "off" : config.review,
+    examples: groups.includes("examples") ? "off" : config.examples,
+    lint: groups.includes("lint") ? false : config.lint,
+  };
 }
 
 /**
@@ -146,7 +180,45 @@ const fields: Record<keyof Config, { expected: string; valid: (value: unknown) =
     },
   },
   maxDiagnostics: { expected: `a whole number from 0 to ${MAX_DIAGNOSTICS_LIMIT}, or "all"`, valid: isMaxDiagnostics },
+  // Checked by `validateHooks`, which names the field inside it.
+  hooks: { expected: "", valid: () => true },
 };
+
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+const GROUP_LIST = '"coverage", "review", "examples" or "lint"';
+
+/** What is wrong with `hooks`, one problem a message, each naming the field it is about. */
+function validateHooks(value: unknown): string[] {
+  if (!isObject(value)) return ['"hooks" must be an object with "gate" and/or "preCommit"'];
+  const problems: string[] = [];
+  for (const [hook, entry] of Object.entries(value)) {
+    if (hook !== "gate" && hook !== "preCommit") {
+      problems.push(`unknown field "hooks.${hook}"`);
+      continue;
+    }
+    if (!isObject(entry) || !("exclude" in entry)) {
+      problems.push(`"hooks.${hook}" must be an object with "exclude"`);
+      continue;
+    }
+    for (const name of Object.keys(entry)) if (name !== "exclude") problems.push(`unknown field "hooks.${hook}.${name}"`);
+    const { exclude } = entry;
+    if (!Array.isArray(exclude) || !exclude.every((group) => typeof group === "string")) {
+      problems.push(`"hooks.${hook}.exclude" must be an array of ${GROUP_LIST}`);
+      continue;
+    }
+    const seen = new Set<string>();
+    const repeated = new Set<string>();
+    for (const group of exclude as string[]) {
+      if (!(CHECK_GROUPS as readonly string[]).includes(group)) problems.push(`"hooks.${hook}.exclude" names an unknown group ${JSON.stringify(group)}; expected ${GROUP_LIST}`);
+      else if (seen.has(group) && !repeated.has(group)) {
+        problems.push(`"hooks.${hook}.exclude" names ${JSON.stringify(group)} more than once`);
+        repeated.add(group);
+      }
+      seen.add(group);
+    }
+  }
+  return problems;
+}
 
 function validate(value: unknown): string[] {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return ["not a JSON object"];
@@ -154,6 +226,7 @@ function validate(value: unknown): string[] {
   if (!("version" in value)) problems.push('"version" must be 1');
   for (const [name, fieldValue] of Object.entries(value)) {
     if (name === "lint") { problems.push(...validateLint(fieldValue)); continue; }
+    if (name === "hooks") { problems.push(...validateHooks(fieldValue)); continue; }
     const field = Object.hasOwn(fields, name) ? fields[name as keyof Config] : undefined;
     if (!field) problems.push(`unknown field "${name}"`);
     else if (!field.valid(fieldValue)) problems.push(`"${name}" must be ${field.expected}`);

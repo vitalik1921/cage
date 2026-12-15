@@ -10,7 +10,7 @@ import { checkReviews, type ReviewStatus } from "./review-record.ts";
 import { loadTypeScript, readStrictOptions, type StrictOptions, type TypeScriptInfo } from "./typescript.ts";
 import { span } from "./profile.ts";
 import { compareGuaranteesWithBase, emptyBaseReport, type BaseReport } from "./base-comparison.ts";
-import type { Config } from "./config.ts";
+import type { CheckGroup, Config } from "./config.ts";
 
 export type Phase = "design" | "implementation" | "lint";
 
@@ -32,9 +32,10 @@ export interface CheckReport {
   ok: boolean;
   /**
    * `lockBase`: the Git revision whose locks the lock file was compared with, or null when it was not. `staged`: present,
-   * and true, only when the Git index was checked instead of the working tree (`--staged`).
+   * and true, only when the Git index was checked instead of the working tree (`--staged`). `excluded`: present only when
+   * an entry point's `hooks` block left groups of checks out: which block, and the groups not run.
    */
-  scope: { tsconfig: string; designFiles: string[]; typescript: TypeScriptInfo; compilerOptions: StrictOptions | null; lockBase: string | null; staged?: true };
+  scope: { tsconfig: string; designFiles: string[]; typescript: TypeScriptInfo; compilerOptions: StrictOptions | null; lockBase: string | null; staged?: true; excluded?: Excluded };
   counts: {
     contracts: number | null;
     data: number | null;
@@ -99,6 +100,12 @@ export interface CheckReport {
   base?: BaseReport;
 }
 
+/** The groups of checks an entry point's `hooks` block left out of a run: `by` names the block (`hooks.gate`, `hooks.preCommit`). */
+export interface Excluded {
+  by: string;
+  groups: CheckGroup[];
+}
+
 export interface CheckOptions {
   /** A Git revision, opened when the run began: the lock file is then also compared with the one recorded there, so that a lock cannot be lifted by editing the file. */
   lockBase?: LockBase;
@@ -110,6 +117,8 @@ export interface CheckOptions {
   config?: Config;
   /** Whether the files were read from the Git index (`check --staged`): the report says so, and nothing else changes. */
   staged?: boolean;
+  /** The groups the options already have turned off for an entry point's `hooks`: the report says so, and nothing else changes. */
+  excluded?: Excluded;
   /**
    * Filled, when given, with the material fingerprint as it is now of each contract with a recorded review, and under
    * `review: "require"` of each contract without one: the identity of a review diagnostic for the gate. Not part of the report.
@@ -119,7 +128,7 @@ export interface CheckOptions {
   lockMaterial?: Map<Diagnostic, string>;
 }
 
-export function runCheck(options: ImplementationPhaseOptions, phase: Phase, { lockBase, review = "off", compareGuarantees = false, config, staged = false, fingerprints, lockMaterial }: CheckOptions = {}): CheckReport {
+export function runCheck(options: ImplementationPhaseOptions, phase: Phase, { lockBase, review = "off", compareGuarantees = false, config, staged = false, excluded, fingerprints, lockMaterial }: CheckOptions = {}): CheckReport {
   const root = path.resolve(options.root);
   const design = phase === "lint" ? span("lint", () => checkLint(options, options.lint)) : phase === "design" ? span("design-phase", () => checkDesignPhase(options)) : undefined;
   const result: ImplementationPhaseResult = design ? { ...design, root, reviewScope: options.reviewScope ?? DEFAULT_REVIEW_SCOPE, designSound: !hasErrors(design.diagnostics), linking: null } : span("implementation-phase", () => checkImplementationPhase(options));
@@ -183,6 +192,7 @@ export function runCheck(options: ImplementationPhaseOptions, phase: Phase, { lo
       compilerOptions: compiler ? readStrictOptions(compiler.ts, compiler.options) : null,
       lockBase: configured && lockBase !== undefined ? lockBase.ref : null,
       ...(staged ? { staged: true as const } : {}),
+      ...(excluded && excluded.groups.length > 0 ? { excluded: { by: excluded.by, groups: [...excluded.groups] } } : {}),
     },
     counts: {
       contracts: index?.contracts.length ?? null,
