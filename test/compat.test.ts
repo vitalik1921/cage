@@ -300,7 +300,7 @@ const EVERY_KEY = {
 
 /** @tests Cli
  * @covers compatible-1-0 */
-test("every documented configuration key is read alike, and an unknown key is E_CONFIG for both", async (t) => {
+test("every documented configuration key is read alike, an unknown key is E_CONFIG for both, and hooks is E_CONFIG for 1.0.1 only", async (t) => {
   const tmp = temporary(t);
   const configure = (config: unknown) => {
     const root = copyFixture(t, "quota-gherkin");
@@ -310,7 +310,10 @@ test("every documented configuration key is read alike, and an unknown key is E_
   const every = configure(EVERY_KEY);
   const lintOff = configure({ ...EVERY_KEY, lint: false, maxDiagnostics: "all", testAdapter: "vitest" });
   // A key 1.0.1 does not know, at the top and inside an object: what a later version adds must be opt-in for this reason.
-  const unknown = configure({ ...EVERY_KEY, hooks: { stop: "gate" } });
+  const unknown = configure({ ...EVERY_KEY, policy: { stop: "gate" } });
+  // The one this build knows: the per entry point exclusions, as a person writes them.
+  const hooked = configure({ ...EVERY_KEY, hooks: { gate: { exclude: ["review"] }, preCommit: { exclude: ["review", "lint"] } } });
+  const reviewOff = configure({ ...EVERY_KEY, review: "off" });
   const nested = configure({ ...EVERY_KEY, reviewDependencies: { depth: 2, follow: "all" } });
   const wrong = configure({ ...EVERY_KEY, review: "block", maxDiagnostics: -1 });
   const commands = [["check", "--format", "json", "--max-diagnostics", "all"], ["check"], ["check", "--phase", "lint", "--format", "json"], ["gate"], ["review", "--format", "json"]];
@@ -325,7 +328,7 @@ test("every documented configuration key is read alike, and an unknown key is E_
   assert.deepEqual((JSON.parse(checkEvery.stdout) as { diagnostics: { code: string; severity: string }[] }).diagnostics.map(({ code, severity }) => `${code} ${severity}`), ["W_MODULE_SIZE error", "E_REVIEW_MISSING error"]);
   const oldEvery = await cage(OLD, every, commands[0], tmp);
   assert.deepEqual((JSON.parse(oldEvery.stdout) as { diagnostics: { code: string; severity: string }[] }).diagnostics.map(({ code, severity }) => `${code} ${severity}`), ["E_REVIEW_MISSING error", "W_MODULE_SIZE error"]);
-  for (const [root, field] of [[unknown, 'unknown field "hooks"'], [nested, '"reviewDependencies" must be']] as const) {
+  for (const [root, field] of [[unknown, 'unknown field "policy"'], [hooked, 'unknown field "hooks"'], [nested, '"reviewDependencies" must be']] as const) {
     const run = await cage(OLD, root, ["check", "--format", "json"], tmp);
     assert.equal(run.status, 2);
     const { diagnostics } = JSON.parse(run.stdout) as { diagnostics: { code: string; message: string }[] };
@@ -336,6 +339,14 @@ test("every documented configuration key is read alike, and an unknown key is E_
     assert.equal(gate.status, 2);
     assert.ok(gate.stderr.includes("E_CONFIG"), gate.stderr);
   }
+  // This build reads hooks: every command but the gate prints what it prints without them, and the gate leaves review
+  // out as "review": "off" does, with one line saying so.
+  const [withHooks, without] = await Promise.all([hooked, every].map((root) => Promise.all(commands.filter(([name]) => name !== "gate").map((args) => cage(NEW, root, args, tmp)))));
+  assert.deepEqual(withHooks, without);
+  const [narrowed, off] = await Promise.all([hooked, reviewOff].map((root) => cage(NEW, root, ["gate"], tmp, stopInput(session()))));
+  assert.equal(narrowed.status, 2);
+  assert.ok(narrowed.stderr.endsWith("cage gate: not run (excluded by hooks.gate): review; `cage check` runs it.\n"), narrowed.stderr);
+  assert.deepEqual({ ...narrowed, stderr: narrowed.stderr.replace("cage gate: not run (excluded by hooks.gate): review; `cage check` runs it.\n", "") }, off);
 });
 
 const generator = path.join(import.meta.dirname, "..", "scripts", "generate-project.mjs");
