@@ -83,6 +83,15 @@ export interface Quota {
 
 Use `@family` for promises shared by several implementations, and one concrete `@contract extends Family` per implementation. A memberless family allows children with different signatures. Each concrete child needs its own `@implements`, test links and review, including inherited rules. Put family rules on its carrier; shared Examples need links for each concrete child. Do not merge implementations under one concrete contract or duplicate its invariant set in each child.
 
+### Names and rules across modules
+
+Before changing contracts, or adding one next to those it will use, run `cage context <Name…>` for them (or `cage context --files <changed files…>`): it prints the sections of `.cage/context.md` that link it, its rules with linked tests, direct dependencies and consumers, its module's Glossary terms and the shared `.cage/glossary.md` entries the prose links, with aliases and recorded distinctions. Read `.cage/glossary.md` too when it exists. The CLI compares no meanings; you do:
+
+- Compare each concept you add or change — a contract, a `@data` type, a Glossary term, a Rule — with the existing ones by meaning, not spelling: what identifies it (ID, key), who owns it (module, contract), its lifecycle (what creates, changes and ends it), and for a rule its conditions and outcome. Look both ways: two names for one thing (`Tenant` here and `Workspace` there with the same owner, ID and lifecycle), and one name for two things. Look for rules with opposite outcomes under the same conditions (one allows delivery after a pause, another forbids it).
+- Identical wording does not make two names one thing; different wording of one name is no conflict by itself; one name qualified in different domains (`Billing.Account`, `Mail.Account`) is allowed.
+- Raise only a grounded finding: two sources (`path:line` each), a concrete scenario where they meet or contradict, and a proposed action (an alias, a `Distinct from:` entry, a qualified name, rules to reconcile). Where owner, ID, lifecycle or a condition is not stated, ask an open question instead of proposing.
+- Never rename an API, merge types or change a rule because of a finding: whether two names are one thing is the domain owner's decision. Once a person decides, record it in `.cage/glossary.md` (`- Aliases: Tenant` under the entry, or `- Distinct from: Billing.Account — reason`), so it is in the context next time. A decision recorded there is closed: raise it again only when its grounds changed.
+
 Rules of a `ts design` block:
 
 - Only `import type` and exported `interface` / `type`. No classes, functions, values, `enum`, namespaces, `import()` types, `/// <reference>`.
@@ -127,4 +136,4 @@ Drafts are never designs: `cage check` and the gate ignore them, and no code may
 
 ## 4. Report
 
-Say which contracts you wrote, which invariants, which files you put in `.cageignore` and why, and what is in "Open questions". The design is reviewed next (`cage review`); write it so that a stranger can judge it.
+Say which contracts you wrote, which invariants, which files you put in `.cageignore` and why, what is in "Open questions", and the findings and open questions about names and rules, each with its sources. The design is reviewed next (`cage review`); write it so that a stranger can judge it.

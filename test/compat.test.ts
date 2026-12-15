@@ -550,13 +550,23 @@ function withSessionStart(settings: string): unknown {
 /** The rules for an agent in CLAUDE.md and AGENTS.md: this build's say what blocks with a session-start record. */
 const RULES = [path.join(path.dirname(OLD), "..", "plugin", "rules.md"), path.join(import.meta.dirname, "..", "plugin", "rules.md")].map((file) => fs.readFileSync(file, "utf8").split("\n"));
 
-/** Files 1.0.1's init wrote, with its rules for an agent replaced by this build's, line for line. */
+/** The skills `init` copies, as 1.0.1 ships them and as this build does: this build's compare names and rules across modules. */
+const SKILL_TEXTS = new Map(["cage-design", "cage-review"].map((name) => [name, [path.dirname(OLD), import.meta.dirname].map((root) => fs.readFileSync(path.join(root, "..", "plugin", "skills", name, "SKILL.md"), "utf8"))] as const));
+
+/** Files 1.0.1's init wrote, with its rules for an agent replaced by this build's, line for line, and each skill it copied — 1.0.1's exactly — by this build's. */
 function withNewRules(written: Record<string, string>): Record<string, string> {
   const [before, after] = RULES;
   assert.equal(after.length, before.length);
   const changed = before.map((line, index) => [line, after[index]] as const).filter(([line, next]) => line !== next);
   assert.ok(changed.length > 0);
-  return Object.fromEntries(Object.entries(written).map(([file, text]) => [file, changed.reduce((result, [line, next]) => result.replace(line, next), text)]));
+  return Object.fromEntries(Object.entries(written).map(([file, text]) => {
+    const skill = /^\.(?:claude|agents)\/skills\/([^/]+)\/SKILL\.md$/.exec(file);
+    if (skill === null) return [file, changed.reduce((result, [line, next]) => result.replace(line, next), text)];
+    const [shipped, current] = SKILL_TEXTS.get(skill[1]) ?? assert.fail(`an unknown skill ${file}`);
+    assert.equal(text, shipped, `${file} is not the skill 1.0.1 ships`);
+    assert.notEqual(current, shipped);
+    return [file, current];
+  }));
 }
 
 const INIT_LINE_OLD = "init: Stop gate for claude and codex.\n";
@@ -570,7 +580,7 @@ test("the hooks 1.0.1's init wrote run this build's gate with the same exit code
   const [byOld, byNew] = [uninitialised(t, OLD), uninitialised(t, NEW)];
   const [oldInit, newInit] = await Promise.all([cage(OLD, byOld, AGENTS, tmp), cage(NEW, byNew, AGENTS, tmp)]);
   assert.equal(oldInit.status, 0, oldInit.stdout);
-  // The same report but for the line that names the hooks; the same files but for the SessionStart entry.
+  // The same report but for the line that names the hooks; the same files but for the SessionStart entry, the rules and the skills.
   assert.deepEqual([newInit.status, newInit.stdout, newInit.stderr], [oldInit.status, oldInit.stdout.replace(INIT_LINE_OLD, INIT_LINE_NEW), oldInit.stderr]);
   const written = files(byOld);
   const { [".claude/settings.json"]: newSettings, ...newRest } = files(byNew);
