@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
 import { BASELINE_CLI, CANDIDATE_CLI, jsonWithReviewErrorsAfterOthers, reviewErrorsAfterOthersInText } from "./baseline-compare.ts";
@@ -19,8 +20,30 @@ const LOCK_FILE = ".cage/lock.json";
 
 interface Run { status: number | null; stdout: string; stderr: string }
 
+/**
+ * How many processes run at once. A cell may start some fifty CLIs together, each with a compiler loaded (about 150 MB
+ * apiece): unbounded, that is more memory than a small CI runner or container has, and a test that waits on swapping
+ * processes says nothing about either version. No cell depends on two runs overlapping.
+ */
+const PROCESSES = Math.max(2, os.availableParallelism());
+let running = 0;
+const waiting: (() => void)[] = [];
+
 /** A process with its stdin, environment and working directory; never a shell unless the command is one. */
-function exec(file: string, args: readonly string[], options: { cwd: string; env?: Record<string, string>; stdin?: string }): Promise<Run> {
+async function exec(file: string, args: readonly string[], options: { cwd: string; env?: Record<string, string>; stdin?: string }): Promise<Run> {
+  // A slot is handed from a process that ends to the next waiting one, so that no more than `PROCESSES` ever run.
+  if (running < PROCESSES) running++;
+  else await new Promise<void>((resume) => waiting.push(resume));
+  try {
+    return await spawned(file, args, options);
+  } finally {
+    const next = waiting.shift();
+    if (next) next();
+    else running--;
+  }
+}
+
+function spawned(file: string, args: readonly string[], options: { cwd: string; env?: Record<string, string>; stdin?: string }): Promise<Run> {
   return new Promise((resolve, reject) => {
     const child = spawn(file, args, { cwd: options.cwd, env: { ...process.env, ...options.env }, stdio: ["pipe", "pipe", "pipe"] });
     let stdout = "";
@@ -45,7 +68,7 @@ function temporary(t: TestContext): string {
 const cage = (cli: string, root: string, args: readonly string[], tmp: string, stdin = "") =>
   exec(process.execPath, [cli, ...args, "--root", root], { cwd: root, env: { TMPDIR: tmp }, stdin });
 
-/** Both CLIs on the same project, at once. */
+/** Both CLIs on the same project, at once as far as `PROCESSES` allows. */
 const both = (root: string, args: readonly string[], tmp: string, stdin = "") => Promise.all([cage(OLD, root, args, tmp, stdin), cage(NEW, root, args, tmp, stdin)]);
 
 /**
