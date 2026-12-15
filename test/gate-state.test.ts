@@ -368,12 +368,13 @@ describe("the gate takes a project as unchanged only when nothing that could cha
     assert.match(stop(third, tmp, "q3").stderr, /^cage gate: nothing changed since the session started/);
 
     // Stale: a live process that took the slot longer ago than a worker may run (pid 1 after a reboot, a reused
-    // id), or a process that is gone — the next worker takes it over at once.
+    // id), or a process that is gone — the next worker takes it over at once. Its wait for a slot is cut to 3 s, so a
+    // slot not taken over fails the worker within seconds instead of after the ten-minute wait.
     for (const [pid, age] of [[1, MAX_WORKER_MS + 60_000], [process.pid, MAX_WORKER_MS + 60_000], [2 ** 22 + 12345, 0]] as const) {
       const project = repository(t, { version: 1, review: "off" });
       lock(pid, Date.now() - age);
       const taken = Date.now();
-      assert.equal(start(project, tmp, `stale-${pid}`, { ...one, CAGE_GATE_SYNC_WORKER: "1" }).code, 0);
+      assert.equal(start(project, tmp, `stale-${pid}`, { ...one, CAGE_GATE_SYNC_WORKER: "1", CAGE_GATE_SLOT_WAIT_MS: "3000" }).code, 0);
       assert.ok(Date.now() - taken < 30_000, "not queued");
       assert.equal(JSON.parse(fs.readFileSync(recordOf(tmp, `stale-${pid}`).replace(/\.json$/, ".baseline.json"), "utf8")).status, "complete");
       assert.deepEqual(slots(), []);

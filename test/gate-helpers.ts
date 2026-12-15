@@ -43,7 +43,7 @@ function environment(tmp: string, env: Record<string, string>): NodeJS.ProcessEn
   return environment;
 }
 
-const INTERNAL = ["CAGE_PROFILE", "CAGE_GATE_WORKER", "CAGE_GATE_SESSION", "CAGE_GATE_SYNC_WORKER", "CAGE_GATE_WAIT_MS", "CAGE_GATE_WAIT_UNTIL", "CAGE_GATE_WORKERS", "CAGE_GATE_WORKER_DELAY_MS", "CAGE_GATE_STOP_DELAY_MS"];
+const INTERNAL = ["CAGE_PROFILE", "CAGE_GATE_WORKER", "CAGE_GATE_SESSION", "CAGE_GATE_SYNC_WORKER", "CAGE_GATE_WAIT_MS", "CAGE_GATE_WAIT_UNTIL", "CAGE_GATE_WORKERS", "CAGE_GATE_SLOT_WAIT_MS", "CAGE_GATE_WORKER_DELAY_MS", "CAGE_GATE_STOP_DELAY_MS"];
 
 /** The same as `gate`, without waiting: the test acts while it runs. */
 export function gateAsync(root: string, tmp: string, input: object, env: Record<string, string> = {}, ...args: string[]): Promise<Run> {

@@ -307,6 +307,9 @@ export function viewSystem(ts: TypeScript, view: FileView): ts.System {
  * A recursive listing as `recordReads` notes it: every directory the expansion of `include` visits, learnt by running
  * the port of the compiler's expansion (`tsconfig-matcher.ts`) over the disk with a recorder. The run still uses the
  * compiler's own result; when the port lists other files than the compiler did, the recorded inputs are not trusted.
+ * A relative `directory` is resolved against `process.cwd()`, as the compiler's: `ts.sys.readDirectory` passes
+ * `process.cwd()` to its `matchFiles`, the default compiler host's `readDirectory` is the system's, and `viewSystem`
+ * passes `process.cwd()` too — so the port and the listing it checks cannot start from different directories.
  */
 function noteListing(caseSensitive: boolean, listed: readonly string[], directory: string, extensions: readonly string[] | undefined, excludes: readonly string[] | undefined, includes: readonly string[] | undefined, depth: number | undefined): void {
   const realpath = (file: string) => {

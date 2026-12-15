@@ -12,7 +12,7 @@ import { DRAFT_SUFFIX, projectPathArgument } from "./draft-file.ts";
 import { formatGraph, runGraph } from "./graph-command.ts";
 import { formatMigration, migrateGherkin } from "./migrate.ts";
 import { identifiedCheck, parseHookInput, runGate } from "./gate.ts";
-import { claimWorker, computeBaseline, DEFAULT_WAIT_MS, MAX_DELAY_MS, MAX_WAIT_MS, startSession, workerLimit, type SessionContext } from "./gate-session.ts";
+import { claimWorker, computeBaseline, DEFAULT_WAIT_MS, MAX_DELAY_MS, MAX_WAIT_MS, SLOT_WAIT_MS, startSession, workerLimit, type SessionContext } from "./gate-session.ts";
 import type { ImplementationPhaseOptions } from "./implementation-phase.ts";
 import { formatInitReport, runInit, type Agent } from "./init.ts";
 import { runLock } from "./lock-command.ts";
@@ -320,14 +320,14 @@ function run(argv: readonly string[], io: CliIo): number {
     };
     const hookInput = (io.stdin ?? "").trim() !== "";
     if (!hookInput && !values["session-start"] && token !== undefined && workerSession !== undefined && claimWorker(workerSession, root, token)) {
-      span("gate-worker", () => computeBaseline(context, workerSession, identify, { delayMs: capped(env.CAGE_GATE_WORKER_DELAY_MS, MAX_DELAY_MS) ?? 0, workers: workerLimit(env.CAGE_GATE_WORKERS) }));
+      span("gate-worker", () => computeBaseline(context, workerSession, identify, { delayMs: capped(env.CAGE_GATE_WORKER_DELAY_MS, MAX_DELAY_MS) ?? 0, workers: workerLimit(env.CAGE_GATE_WORKERS), slotWaitMs: capped(env.CAGE_GATE_SLOT_WAIT_MS, SLOT_WAIT_MS) }));
       return 0;
     }
     if (values["session-start"] || input.hook_event_name === "SessionStart") {
       const session = input.session_id;
       span("gate-session-start", () => startSession(context, session, input.source, (token) => {
         if (env.CAGE_GATE_SYNC_WORKER === "1") {
-          if (claimWorker(session!, root, token)) computeBaseline(context, session!, identify, { workers: workerLimit(env.CAGE_GATE_WORKERS) });
+          if (claimWorker(session!, root, token)) computeBaseline(context, session!, identify, { workers: workerLimit(env.CAGE_GATE_WORKERS), slotWaitMs: capped(env.CAGE_GATE_SLOT_WAIT_MS, SLOT_WAIT_MS) });
           return process.pid;
         }
         return io.startWorker?.(argv.filter((argument) => argument !== "--session-start"), { CAGE_GATE_WORKER: token, CAGE_GATE_SESSION: session! });

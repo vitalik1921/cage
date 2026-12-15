@@ -43,7 +43,7 @@ export const DEFAULT_WAIT_MS = 15_000;
 /** Workers of one user that compute at once, unless `CAGE_GATE_WORKERS` says otherwise (internal). */
 export const DEFAULT_WORKERS = 2;
 /** How long a queued worker waits for a slot before it gives up and the session's gate is strict. */
-const SLOT_WAIT_MS = 10 * 60 * 1000;
+export const SLOT_WAIT_MS = 10 * 60 * 1000;
 /**
  * The longest a worker may compute: a slot older than this is stale whatever process holds its id (a reused id, or
  * pid 1 after a reboot), a Stop no longer waits for its worker, and a worker that ran longer writes a failed baseline.
@@ -499,7 +499,7 @@ function releaseSlot(slot: { file: string; nonce: string }): void {
  * trusted). Waits for a worker slot first, its claim saying so. `delayMs` holds it before the second snapshot
  * (internal, for tests).
  */
-export function computeBaseline(context: SessionContext, session: string, check: () => Identified, options: { delayMs?: number; workers?: number } = {}): void {
+export function computeBaseline(context: SessionContext, session: string, check: () => Identified, options: { delayMs?: number; workers?: number; slotWaitMs?: number } = {}): void {
   const root = path.resolve(context.root);
   const record = loadRecord(session, root);
   if (!record || "problem" in record) return;
@@ -519,7 +519,7 @@ export function computeBaseline(context: SessionContext, session: string, check:
     }
   };
   if (!matches(record, context)) return fail("the worker ran with another version, configuration or base");
-  const slot = takeSlot(options.workers ?? DEFAULT_WORKERS, SLOT_WAIT_MS, () => claim("queued"));
+  const slot = takeSlot(options.workers ?? DEFAULT_WORKERS, Math.min(options.slotWaitMs ?? SLOT_WAIT_MS, SLOT_WAIT_MS), () => claim("queued"));
   if (slot === undefined) return fail("no worker slot came free");
   claim("running");
   const began = Date.now();
