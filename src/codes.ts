@@ -40,7 +40,7 @@ export const CODES: Record<string, { means: string; then: string }> = {
   E_REFERENCE_UNKNOWN: { means: "@uses, @implements, @tests, @covers or a verdict names a contract or invariant that does not exist", then: "fix the name" },
   E_REFERENCE_AMBIGUOUS: { means: "a test is tagged for two contracts that both have the invariant @covers names", then: "give the test its own @tests naming one contract" },
   E_CONTEXT_LINK: { means: "a cage: link in .cage/context.md is empty, is not a name, or names no contract, family or data type, or several", then: "fix the link; the navigation document promises nothing, it only points" },
-  E_GLOSSARY: { means: ".cage/glossary.md has a heading that is no term ID, an alias that is no name, an ID or alias claimed twice in one namespace, or a Distinct from: that names no single other entry", then: "fix the entry; definitions are never compared, only names" },
+  E_GLOSSARY: { means: ".cage/glossary.md has a heading that is no term ID, an alias that is no name, a field out of place, an ID or alias claimed twice in one namespace (also in another case), or a Distinct from: that names no single other entry", then: "fix the entry; definitions are never compared, only names" },
   E_TERM_LINK: { means: "a term: link in .cage/glossary.md, .cage/context.md or design prose is empty, is not a term ID, or names no entry of .cage/glossary.md, or several", then: "fix the link, or add the term or alias to .cage/glossary.md" },
   E_NO_CONTRACTS: { means: "the designs declare data types only", then: "mark the interfaces the code implements @contract" },
   W_NO_INVARIANTS: { means: "a contract promises no rule; only its types are checked", then: "write @invariant rules, each with a linked test" },

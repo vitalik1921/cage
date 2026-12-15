@@ -3,8 +3,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, test, type TestContext } from "node:test";
 import type { ContextReport } from "../src/context-command.ts";
-import { parseGlossary, resolveTerm } from "../src/glossary.ts";
-import { cli, cliWithStdin, contract, designFile, designProject, find, readFile, scratchDirectory, snapshot, writeFile } from "./helpers.ts";
+import { parseGlossary, resolveTerm, validateGlossary } from "../src/glossary.ts";
+import { MAIL, QUOTA as VERTICAL_QUOTA, cli, cliWithStdin, contract, copyFixture, designFile, designProject, editFile, find, readFile, scratchDirectory, snapshot, writeFile } from "./helpers.ts";
 
 const GLOSSARY = ".cage/glossary.md";
 const NAV = ".cage/context.md";
@@ -318,10 +318,10 @@ describe("the shared glossary in context", () => {
       "",
       `- Send: one message to one recipient. (${QUOTA}:${place(root, QUOTA, "- **Send**").line}:1)`,
       `- Billing.Account (shared, ${GLOSSARY}:11:1):`,
-      "  Who pays.",
+      "  > Who pays.",
       `- Workspace (shared, ${GLOSSARY}:3:1):`,
-      "  The unit a customer pays for.",
-      "  It holds projects and members.",
+      "  > The unit a customer pays for.",
+      "  > It holds projects and members.",
       "  - aliases: Tenant",
       "  - distinct from Billing.Account: an account pays; a workspace is what is paid for",
       "",
@@ -400,5 +400,190 @@ describe("the shared glossary is not material", () => {
       assert.equal(run.code, 2, args.join(" "));
       assert.deepEqual(json<{ diagnostics: Located[] }>(run).diagnostics.filter(({ code }) => code === "E_ENVIRONMENT").map(({ file }) => file), [GLOSSARY]);
     }
+    // context stops there: no context is made, and nothing but the error is said.
+    const report = json<ContextReport>(cli(root, "context", "Quota", "--format", "json"));
+    assert.deepEqual({ ...report, diagnostics: report.diagnostics.map(({ code, file }) => ({ code, file })) }, {
+      schemaVersion: 1, command: "context", ok: false, complete: false, query: { names: ["Quota"] }, navigation: null, modules: [], contracts: [],
+      diagnostics: [{ code: "E_ENVIRONMENT", file: GLOSSARY }],
+    });
+    const text = cli(root, "context", "Quota");
+    assert.equal(text.code, 2);
+    assert.match(text.stdout, /^E_ENVIRONMENT: cannot read \.cage\/glossary\.md: [^\n]+\ncontext: Quota: not available\n$/);
+  });
+});
+
+/** @tests Cli */
+describe("the shared glossary, its edges", () => {
+  /** @covers glossary-format */
+  test("fields are read in any case, plain or bold, a distinction may be a link, an alias listed twice or as the entry's own name is taken once, and a CRLF definition gets LF", () => {
+    const cafe = "Café";
+    const text = [
+      "## Workspace", "", "Line one.", "Line two.", "",
+      "- ALIASES: Tenant, Tenant, Workspace",
+      "- **Distinct from:** [Billing.Account](term:Billing.Account) — pays",
+      "",
+      "## Billing.Account", "", "Who pays.", "",
+      "- **Aliases**: Payer",
+      "- distinct FROM: Tenant (an alias)",
+      "",
+      `## ${cafe}`, "", "A place, its name with a combining mark.", "",
+    ].join("\r\n");
+    const glossary = parseGlossary(text);
+    const at = (needle: string, offset = 0) => {
+      const position = find(text, needle);
+      return { file: GLOSSARY, line: position.line, column: position.column + offset };
+    };
+    assert.deepEqual(glossary.problems, []);
+    assert.deepEqual(glossary.entries.map(({ id, definition, aliases, distinctFrom }) => ({ id, definition, aliases, distinctFrom })), [
+      {
+        id: "Workspace", definition: "Line one.\nLine two.",
+        aliases: [{ name: "Tenant", location: at("Tenant, Tenant") }],
+        distinctFrom: [{ target: "Billing.Account", reason: "pays", location: at("[Billing.Account]") }],
+      },
+      {
+        id: "Billing.Account", definition: "Who pays.",
+        aliases: [{ name: "Payer", location: at("Payer") }],
+        distinctFrom: [{ target: "Tenant", reason: "an alias", location: at("Tenant (an alias)") }],
+      },
+      { id: cafe, definition: "A place, its name with a combining mark.", aliases: [], distinctFrom: [] },
+    ]);
+    // The distinction's link is its target, checked as one: not a second time as a link.
+    assert.deepEqual(glossary.links, []);
+    assert.deepEqual(validateGlossary(glossary), []);
+    assert.deepEqual(resolveTerm(glossary, "Tenant").map((entry) => entry.id), ["Workspace"]);
+  });
+
+  /** @covers glossary-structure */
+  test("a field out of place, a field item of more than one paragraph and a distinction of several entries are E_GLOSSARY at their places", (t) => {
+    const text = [
+      "## Workspace", "", "What a customer pays for.", "",
+      "Aliases: Tenant", "",
+      "- An ordinary item", "  - **Aliases:** Org",
+      "- Aliases: Team", "", "  More text.", "",
+      "- Distinct from: Customer, Member",
+      "- Distinct from: Shared",
+      "",
+      "## Customer", "", "Who signs.", "", "- Aliases: Shared", "",
+      "## Member", "", "A person.", "", "- Aliases: Shared", "",
+    ].join("\n");
+    const root = project(t, { glossary: text });
+    assert.deepEqual(diagnostics(root).map(brief), [
+      { code: "E_GLOSSARY", message: "`Workspace`: `Aliases:` is no field here: a field must be a top-level list item of the entry", ...place(root, GLOSSARY, "Aliases: Tenant") },
+      { code: "E_GLOSSARY", message: "`Workspace`: `Aliases:` is no field here: a field must be a top-level list item of the entry", ...place(root, GLOSSARY, "**Aliases:** Org") },
+      { code: "E_GLOSSARY", message: "`Workspace`: `Aliases:` holds one paragraph; write the rest on its line, or in the definition", ...place(root, GLOSSARY, "More text.") },
+      { code: "E_GLOSSARY", message: "`Workspace`: `Distinct from:` names one entry per item; write one item for each", ...place(root, GLOSSARY, "Customer, Member") },
+      { code: "E_GLOSSARY", message: "`Workspace`: `Distinct from: Shared` names 2 entries", ...place(root, GLOSSARY, "- Distinct from: Shared", "- Distinct from: ".length) },
+      { code: "E_GLOSSARY", message: "alias `Shared` of `Member` is an alias of `Customer` too, in the global namespace", file: GLOSSARY, line: text.split("\n").lastIndexOf("- Aliases: Shared") + 1, column: "- Aliases: ".length + 1 },
+    ]);
+  });
+
+  /** @covers glossary-structure */
+  test("a third claim of a name relates every earlier one, names that differ only in case are E_GLOSSARY, and a link's case counts", (t) => {
+    const text = [
+      "## Workspace", "", "Paid for.", "", "- Aliases: Tenant", "",
+      "## Customer", "", "Signs.", "", "- Aliases: Tenant", "",
+      "## Member", "", "Works.", "", "- Aliases: Tenant", "",
+      "## workspace", "", "Lower case.", "",
+    ].join("\n");
+    const lines = text.split("\n");
+    const alias = (n: number) => ({ file: GLOSSARY, line: lines.map((line, i) => [line, i] as const).filter(([line]) => line === "- Aliases: Tenant")[n][1] + 1, column: "- Aliases: ".length + 1 });
+    const root = project(t, { glossary: text, navigation: "# Platform\n\nSee the [workspace](term:WORKSPACE) of the [Quota](cage:Quota).\n" });
+    const found = diagnostics(root);
+    assert.deepEqual(found.map(brief), [
+      { code: "E_TERM_LINK", message: "`term:WORKSPACE`: no such term in .cage/glossary.md", ...place(root, NAV, "[workspace]") },
+      { code: "E_GLOSSARY", message: "alias `Tenant` of `Customer` is an alias of `Workspace` too, in the global namespace", ...alias(1) },
+      { code: "E_GLOSSARY", message: "alias `Tenant` of `Member` is an alias of `Workspace` too, in the global namespace", ...alias(2) },
+      { code: "E_GLOSSARY", message: "term ID `workspace` differs only in case from `Workspace`", ...place(root, GLOSSARY, "## workspace") },
+    ]);
+    assert.deepEqual(found[2].related, [{ message: "alias Tenant of Workspace", ...alias(0) }, { message: "alias Tenant of Customer", ...alias(1) }]);
+    assert.deepEqual(found[3].related, [{ message: "entry Workspace", ...place(root, GLOSSARY, "## Workspace") }]);
+  });
+
+  /** @covers glossary-structure */
+  test("a heading made by a line of dashes and front matter are E_GLOSSARY that say why", () => {
+    const frontMatter = parseGlossary("---\ntitle: Glossary\n---\n\n## Workspace\n\nPaid for.\n");
+    assert.deepEqual(frontMatter.problems.map(({ message, line, column }) => ({ message, line, column })), [
+      { message: "`## title: Glossary`: not a term ID; write Name or Namespace.Name, letters, digits, _ and -; front matter is not supported: a `---` line under text makes the text a heading", line: 2, column: 1 },
+    ]);
+    assert.deepEqual(frontMatter.entries.map(({ id }) => id), ["Workspace"]);
+    const setext = parseGlossary("## Workspace\n\nWhat is paid for\n---\n");
+    assert.deepEqual(setext.problems.map(({ message, line, column }) => ({ message, line, column })), [
+      { message: "`## What is paid for`: not a term ID; write Name or Namespace.Name, letters, digits, _ and -; a line of `---` under text makes the text a heading: leave a blank line before it", line: 3, column: 1 },
+    ]);
+  });
+
+  /** @covers term-links */
+  test("a percent-encoded non-ASCII link resolves in design prose and in the navigation document", (t) => {
+    const root = project(t, {
+      prose: ["Every [port](term:Порт) has a quota."],
+      glossary: "## Порт\n\nWhere a message leaves.\n",
+      navigation: "# Platform\n\n## Sending\n\n- [Quota](cage:Quota) per [port](term:%D0%9F%D0%BE%D1%80%D1%82)\n",
+    });
+    assert.deepEqual(diagnostics(root), []);
+    const report = json<ContextReport>(cli(root, "context", "Quota", "--format", "json"));
+    assert.deepEqual(report.diagnostics, []);
+    assert.deepEqual(report.contracts[0].terms!.map(({ term }) => term), ["Порт"]);
+  });
+
+  /** @covers term-links */
+  test("term links are checked in the prose of every module's design", (t) => {
+    const root = copyFixture(t, "vertical");
+    writeFile(root, GLOSSARY, "## Workspace\n\nPaid for.\n");
+    for (const file of [VERTICAL_QUOTA, MAIL]) editFile(root, file, (text) => text.replace(/\n\n/, "\n\nSee [gone](term:Gone).\n\n"));
+    const found = diagnostics(root).filter(({ code }) => code === "E_TERM_LINK").map(brief).sort(order);
+    assert.deepEqual(found, [
+      { code: "E_TERM_LINK", message: "`term:Gone`: no such term in .cage/glossary.md", ...place(root, MAIL, "[gone]") },
+      { code: "E_TERM_LINK", message: "`term:Gone`: no such term in .cage/glossary.md", ...place(root, VERTICAL_QUOTA, "[gone]") },
+    ].sort(order));
+  });
+
+  /** @covers term-links */
+  test("an autolink to a term in a design is MDX, not a link: E_MDX_SYNTAX", (t) => {
+    const root = project(t, { prose: ["Every <term:Workspace> has a quota."], glossary: "## Workspace\n\nPaid for.\n" });
+    assert.deepEqual(diagnostics(root, "--phase", "design").map(({ code, file }) => ({ code, file })), [{ code: "E_MDX_SYNTAX", file: QUOTA }]);
+  });
+
+  /** @covers glossary-context */
+  test("context takes the overview's term links, leaves out an ambiguous one, gives a distinction by alias as the entry's ID, and carries the glossary's errors in JSON and text", (t) => {
+    const glossary = [
+      "## Workspace", "", "The unit.", "", "- Aliases: Tenant, Workspace", "",
+      "## Billing.Account", "", "- Distinct from: Tenant — an alias of Workspace", "",
+      "## Customer", "", "Signs.", "", "- Aliases: Shared", "",
+      "## Member", "", "Works.", "", "- Aliases: Shared", "",
+    ].join("\n");
+    const root = project(t, {
+      prose: ["Each [tenant](term:Tenant) has a quota."],
+      glossary,
+      navigation: "# Platform\n\nThe [account](term:Billing.Account) pays.\n\n## Sending\n\n- [Quota](cage:Quota) for every [shared one](term:Shared)\n",
+    });
+    const report = json<ContextReport>(cli(root, "context", "Quota", "--format", "json"));
+    assert.deepEqual(report.diagnostics.map(({ code, message }) => ({ code, message })), [
+      { code: "E_GLOSSARY", message: "alias `Shared` of `Member` is an alias of `Customer` too, in the global namespace" },
+      { code: "E_TERM_LINK", message: "`term:Shared`: 2 entries have this name" },
+    ]);
+    assert.deepEqual(report.contracts[0].terms, [
+      { term: "Billing.Account", definition: "", aliases: [], distinctFrom: [{ term: "Workspace", reason: "an alias of Workspace" }], scope: "shared", namespace: "Billing", location: place(root, GLOSSARY, "## Billing.Account") },
+      { term: "Workspace", definition: "The unit.", aliases: ["Tenant"], distinctFrom: [], scope: "shared", namespace: null, location: place(root, GLOSSARY, "## Workspace") },
+    ]);
+    const text = cli(root, "context", "Quota").stdout;
+    const shared = place(root, NAV, "[shared one]");
+    const memberAlias = glossary.split("\n").lastIndexOf("- Aliases: Shared") + 1;
+    assert.ok(text.startsWith(["# Context: Quota", "",
+      `E_GLOSSARY: alias \`Shared\` of \`Member\` is an alias of \`Customer\` too, in the global namespace (${GLOSSARY}:${memberAlias}:12)`,
+      `  alias Shared of Customer (${GLOSSARY}:${glossary.split("\n").indexOf("- Aliases: Shared") + 1}:12)`,
+      `E_TERM_LINK: \`term:Shared\`: 2 entries have this name (${NAV}:${shared.line}:${shared.column})`,
+      `  entry Customer (${GLOSSARY}:${place(root, GLOSSARY, "## Customer").line}:1)`,
+      `  entry Member (${GLOSSARY}:${place(root, GLOSSARY, "## Member").line}:1)`,
+      "",
+    ].join("\n")), text);
+    assert.ok(text.includes([
+      "### Terms", "",
+      `- Billing.Account (shared, ${GLOSSARY}:${place(root, GLOSSARY, "## Billing.Account").line}:1)`,
+      "  - distinct from Workspace: an alias of Workspace",
+      `- Workspace (shared, ${GLOSSARY}:1:1):`,
+      "  > The unit.",
+      "  - aliases: Tenant",
+      "",
+    ].join("\n")), text);
   });
 });

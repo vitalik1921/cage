@@ -379,7 +379,7 @@ Feature: Keeping TypeScript specs, code and tests in sync
       Then 1.0.1 and 1.1.0 print what they printed before, this build prints 1.0.1's output for the sound one, and for the broken one reports only the link with the review still adequate
 
   @Cli
-  Rule: glossary-format — The opt-in shared glossary is `.cage/glossary.md` under the project root, read as plain Markdown: each top-level `##` heading is an entry whose text is its canonical ID — `Name` in the global namespace or `Namespace.Name` —, its text up to the next heading of level 1 or 2 is its definition as written, and the items of its top-level lists that start with `Aliases:` (bare names of its namespace, separated by commas) or `Distinct from:` (an entry's ID and a reason) are its aliases and recorded distinctions, no part of the definition; text before the first entry and under a `#` heading is no entry, and code holds no entry, field or link.
+  Rule: glossary-format — The opt-in shared glossary is `.cage/glossary.md` under the project root, read as plain Markdown: each top-level `##` heading is an entry whose text is its canonical ID — `Name` in the global namespace or `Namespace.Name` —, its text up to the next heading of level 1 or 2 is its definition as written, and the items of its top-level lists that start with `Aliases:` (bare names of its namespace, separated by commas) or `Distinct from:` (one entry's ID or alias, as written or as a `term:` link, and a reason) — the label in any case, plain or bold — are its aliases and recorded distinctions, no part of the definition, an alias listed twice or equal to the entry's own name taken once or not at all; a name's letters may carry combining marks; text before the first entry and under a `#` heading is no entry, and code holds no entry, field or link.
     Example: parses entries, their definitions, aliases and distinctions with their places, and nothing inside code
       Given a glossary with a title, global and namespaced entries, field lists, a level-3 heading inside an entry and an entry, a field and a link inside code
       When it is parsed
@@ -388,9 +388,13 @@ Feature: Keeping TypeScript specs, code and tests in sync
       Given entries Billing.Account, Mail.Account and a global Account, each with an alias Payer
       When the glossary is checked and links name them by ID, by alias and by a bare name
       Then there is no diagnostic for the entries, a qualified link resolves in its namespace, a bare one in the global namespace only
+    Example: fields are read in any case, plain or bold, a distinction may be a link, an alias listed twice or as the entry's own name is taken once, and a CRLF definition gets LF
+      Given a glossary with CRLF line endings, labels in upper, lower and bold case, a distinction written as a link and one naming an alias, a repeated and a self alias, and a name with a combining mark
+      When it is parsed and checked
+      Then every field is read, each alias once and the self alias not at all, the distinction's link is its target and no second link, the definition has LF endings, and nothing is reported
 
   @Cli
-  Rule: glossary-structure — When the glossary exists and the designs are sound, `check` and its design phase report as one `E_GLOSSARY` each, at the later claim and with the earlier ones as related locations, a term ID two entries have, an alias two entries of one namespace own and an alias that is another entry's name in its namespace, and at its place a heading that is no term ID, an alias that is no name and a `Distinct from:` that names no single other entry; definitions are never compared, so identical or different text is no finding.
+  Rule: glossary-structure — When the glossary exists and the designs are sound, `check` and its design phase report as one `E_GLOSSARY` each, at the later claim and with the earlier ones as related locations, a term ID two entries have, an alias two entries of one namespace own and an alias that is another entry's name in its namespace, also where two names differ only in case, and at its place a heading that is no term ID (saying when a `---` line or front matter made it), an alias that is no name, a paragraph that starts with a field's label anywhere but as a top-level list item of the entry, a field item of more than one paragraph, and a `Distinct from:` of more than one target or that names no single other entry; definitions are never compared, so identical or different text is no finding.
     Example: two global Workspace entries are one E_GLOSSARY with both positions
       Given a glossary with the entry Workspace twice
       When check runs
@@ -407,9 +411,21 @@ Feature: Keeping TypeScript specs, code and tests in sync
       Given a heading with a space, an alias with a namespace, an empty alias, a distinction of an unknown entry and one of the entry itself
       When check runs
       Then each is one E_GLOSSARY at its place, in document order
+    Example: a field out of place, a field item of more than one paragraph and a distinction of several entries are E_GLOSSARY at their places
+      Given a label in a paragraph and in a nested list, a field item with a second paragraph, a distinction of two targets and one of an alias two entries own
+      When check runs
+      Then each is one E_GLOSSARY at its place, beside the alias collision
+    Example: a third claim of a name relates every earlier one, names that differ only in case are E_GLOSSARY, and a link's case counts
+      Given an alias three entries claim, entries Workspace and workspace, and a link to WORKSPACE
+      When check runs
+      Then the third claim names both earlier ones, workspace is an error beside Workspace, and the link is unknown
+    Example: a heading made by a line of dashes and front matter are E_GLOSSARY that say why
+      Given a glossary that starts with front matter and one whose definition is followed by a line of dashes
+      When they are parsed
+      Then each heading that is no ID is one E_GLOSSARY naming the cause
 
   @Cli
-  Rule: term-links — When the glossary exists and the designs are sound, every `[text](term:Id)` link — an inline, auto- or reference link, the scheme in any case — of the glossary, of `.cage/context.md` and of design prose outside code names one entry, by its ID or by an alias of the ID's namespace, or is one `E_TERM_LINK` at its start: empty, no term ID, unknown, or ambiguous with the entries as related locations; without the glossary no such link is read.
+  Rule: term-links — When the glossary exists and the designs are sound, every `[text](term:Id)` link — an inline or reference link, the scheme in any case, the target percent-decoded, and in the glossary and `.cage/context.md` an autolink too (in a design `<term:Id>` is MDX syntax) — of the glossary, of `.cage/context.md` and of design prose outside code and rule text names one entry, by its ID or by an alias of the ID's namespace, in the same case, or is one `E_TERM_LINK` at its start: empty, no term ID, unknown, or ambiguous with the entries as related locations; without the glossary no such link is read.
     Example: an unknown term link is an error at its place in design prose, in the navigation document and in the glossary
       Given term links to Unknown in a design's prose, in the navigation document and in the glossary, and one inside a code block
       When check and its design phase run
@@ -418,13 +434,29 @@ Feature: Keeping TypeScript specs, code and tests in sync
       Given an alias Tenant of two global entries and a link to it
       When check runs
       Then the link is one E_TERM_LINK naming both entries, beside the glossary's collision
+    Example: a percent-encoded non-ASCII link resolves in design prose and in the navigation document
+      Given an entry with a Cyrillic ID linked from a design as written and from the navigation document percent-encoded
+      When check and context run
+      Then nothing is reported and context gives the entry
+    Example: term links are checked in the prose of every module's design
+      Given unknown term links in the designs of two modules
+      When check runs
+      Then each is one E_TERM_LINK at its place
+    Example: an autolink to a term in a design is MDX, not a link: E_MDX_SYNTAX
+      Given a design whose prose has an autolink to a term
+      When the design phase runs
+      Then the design is E_MDX_SYNTAX
 
   @Cli
-  Rule: glossary-context — `context` gives in a contract's `terms`, after its module's Glossary terms, every entry of the shared glossary that a term link names alone in its module's prose, in the overview or in a section that links the contract, once and sorted by ID, with its definition, aliases, recorded distinctions, namespace, `scope: "shared"` and place, and carries the glossary's and the term links' errors.
+  Rule: glossary-context — `context` gives in a contract's `terms`, after its module's Glossary terms, every entry of the shared glossary that a term link names alone in its module's prose, in the overview or in a section that links the contract, once and sorted by ID, with its definition, aliases (never its own name), recorded distinctions (each target as the entry's ID), namespace, `scope: "shared"` and place — in text the definition as a quote, so that its own list items are not read as fields —, and carries the glossary's and the term links' errors.
     Example: context gives the linked shared terms with their aliases and recorded distinctions
       Given a contract whose design and navigation section link shared terms, one by an alias, and an entry with a distinction
       When context is asked for it in JSON and in text
       Then each linked entry is there once with its definition, aliases, distinctions, namespace and place, after the module's own terms, and an entry linked only elsewhere is not
+    Example: context takes the overview's term links, leaves out an ambiguous one, gives a distinction by alias as the entry's ID, and carries the glossary's errors in JSON and text
+      Given an overview linking an entry without definition whose distinction names an alias, a section linking an alias two entries own, and an entry listing its own name as an alias
+      When context runs in JSON and text
+      Then the overview's entry is there with the distinction's ID, the ambiguous one is not, the self alias is not listed, and the glossary's and the link's errors come first
 
   @Cli
   Rule: glossary-not-material — The shared glossary is no material: without it every command prints what it printed before, a `term:` link included; adding, editing or breaking it leaves review fingerprints, recorded reviews and locks as they were, also for 1.0.1 and 1.1.0, which do not read it; a glossary that is a link out of the project is not read (`W_OUTSIDE_ROOT`), and a directory in its place is `E_ENVIRONMENT`.

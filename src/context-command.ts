@@ -351,7 +351,8 @@ export function formatContext(report: ContextReport): string {
     lines.push("### Test files", "", ...(contract.testFiles === null ? ["not checked"] : contract.testFiles.length > 0 ? contract.testFiles.map((file) => `- ${file}`) : ["none"]), "");
     lines.push("### Terms", "", ...(contract.terms === null ? ["no glossary"] : contract.terms.flatMap((term) => term.scope === "module" ? [`- ${term.term}: ${term.definition} (${at(term.location)})`] : [
       `- ${term.term} (shared, ${at(term.location)})${term.definition === "" ? "" : ":"}`,
-      ...(term.definition === "" ? [] : term.definition.split("\n").map((line) => line === "" ? "" : `  ${line}`)),
+      // The definition as a quote, so that its own list items are never read as the entry's fields below it.
+      ...(term.definition === "" ? [] : term.definition.split("\n").map((line) => line === "" ? "  >" : `  > ${line}`)),
       ...(term.aliases.length > 0 ? [`  - aliases: ${term.aliases.join(", ")}`] : []),
       ...term.distinctFrom.map((distinction) => `  - distinct from ${distinction.term}${distinction.reason === "" ? "" : `: ${distinction.reason}`}`),
     ])), "");

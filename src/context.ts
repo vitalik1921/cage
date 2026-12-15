@@ -130,7 +130,7 @@ export function linkCollector(tree: Root, scheme: string, at: (offset: number) =
 }
 
 /** A destination is percent-encoded by the parser where it is not ASCII; the name is what the author wrote. */
-function decoded(name: string): string {
+export function decoded(name: string): string {
   try {
     return decodeURIComponent(name);
   } catch {
