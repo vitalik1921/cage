@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import type { TestContext } from "node:test";
@@ -179,6 +180,40 @@ export const inFile = (root: string, file: string, needle: string, offset = 0) =
   const position = find(readFile(root, file), needle);
   return { file, line: position.line, column: position.column + offset };
 };
+
+/**
+ * A generated project of eight contracts (`Unit0001`–`Unit0008`, two modules) whose implementations all import
+ * `src/m002/unit0008.ts`, with an adequate review recorded for every contract and then `review` set as given. Each
+ * implementation in `broken` (`unit0008`, …) is then changed to return a string, which breaks its contract; a change
+ * to `unit0008` makes every review outdated. The type errors are in implementation files, after the designs, where the
+ * reviews' diagnostics are: in the order the check finds them, every review comes first.
+ */
+export function outdatedReviewProject(t: TestContext, broken: readonly string[], review: "warn" | "require" = "require"): string {
+  const root = scratchDirectory(t, "outdated");
+  const made = spawnSync(process.execPath, [path.join(import.meta.dirname, "..", "scripts", "generate-project.mjs"), "--contracts", "8", "--out", root], { encoding: "utf8" });
+  assert.equal(made.status, 0, made.stderr);
+  for (const index of [1, 2, 3, 4, 5, 6, 7]) {
+    const file = `src/m00${index <= 4 ? 1 : 2}/unit000${index}.ts`;
+    const from = index <= 4 ? "../m002/unit0008.ts" : "./unit0008.ts";
+    editFile(root, file, (text) => `import { Unit0008Impl } from "${from}";\n${text.replace("return amount > 0", "void Unit0008Impl;\n    return amount > 0")}`);
+  }
+  const names = [1, 2, 3, 4, 5, 6, 7, 8].map((index) => `Unit000${index}`);
+  const packet = JSON.parse(cli(root, "review", ...names, "--format", "json").stdout) as { contracts: { contract: string; fingerprint: string; invariants: { id: string }[] }[] };
+  const verdicts = packet.contracts.map(({ contract: name, fingerprint, invariants }) => ({
+    contract: name,
+    fingerprint,
+    findings: invariants.map(({ id }) => ({ invariant: id, assessment: "adequate", reason: "Checked.", evidence: "tests/support/helper.ts:1", suggestedChange: null })),
+  }));
+  writeFile(root, "verdicts.json", JSON.stringify({ version: 1, verdicts }));
+  assert.equal(cli(root, "review", "--record", "verdicts.json").code, 0);
+  fs.rmSync(path.join(root, "verdicts.json"));
+  writeFile(root, ".cage/config.json", JSON.stringify({ version: 1, coverage: "require", examples: "require", review }));
+  assert.equal(cli(root, "check").code, 0);
+  for (const name of broken) {
+    editFile(root, `src/m00${name <= "unit0004" ? 1 : 2}/${name}.ts`, (text) => text.replace(/\): number \{((?:\n {4}void Unit0008Impl;)?)\n {4}return (amount > 0 \? amount \* \d+ : 0);/, "): string {$1\n    return String($2);"));
+  }
+  return root;
+}
 
 /** Runs the CLI in-process with `root` as the working directory. */
 export function cli(root: string, ...args: string[]): { code: number; stdout: string; stderr: string } {

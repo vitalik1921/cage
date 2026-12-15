@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import type { CheckReport } from "../src/check.ts";
 import { type Diagnostic, isError } from "../src/diagnostic.ts";
-import { cli, cliWithStdin, contract, designProject, mdx, writeFile } from "./helpers.ts";
+import { assertSameOutput } from "./baseline-compare.ts";
+import { cli, cliWithStdin, contract, designProject, inFile, mdx, outdatedReviewProject, writeFile } from "./helpers.ts";
 
 /** Three modules, each with a contract of two invariants and one without any, and no code: errors and warnings of several codes. */
 function noisyProject(t: TestContext): string {
@@ -19,8 +20,8 @@ function check(root: string, ...args: string[]): { code: number; report: CheckRe
   return { code, report: JSON.parse(stdout) };
 }
 
-/** What a reader who sees only part of the report needs first, decided here on its own: unusable, failing, blocking the gate, the rest. */
-const rank = (diagnostic: Diagnostic) => (diagnostic.code === "E_CONFIG" || diagnostic.code === "E_ENVIRONMENT" ? 0 : isError(diagnostic) ? 1 : /REVIEW_(MISSING|STALE)$/.test(diagnostic.code) ? 2 : 3);
+/** What a reader who sees only part of the report needs first, decided here on its own: unusable, failing, a review that fails, blocking the gate, the rest. */
+const rank = (diagnostic: Diagnostic) => (diagnostic.code === "E_CONFIG" || diagnostic.code === "E_ENVIRONMENT" ? 0 : isError(diagnostic) ? (/^E_REVIEW_(MISSING|STALE|WEAK)$/.test(diagnostic.code) ? 2 : 1) : /REVIEW_(MISSING|STALE)$/.test(diagnostic.code) ? 3 : 4);
 const key = ({ code, file, line, column }: Diagnostic) => `${code} ${file}:${line}:${column}`;
 
 /** @tests Cli
@@ -112,6 +113,116 @@ test("the gate limits only blocking diagnostics and counts every blocker", (t) =
   assert.equal(none.code, 2);
   assert.match(none.stderr, /^12 more not shown \(6 E_IMPLEMENTATION_MISSING, 6 E_TEST_MISSING\); --max-diagnostics all shows every one$/m);
   assert.doesNotMatch(none.stderr, /W_NO_INVARIANTS|W_REVIEW_MISSING/);
+});
+
+/** The first line of the type error of a broken implementation of `outdatedReviewProject`, its place computed here. */
+function typeError(root: string, unit: string): string {
+  const file = `src/m00${unit <= "unit0004" ? 1 : 2}/${unit}.ts`;
+  const name = `Unit${unit.slice(4)}Impl`;
+  const { line, column } = inFile(root, file, name);
+  return `E_TYPE_MISMATCH: ${name} does not fit Unit${unit.slice(4)} (${file}:${line}:${column}, TS1360)`;
+}
+
+const diagnosticLines = (text: string) => text.split("\n").filter((line) => /^[EW]_[A-Z_]+: /.test(line));
+
+/** Whether `part` is `whole` with some items left out, the rest in their order. */
+const isSubsequence = (part: readonly string[], whole: readonly string[]) => {
+  let at = 0;
+  for (const item of part) {
+    at = whole.indexOf(item, at);
+    if (at < 0) return false;
+    at++;
+  }
+  return true;
+};
+
+const LIMITS: [string, string[], number][] = [["1", ["--max-diagnostics", "1"], 8], ["3", ["--max-diagnostics", "3"], 6], ["default", [], 0], ["all", ["--max-diagnostics", "all"], 0]];
+
+/** @tests Cli
+ * @covers check-limit */
+test("under a limit, check leaves out the outdated reviews before the error that made them outdated, and keeps the order of the check", (t) => {
+  const root = outdatedReviewProject(t, ["unit0008"]);
+  const expected = typeError(root, "unit0008");
+  const everything = diagnosticLines(cli(root, "check", "--max-diagnostics", "all").stdout);
+  // In the order of the check every outdated review, found in the designs, comes before the error, found in the implementation.
+  assert.equal(everything.length, 9);
+  assert.equal(everything.at(-1), expected);
+  const fullJson = check(root, "--max-diagnostics", "all").report.diagnostics.map(key);
+  for (const [limit, args, left] of LIMITS) {
+    const text = cli(root, "check", ...args);
+    assert.equal(text.code, 1, limit);
+    const lines = diagnosticLines(text.stdout);
+    // The error is shown, and what is shown keeps the order of the check: the error last.
+    assert.ok(lines.includes(expected), limit);
+    assert.equal(lines.at(-1), expected, limit);
+    assert.ok(isSubsequence(lines, everything), limit);
+    assert.equal(lines.length, 9 - left, limit);
+    if (left === 0) assert.doesNotMatch(text.stdout, /more not shown/, limit);
+    else assert.match(text.stdout, new RegExp(`^${left} more not shown \\(${left} E_REVIEW_STALE\\); --max-diagnostics all shows every one$`, "m"), limit);
+    assert.match(text.stdout, /; 9 errors, 0 warnings\. TypeScript/, limit);
+
+    const json = check(root, ...args).report;
+    const shown = json.diagnostics.map(key);
+    assert.ok(json.diagnostics.some(({ code }) => code === "E_TYPE_MISMATCH"), limit);
+    assert.ok(isSubsequence(shown, fullJson), limit);
+    assert.deepEqual(json.omitted.byCode, left === 0 ? {} : { E_REVIEW_STALE: left }, limit);
+  }
+  // A limit from the configuration is the default limit of a run.
+  writeFile(root, ".cage/config.json", JSON.stringify({ version: 1, coverage: "require", examples: "require", review: "require", maxDiagnostics: 2 }));
+  const configured = cli(root, "check").stdout;
+  assert.deepEqual(diagnosticLines(configured), [everything[0], expected]);
+  assert.match(configured, /^7 more not shown \(7 E_REVIEW_STALE\); --max-diagnostics all shows every one$/m);
+});
+
+/** @tests Cli
+ * @covers check-limit */
+test("under a limit of one, of two errors to fix among outdated reviews one is shown and the other is counted", (t) => {
+  const root = outdatedReviewProject(t, ["unit0007", "unit0008"]);
+  const text = cli(root, "check", "--max-diagnostics", "1").stdout;
+  // The first of the two in the order of the check.
+  assert.deepEqual(diagnosticLines(text), [typeError(root, "unit0007")]);
+  assert.match(text, /^9 more not shown \(8 E_REVIEW_STALE, 1 E_TYPE_MISMATCH\); --max-diagnostics all shows every one$/m);
+  const json = check(root, "--max-diagnostics", "1").report;
+  assert.deepEqual(json.diagnostics.map(({ code, file }) => [code, file]), [["E_TYPE_MISMATCH", "src/m002/unit0007.ts"]]);
+  assert.deepEqual(json.omitted, { limit: 1, count: 9, errors: 9, warnings: 0, byCode: { E_REVIEW_STALE: 8, E_TYPE_MISMATCH: 1 } });
+  // With a place for each, neither is left out; only reviews are.
+  const two = cli(root, "check", "--max-diagnostics", "2").stdout;
+  assert.deepEqual(diagnosticLines(two), [typeError(root, "unit0007"), typeError(root, "unit0008")]);
+  assert.match(two, /^8 more not shown \(8 E_REVIEW_STALE\); --max-diagnostics all shows every one$/m);
+});
+
+/** @tests Cli
+ * @covers check-limit */
+test("the gate's feedback under a limit includes the error to fix and leaves out outdated reviews first", (t) => {
+  const root = outdatedReviewProject(t, ["unit0008"]);
+  const expected = typeError(root, "unit0008");
+  // No session id: the strict gate, every error blocks.
+  for (const [limit, args, left] of LIMITS) {
+    const gate = cliWithStdin(root, "", "gate", ...args);
+    assert.equal(gate.code, 2, limit);
+    assert.match(gate.stderr, /^cage gate: blocked — 8 outdated reviews, 1 other error\n/, limit);
+    const lines = diagnosticLines(gate.stderr);
+    assert.equal(lines.at(-1), expected, limit);
+    assert.equal(lines.length, 9 - left, limit);
+    if (left === 0) assert.doesNotMatch(gate.stderr, /more not shown/, limit);
+    else assert.match(gate.stderr, new RegExp(`^${left} more not shown \\(${left} E_REVIEW_STALE\\); --max-diagnostics all shows every one$`, "m"), limit);
+  }
+});
+
+/** @tests Cli
+ * @covers check-limit */
+test("with nothing left out, the report under review require is 1.0.1's, in its order", (t) => {
+  const root = outdatedReviewProject(t, ["unit0008"]);
+  for (const args of [["check"], ["check", "--max-diagnostics", "all"], ["check", "--format", "json", "--max-diagnostics", "all"], ["check", "--format", "json"], ["gate"]]) assertSameOutput(root, args);
+});
+
+/** @tests Cli
+ * @covers check-limit */
+test("with review warn, outdated reviews are warnings and the report is 1.0.1's", (t) => {
+  const root = outdatedReviewProject(t, ["unit0008"], "warn");
+  for (const args of [["check"], ["check", "--max-diagnostics", "3"], ["check", "--format", "json", "--max-diagnostics", "3"], ["check", "--format", "json", "--max-diagnostics", "all"], ["gate"]]) {
+    assertSameOutput(root, args);
+  }
 });
 
 test("--max-diagnostics and maxDiagnostics take a whole number or all, for check and gate only", (t) => {

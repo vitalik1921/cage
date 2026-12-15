@@ -179,8 +179,8 @@ test("check prints repeated surface errors with one proven cause once, lists eve
   assert.deepEqual(surfaceOf(json(project(t, "typescript"), "--max-diagnostics", "all")).map((d) => d.cause?.id ?? ""), ids[1]);
 });
 
-/** What a reader needs first, decided here on its own: unusable, failing, blocking the gate, the rest. */
-const rank = (d: Diagnostic) => (d.code === "E_CONFIG" || d.code === "E_ENVIRONMENT" ? 0 : isError(d) ? 1 : /REVIEW_(MISSING|STALE)$/.test(d.code) ? 2 : 3);
+/** What a reader needs first, decided here on its own: unusable, failing, a review that fails, blocking the gate, the rest. */
+const rank = (d: Diagnostic) => (d.code === "E_CONFIG" || d.code === "E_ENVIRONMENT" ? 0 : isError(d) ? (/^E_REVIEW_(MISSING|STALE|WEAK)$/.test(d.code) ? 2 : 1) : /REVIEW_(MISSING|STALE)$/.test(d.code) ? 3 : 4);
 
 /** Groups computed here from the JSON: same code, severity and cause id; ranked and limited as units. */
 function expectedText(all: Diagnostic[], limit: number) {

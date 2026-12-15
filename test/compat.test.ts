@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
 import { BASELINE_CLI, CANDIDATE_CLI } from "./baseline-compare.ts";
-import { contract, copyFixture, data, designFile, designProject, editFile, mdx, readFile, scratchDirectory, writeFile } from "./helpers.ts";
+import { contract, copyFixture, data, designFile, designProject, editFile, mdx, outdatedReviewProject, readFile, scratchDirectory, writeFile } from "./helpers.ts";
 
 // The compatibility matrix between the 1.0.1 release (`cage-baseline`) and this build: who wrote a file a project
 // keeps × who reads it, and what a tool reads from either. Each cell is "identical" or a named difference; the table
@@ -612,4 +612,40 @@ test("for a changed project file that package types reach, 1.0.1 names a package
   const [oldJson, newJson] = await both(root, ["check", "--format", "json", "--max-diagnostics", "all"], tmp);
   assert.equal(newJson.stdout, renamed(oldJson.stdout));
   assert.match(newJson.stdout, /"part": "declaration project\/src\/state\.ts"/);
+});
+
+/** The diagnostic lines of a text report, `CODE: …`. */
+const diagnosticLines = (text: string) => text.split("\n").filter((line) => /^[EW]_[A-Z_]+: /.test(line));
+
+/** @tests Cli
+ * @covers compatible-1-0 */
+test("under review require and a limit, 1.0.1 leaves out the error that made the reviews outdated, and this build leaves out reviews first", async (t) => {
+  const tmp = temporary(t);
+  // Every review outdated by one implementation that no longer fits its contract; in the order of the check the
+  // reviews, found in the designs, come before the error, found in the implementation.
+  const root = outdatedReviewProject(t, ["unit0008"]);
+  const [oldOne, newOne] = await both(root, ["check", "--max-diagnostics", "1"], tmp);
+  assert.deepEqual([oldOne.status, newOne.status], [1, 1]);
+  assert.match(diagnosticLines(oldOne.stdout).join("\n"), /^E_REVIEW_STALE: Unit0001 [^\n]*$/);
+  assert.match(oldOne.stdout, /^8 more not shown \(7 E_REVIEW_STALE, 1 E_TYPE_MISMATCH\); --max-diagnostics all shows every one$/m);
+  assert.match(diagnosticLines(newOne.stdout).join("\n"), /^E_TYPE_MISMATCH: Unit0008Impl does not fit Unit0008 [^\n]*$/);
+  assert.match(newOne.stdout, /^8 more not shown \(8 E_REVIEW_STALE\); --max-diagnostics all shows every one$/m);
+  // The summary is the same.
+  assert.equal(newOne.stdout.split("\n").at(-2), oldOne.stdout.split("\n").at(-2));
+  // At 3: 1.0.1 shows three reviews; this build two reviews and the error, in the order of the check.
+  const [oldThree, newThree] = await both(root, ["check", "--max-diagnostics", "3"], tmp);
+  assert.deepEqual(diagnosticLines(oldThree.stdout).map((line) => line.split(":")[0]), ["E_REVIEW_STALE", "E_REVIEW_STALE", "E_REVIEW_STALE"]);
+  assert.deepEqual(diagnosticLines(newThree.stdout).map((line) => line.split(":")[0]), ["E_REVIEW_STALE", "E_REVIEW_STALE", "E_TYPE_MISMATCH"]);
+  assert.deepEqual(diagnosticLines(newThree.stdout).slice(0, 2), diagnosticLines(oldThree.stdout).slice(0, 2));
+  // The gate alike.
+  const [oldGate, newGate] = await both(root, ["gate", "--max-diagnostics", "1"], tmp);
+  assert.deepEqual([oldGate.status, newGate.status], [2, 2]);
+  assert.equal(newGate.stderr.split("\n")[0], oldGate.stderr.split("\n")[0]);
+  assert.match(diagnosticLines(oldGate.stderr)[0], /^E_REVIEW_STALE: /);
+  assert.match(diagnosticLines(newGate.stderr)[0], /^E_TYPE_MISMATCH: /);
+  assert.match(oldGate.stderr, /^8 more not shown \(7 E_REVIEW_STALE, 1 E_TYPE_MISMATCH\)/m);
+  assert.match(newGate.stderr, /^8 more not shown \(8 E_REVIEW_STALE\)/m);
+  // With nothing left out, the same bytes.
+  await same(root, ["check", "--max-diagnostics", "all"], tmp);
+  await same(root, ["check", "--format", "json", "--max-diagnostics", "all"], tmp);
 });

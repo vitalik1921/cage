@@ -35,15 +35,17 @@ function countBySeverity(diagnostics: readonly Diagnostic[]) {
 
 /**
  * How much a diagnostic matters to a reader who sees only part of the report: what makes the check unusable, what fails
- * it, what blocks the gate at any review level, the rest. Within a rank the order of the report stands.
+ * it, a missing, outdated or weak review that fails it (settled only once the other errors are fixed, and often made
+ * outdated by them), what blocks the gate at any review level, the rest. Within a rank the order of the report stands.
+ * The rank decides only what a limit leaves out; what is shown keeps the order of the report.
  */
 function rank(diagnostic: Diagnostic): number {
   if (diagnostic.code === "E_CONFIG" || diagnostic.code === "E_ENVIRONMENT") return 0;
-  if (isError(diagnostic)) return 1;
-  if (/REVIEW_(MISSING|STALE)$/.test(diagnostic.code)) return 2;
-  if (LINT_CODES.has(diagnostic.code)) return 5;
-  if (diagnostic.code === "W_EXAMPLE_UNLINKED" || diagnostic.code === "W_RULE_WITHOUT_EXAMPLE") return 4;
-  return 3;
+  if (isError(diagnostic)) return /^E_REVIEW_(MISSING|STALE|WEAK)$/.test(diagnostic.code) ? 2 : 1;
+  if (/REVIEW_(MISSING|STALE)$/.test(diagnostic.code)) return 3;
+  if (LINT_CODES.has(diagnostic.code)) return 6;
+  if (diagnostic.code === "W_EXAMPLE_UNLINKED" || diagnostic.code === "W_RULE_WITHOUT_EXAMPLE") return 5;
+  return 4;
 }
 
 /**

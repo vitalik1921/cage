@@ -320,11 +320,31 @@ Feature: Keeping TypeScript specs, code and tests in sync
       Then text groups their cause while retaining every affected location and JSON keeps individual diagnostics
 
   @Cli
-  Rule: check-limit — Text `check` and `gate` print at most `maxDiagnostics` diagnostic groups (a standalone diagnostic is one group), the ones that matter most, and count omitted individual violations by code. JSON check limits individual diagnostics. `check` counts every diagnostic and `gate` every blocking diagnostic, including in the summary.
+  Rule: check-limit — Text `check` and `gate` print at most `maxDiagnostics` diagnostic groups (a standalone diagnostic is one group), the ones that matter most, and count omitted individual violations by code. JSON check limits individual diagnostics. `check` counts every diagnostic and `gate` every blocking diagnostic, including in the summary. Under a limit, errors that are not about reviews are shown before any missing, outdated or weak review error is, and every error before any warning; the order of the shown lines is the check's order.
     Example: maxDiagnostics bounds the groups check prints and counts every diagnostic left out, while JSON keeps the raw limit
       Given a report containing repeated structural violations
       When maxDiagnostics bounds the text and JSON reports
       Then text limits groups, JSON limits individual findings and both count omitted violations
+    Example: under a limit, check leaves out the outdated reviews before the error that made them outdated, and keeps the order of the check
+      Given reviews required and recorded for every contract, and an implementation they all depend on changed so that it no longer fits its contract
+      When check runs with limits of 1 and 3, the default and a configured limit, and all, in text and JSON
+      Then the type error is shown every time, the shown lines keep the check's order, and the omitted line counts only outdated reviews
+    Example: under a limit of one, of two errors to fix among outdated reviews one is shown and the other is counted
+      Given two implementations that no longer fit their contracts and every review outdated
+      When check runs with limits of one and two
+      Then at one the first error is shown and the other counted with the reviews, at two both are shown and only reviews are counted
+    Example: the gate's feedback under a limit includes the error to fix and leaves out outdated reviews first
+      Given reviews required, every review outdated by an implementation that no longer fits its contract, and no session id
+      When the gate blocks with limits of 1 and 3, the default and all
+      Then its feedback includes the type error and counts only the reviews it leaves out
+    Example: with nothing left out, the report under review require is 1.0.1's, in its order
+      Given the same project
+      When check, its JSON and the gate run with nothing left out
+      Then their output is byte for byte that of 1.0.1
+    Example: with review warn, outdated reviews are warnings and the report is 1.0.1's
+      Given the same project with reviews only warned about
+      When check, its JSON and the gate run
+      Then their output is byte for byte that of 1.0.1
 
   @Cli
   Rule: not-examined — A design error that stops the design phase reports nothing about what it kept from being examined: a contract that a Gherkin rule of its module names is not reported without invariants before the rules are bound, and when invariants were still to come from Gherkin rules or inheritance, their count and list are not checked (`null`, `invariants not checked`), never a partial number; a contract that no rule names and that has no `@invariant` is still reported.
@@ -499,6 +519,10 @@ Feature: Keeping TypeScript specs, code and tests in sync
       Given a review recorded by 1.0.1 of a contract whose package type reaches a project helper and an ambient declaration file of the project, both then changed
       When both versions run check in text and JSON, the gate and the review index
       Then the reports are the same but for those names, which 1.0.1 gives as package declaration files under project/ and this build as a project source file and a project declaration file by their project paths
+    Example: under review require and a limit, 1.0.1 leaves out the error that made the reviews outdated, and this build leaves out reviews first
+      Given reviews required and recorded for every contract, and an implementation they all depend on changed so that it no longer fits its contract
+      When both versions run check with limits of one, three and all, its JSON, and the gate with a limit of one
+      Then under a limit 1.0.1 shows only reviews and counts the type error among those left out while this build shows the type error, and with nothing left out the output is the same
 
   @Cli
   Rule: gate-session-record — `gate --session-start`, or `gate` with a `SessionStart` hook input, writes, only when the session starts or is cleared, once per session and project and only in the system temporary directory, a record of the project's state and of the errors `check` reports for that state with the inputs that check read, taken from a cache of known states whose inputs are unchanged or computed by a background worker that only the start's token makes one — once, only for a run without hook input, and never after its baseline is there — at most a few at once; it prints nothing and exits 0 whatever happens. A record that is there is kept and marked used by every start and Stop that uses it. A Stop never writes or replaces a record. A record that is missing, unreadable, not cage's, of another cage version, configuration or base, whose errors were not ready in time, whose worker is gone, never started, queued for a slot or past the longest a worker may run, or that were computed while the project changed, makes the gate strict, and the gate says why when it blocks; for a session without a record it says so only when a record of the project from another session shows the hook is installed, and otherwise prints what 1.0.x prints.
