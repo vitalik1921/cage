@@ -138,6 +138,35 @@ function entriesForCompiler(view: FileView, directory: string): { files: string[
   return { files, directories };
 }
 
+const LINK_MET = new Error("a link on disk");
+
+/** Whether the expansion of the patterns over the disk enters or lists a link: the same walk as the compiler's. */
+function meetsLink(directory: string, extensions: readonly string[] | undefined, excludes: readonly string[] | undefined, includes: readonly string[] | undefined, caseSensitive: boolean, depth: number | undefined): boolean {
+  const entries = (at: string) => {
+    const files: string[] = [];
+    const directories: string[] = [];
+    let listed: fs.Dirent[];
+    try {
+      listed = fs.readdirSync(at || ".", { withFileTypes: true });
+    } catch {
+      return { files, directories };
+    }
+    for (const entry of listed) {
+      if (entry.isSymbolicLink()) throw LINK_MET;
+      if (entry.isFile()) files.push(entry.name);
+      else if (entry.isDirectory()) directories.push(entry.name);
+    }
+    return { files, directories };
+  };
+  try {
+    matchFiles(directory, extensions, excludes, includes, caseSensitive, process.cwd(), depth, entries, (file) => file);
+    return false;
+  } catch (error) {
+    if (error === LINK_MET) return true;
+    throw error;
+  }
+}
+
 /** The part of TypeScript's `System` that reads, answered by a view. */
 export function viewSystem(ts: TypeScript, view: FileView): ts.System {
   const realpath = (file: string) => {
@@ -155,11 +184,14 @@ export function viewSystem(ts: TypeScript, view: FileView): ts.System {
     getDirectories: (directory) => entriesForCompiler(view, directory).directories.slice(),
     realpath,
     // The compiler's own expansion wherever the view cannot differ from the disk below the directories it starts
-    // from; the port of it (`tsconfig-matcher.ts`) over the view's listings elsewhere.
+    // from and the expansion meets no link on disk (a link may lead where the view differs); the port of it
+    // (`tsconfig-matcher.ts`) over the view's listings elsewhere.
     readDirectory: (directory, extensions, excludes, includes, depth) => {
       const current = normalizePath(process.cwd());
       const starts = basePathsOf(normalizePath(directory), includes, ts.sys.useCaseSensitiveFileNames).map((start) => combinePaths(current, start));
-      if (view.sameAsDisk && starts.every((start) => view.sameAsDisk!(start))) return ts.sys.readDirectory(directory, extensions, excludes, includes, depth);
+      if (view.sameAsDisk && starts.every((start) => view.sameAsDisk!(start)) && !meetsLink(directory, extensions, excludes, includes, ts.sys.useCaseSensitiveFileNames, depth)) {
+        return ts.sys.readDirectory(directory, extensions, excludes, includes, depth);
+      }
       return matchFiles(directory, extensions, excludes, includes, ts.sys.useCaseSensitiveFileNames, process.cwd(), depth, (at) => entriesForCompiler(view, at), realpath);
     },
   };

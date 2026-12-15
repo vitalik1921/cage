@@ -54,6 +54,34 @@ function stagedEnvironment(): NodeJS.ProcessEnv {
   return env;
 }
 
+/**
+ * The top of the work tree when `GIT_DIR` is set without `GIT_WORK_TREE`, as git sets it for a hook in a linked
+ * worktree (`<main>/.git/worktrees/<name>`): git would take the directory it runs in for the top, which in the project's
+ * directory, or after the hook's `cd`, is not. The top is found as git finds it without `GIT_DIR` — from the project's
+ * directory up to the worktree's `.git` — when that names the same repository directory; otherwise it is git's own
+ * answer for the directory cage was started in (a hook starts there, at the top).
+ */
+function workTreeOf(root: string, env: NodeJS.ProcessEnv): string | undefined {
+  const given = env.GIT_DIR!;
+  const plain: NodeJS.ProcessEnv = { ...env };
+  delete plain.GIT_DIR;
+  delete plain.GIT_INDEX_FILE;
+  const found = runGit(root, ["rev-parse", "--absolute-git-dir", "--show-toplevel"], "git rev-parse", undefined, plain);
+  if (found.ok) {
+    const [gitDir, top] = found.stdout.toString("utf8").replace(/\n$/, "").split("\n");
+    const same = (a: string, b: string) => {
+      try {
+        return fs.realpathSync.native(a) === fs.realpathSync.native(b);
+      } catch {
+        return false;
+      }
+    };
+    if (gitDir && top && same(gitDir, given)) return top;
+  }
+  const started = runGit(process.cwd(), ["rev-parse", "--show-toplevel"], "git rev-parse", undefined, env);
+  return started.ok ? started.stdout.toString("utf8").replace(/\n$/, "") || undefined : undefined;
+}
+
 /** NUL-separated records of git's `-z` output. */
 const records = (output: Buffer) => output.toString("utf8").split("\0");
 
@@ -66,16 +94,18 @@ const parentOf = (rel: string) => {
  * The project's files as the Git index has them: what the next commit would hold, read without writing anything —
  * not the index, not a lock, not a working file. The working tree stands for the index wherever git says it holds
  * the same: a tracked file `git diff-files` does not report is read from disk; a reported one, and one git does not
- * compare (assume-unchanged), from its blob through the checkout's filters (`cat-file --filters`), unless its bytes on
- * disk are the blob's. A file the working tree deleted is still there; one staged for deletion, an untracked one, one
- * added with `--intent-to-add` and a skip-worktree one (a checkout leaves it out) are not; an ignored file
- * (`node_modules`, build output) and anything outside the repository's work tree are read from disk as they are. A
- * directory is there when the index holds something below it, or when an ignored file or link is below it on disk. A
- * submodule is read from its own working tree. A link the index changed is followed to the index's target, also for the
- * paths below it. With `core.ignoreCase` a path is looked up regardless of case and named as the index spells it. An
- * index with unmerged paths is refused.
+ * compare (assume-unchanged, skip-worktree), from its blob through the checkout's filters (`cat-file --filters`),
+ * unless its bytes on disk are the blob's — a skip-worktree one also when the disk has no file there (outside a sparse
+ * checkout's cone). A file the working tree deleted is still there; one staged for deletion, an untracked one and one
+ * added with `--intent-to-add` are not; an ignored file (`node_modules`, build output) and anything outside the
+ * repository's work tree are read from disk as they are. A directory is there when the index holds something below
+ * it, or when an ignored file or link is below it on disk. A submodule is read from its own working tree. A link the
+ * index changed is followed to the index's target, also for the paths below it. With `core.ignoreCase` a path is
+ * looked up regardless of case and of Unicode normalisation and named as the index spells it; of two entries only
+ * that tells apart, the first. An index with unmerged paths is refused.
  *
- * Git commands: `rev-parse --is-inside-work-tree --show-toplevel`, `config --bool core.ignoreCase`,
+ * Git commands: `rev-parse --is-inside-work-tree --show-toplevel` (before it, with `GIT_DIR` set alone, the work
+ * tree's top: `workTreeOf`), `config --bool core.ignoreCase`,
  * `ls-files -z --stage -v --others --exclude-standard`, `diff-files -z --raw --ignore-submodules=all`, and once a file
  * is read from the index `cat-file --batch --filters` for the files it may read (`cat-file --filters` for one it did not
  * give; a link's target: `cat-file blob`). None of them writes: `diff-files` compares stat data without refreshing the
@@ -83,6 +113,10 @@ const parentOf = (rel: string) => {
  */
 export function openStagedView(root: string): { view: FileView } | { problem: string } {
   const env = stagedEnvironment();
+  if (env.GIT_DIR && !env.GIT_WORK_TREE) {
+    const workTree = workTreeOf(root, env);
+    if (workTree) env.GIT_WORK_TREE = workTree;
+  }
   const located = runGit(root, ["rev-parse", "--is-inside-work-tree", "--show-toplevel"], "git rev-parse", undefined, env);
   if (!located.ok) return { problem: located.problem.split("\n")[0] };
   const [inside, top] = located.stdout.toString("utf8").replace(/\n$/, "").split("\n");
@@ -91,17 +125,20 @@ export function openStagedView(root: string): { view: FileView } | { problem: st
 
   const ignoreCaseSetting = runGit(top, ["config", "--bool", "core.ignoreCase"], "git config", undefined, env);
   const ignoreCase = ignoreCaseSetting.ok && ignoreCaseSetting.stdout.toString("utf8").trim() === "true";
-  /** The key a path is looked up by: itself, or folded to lower case where git ignores case. */
-  const fold = ignoreCase ? (rel: string) => rel.toLowerCase() : (rel: string) => rel;
+  /**
+   * The key a path is looked up by: itself, or where git ignores case, folded to lower case and to Unicode's composed
+   * form (NFC), as a case-insensitive volume (APFS, NTFS) also ignores the normalisation of a name.
+   */
+  const fold = ignoreCase ? (rel: string) => rel.normalize("NFC").toLowerCase() : (rel: string) => rel;
 
   const listed = runGit(top, ["ls-files", "-z", "--stage", "-v", "--others", "--exclude-standard"], "git ls-files", undefined, env);
   if (!listed.ok) return { problem: listed.problem.split("\n")[0] };
   const index = new Map<string, Tracked>();
-  /** Untracked files and links, skip-worktree paths and paths added with --intent-to-add: not in a checkout of the index. */
+  /** Untracked files and links, and paths added with --intent-to-add: not in the next commit. */
   const absent = new Set<string>();
   /** Untracked directories git lists as one (another repository inside this one). */
   const absentDirectories = new Set<string>();
-  /** Paths whose content git does not compare (assume-unchanged). */
+  /** Paths whose content git does not compare (assume-unchanged, skip-worktree): read from the index unless the disk holds its blob. */
   const uncompared = new Set<string>();
   for (const record of records(listed.stdout)) {
     if (record === "") continue;
@@ -117,11 +154,11 @@ export function openStagedView(root: string): { view: FileView } | { problem: st
     const [mode, object, stage] = record.slice(2, tab).split(" ");
     const file = record.slice(tab + 1);
     if (stage !== "0") return { problem: `the index has unmerged paths, such as ${file}; resolve the merge first` };
-    if (tag === "S" || tag === "s") absent.add(fold(file));
-    else {
-      index.set(fold(file), { rel: file, mode, object, state: "same" });
-      if (tag !== tag.toUpperCase()) uncompared.add(fold(file));
-    }
+    // Two entries that only a folded name tells apart (an index made on a case-sensitive system): a checkout writes
+    // the first and cannot write the second, so the view holds the first.
+    if (index.has(fold(file))) continue;
+    index.set(fold(file), { rel: file, mode, object, state: "same" });
+    if (tag === "S" || tag === "s" || tag !== tag.toUpperCase()) uncompared.add(fold(file));
   }
   for (const key of uncompared) index.get(key)!.state = "changed";
 
@@ -134,11 +171,14 @@ export function openStagedView(root: string): { view: FileView } | { problem: st
     // :<index mode> <worktree mode> <index object> <worktree object> <status>
     const status = header.slice(1).split(" ")[4];
     const key = fold(file);
-    const entry = index.get(key);
+    const found = index.get(key);
+    const entry = found && found.rel === file ? found : undefined;
     if (status === "U") return { problem: `the index has unmerged paths, such as ${file}; resolve the merge first` };
     if (status === "A") {
-      absent.add(key);
-      index.delete(key);
+      if (entry) {
+        absent.add(key);
+        index.delete(key);
+      }
     } else if (entry && entry.mode !== "160000") entry.state = status === "D" ? "deleted" : "changed";
   }
 
@@ -155,7 +195,7 @@ export function openStagedView(root: string): { view: FileView } | { problem: st
       const directory = known ?? { rel: parent, children: new Map() };
       if (!known) directories.set(key, directory);
       const name = child.slice(parent === "" ? 0 : parent.length + 1);
-      directory.children.set(fold(name), { name, kind });
+      if (!directory.children.has(fold(name))) directory.children.set(fold(name), { name, kind });
       if (known) break;
       child = parent;
       kind = "directory";

@@ -55,12 +55,30 @@ function quota(t: TestContext, config: object = QUOTA_CONFIG): string {
   return root;
 }
 
-/** The project directory of `root` inside a checkout of its repository's index, with the ignored paths copied. */
+/** git with another index file: a copy, so that the repository's own index is never written. */
+function gitWithIndex(cwd: string, index: string, ...args: string[]): string {
+  const result = spawnSync("git", args, { cwd, encoding: "utf8", env: { ...gitEnv(), GIT_INDEX_FILE: index } });
+  assert.equal(result.status, 0, `git ${args.join(" ")}: ${result.stderr}`);
+  return result.stdout;
+}
+
+/**
+ * The project directory of `root` inside a checkout of its repository's index, with the ignored paths copied. The
+ * checkout is of a copy of the index with skip-worktree cleared: `checkout-index --all` leaves such paths out, while the
+ * commit holds them.
+ */
 function checkout(t: TestContext, root: string, ignored: readonly string[] = [], intentToAdd: readonly string[] = []): string {
   const top = git(root, "rev-parse", "--show-toplevel").trim();
   const prefix = git(root, "rev-parse", "--show-prefix").replace(/\n$/, "");
   const scratch = scratchDirectory(t, "staged-checkout");
-  git(top, "checkout-index", "--all", `--prefix=${scratch}/`);
+  const index = path.join(scratchDirectory(t, "staged-index"), "index");
+  fs.copyFileSync(path.resolve(top, git(top, "rev-parse", "--git-path", "index").trim()), index);
+  const skipped = git(top, "ls-files", "-z", "-v").split("\0").filter((record) => /^[Ss] /.test(record)).map((record) => record.slice(2));
+  if (skipped.length > 0) gitWithIndex(top, index, "update-index", "--no-skip-worktree", "--", ...skipped);
+  // Two entries that only case tells apart cannot both be written on a case-insensitive volume: the first is, and
+  // git says so of the second; anything else it says fails the test.
+  const written = spawnSync("git", ["checkout-index", "--all", `--prefix=${scratch}/`], { cwd: top, encoding: "utf8", env: { ...gitEnv(), GIT_INDEX_FILE: index } });
+  assert.ok(written.status === 0 || /^(?:[^\n]* already exists, no checkout\n)+$/.test(written.stderr), written.stderr);
   // checkout-index writes an intent-to-add entry as an empty file; the commit has no such file.
   for (const file of intentToAdd) fs.rmSync(path.join(scratch, file));
   for (const file of ignored) fs.cpSync(path.join(top, file), path.join(scratch, file), { recursive: true, verbatimSymlinks: true });
@@ -416,7 +434,8 @@ test("renames, mode changes, links, unusual names, line-ending conversion and su
   git(crlf, "add", "--renormalize", ".");
   git(crlf, "commit", "--quiet", "--message", "line endings");
   for (const file of git(crlf, "ls-files", "-z").split("\0").filter(Boolean)) fs.rmSync(path.join(crlf, file));
-  git(crlf, "checkout", "--", ".");
+  // A checkout with the repository's own settings (the helper's git turns core.autocrlf off).
+  assert.equal(spawnSync("git", ["checkout", "--", "."], { cwd: crlf, env: gitEnv() }).status, 0);
   assert.ok(readFile(crlf, MEMORY_QUOTA).includes("\r\n"));
   stage(crlf, MEMORY_QUOTA, readFile(crlf, MEMORY_QUOTA).replace("Promise<boolean>", "Promise<number>"));
   writeFile(crlf, MEMORY_QUOTA, readFile(crlf, MEMORY_QUOTA).replace("Promise<number>", "Promise<boolean>"));
@@ -596,58 +615,73 @@ function commit(top: string, args: readonly string[], extra: NodeJS.ProcessEnv =
 
 /** @tests Cli
  * @covers staged */
-test("a pre-commit hook checks the index of the commit it guards: commit, commit -a, commit with paths and --amend, from the top and after cd", (t) => {
-  const implementationFile = `app/${MEMORY_QUOTA}`;
-  const broken = (top: string) => readFile(top, implementationFile).replace("Promise<boolean>", "Promise<number>");
-  const repaired = (top: string) => readFile(top, implementationFile).replace("Promise<number>", "Promise<boolean>");
+test("a pre-commit hook checks the index of the commit it guards: commit, commit -a, commit with paths and --amend, from the top and after cd, also in a linked worktree", (t) => {
   /** Four commits, each with an index that differs from the working tree; the expected exit code of the check of each. */
-  const commits = (top: string, extra: NodeJS.ProcessEnv): number[] => {
+  const commits = (top: string, prefix: string, extra: NodeJS.ProcessEnv): number[] => {
+    const implementationFile = `${prefix}${MEMORY_QUOTA}`;
+    const broken = () => readFile(top, implementationFile).replace("Promise<boolean>", "Promise<number>");
+    const repaired = () => readFile(top, implementationFile).replace("Promise<number>", "Promise<boolean>");
     const run = (n: number) => ({ ...extra, ...(extra.CAGE_HOOK_LOG ? { CAGE_HOOK_LOG: `${extra.CAGE_HOOK_LOG}/${n}` } : {}) });
     // git commit: the index breaks the contract, the working copy repairs it.
-    stage(top, implementationFile, broken(top));
-    writeFile(top, implementationFile, repaired(top));
+    stage(top, implementationFile, broken());
+    writeFile(top, implementationFile, repaired());
     commit(top, ["--message", "staged"], run(1));
     // git commit -a: the working copy, repaired, goes into a temporary index.
     commit(top, ["--all", "--message", "all"], run(2));
     // git commit -- <path>: a design change stays staged and out of the commit; the path's working copy breaks the contract.
-    const design = `app/${DESIGN}`;
+    const design = `${prefix}${DESIGN}`;
     stage(top, design, readFile(top, design).replace("- **Send** — one unit", "- **Send** — exactly one unit"));
-    writeFile(top, implementationFile, broken(top));
+    writeFile(top, implementationFile, broken());
     commit(top, ["--message", "paths", "--", implementationFile], run(3));
     // git commit --amend: the repair staged, with the design change still in the index.
-    stage(top, implementationFile, repaired(top));
-    writeFile(top, implementationFile, broken(top));
+    stage(top, implementationFile, repaired());
+    writeFile(top, implementationFile, broken());
     commit(top, ["--amend", "--message", "amended"], run(4));
     return [1, 0, 1, 0];
   };
-  const twin = nested(t, "staged-hook-twin");
-  commits(twin, {});
   const trees = (top: string) => git(top, "log", "--format=%T");
+  const twins = { app: nested(t, "staged-hook-twin"), top: quota(t) };
+  commits(twins.app, "app/", {});
+  commits(twins.top, "", {});
 
-  for (const cdFirst of [false, true]) {
-    const top = nested(t, "staged-hook");
+  const forms = [
+    { worktree: false, layout: "app", hook: "--root app" },
+    { worktree: false, layout: "app", hook: "cd app" },
+    { worktree: true, layout: "app", hook: "--root app" },
+    { worktree: true, layout: "app", hook: "cd app" },
+    { worktree: true, layout: "top", hook: "at the top" },
+  ] as const;
+  for (const form of forms) {
+    const main = form.layout === "app" ? nested(t, "staged-hook") : quota(t);
+    let top = main;
+    if (form.worktree) {
+      // A linked worktree: git starts its hooks with GIT_DIR=<main>/.git/worktrees/<name> and no GIT_WORK_TREE.
+      top = scratchDirectory(t, "staged-hook-worktree");
+      git(main, "worktree", "add", "--quiet", "-b", "work", top);
+    }
     const logs = scratchDirectory(t, "staged-hook-logs");
-    const checked = cdFirst ? `cd app && "${process.execPath}" "${CLI}" check --staged --format json` : `"${process.execPath}" "${CLI}" check --staged --format json --root app`;
-    writeFile(top, ".git/hooks/pre-commit", [
+    const cage = `"${process.execPath}" "${CLI}"`;
+    const checked = form.hook === "cd app" ? `cd app && ${cage} check --staged --format json` : form.hook === "--root app" ? `${cage} check --staged --format json --root app` : `${cage} check --staged --format json`;
+    const project = form.layout === "app" ? "app" : ".";
+    writeFile(main, ".git/hooks/pre-commit", [
       "#!/bin/sh",
-      'top="$(pwd)"',
       'log="$CAGE_HOOK_LOG"',
       'mkdir -p "$log/checkout"',
       `(${checked}) > "$log/staged.json" 2> "$log/staged.err"; echo $? > "$log/staged.code"`,
       // The oracle: a checkout of the very index the hook is given, checked as a working tree.
       'git checkout-index --all --prefix="$log/checkout/"',
-      `cd "$log/checkout/app" && "${process.execPath}" "${CLI}" check --format json > "$log/plain.json" 2> "$log/plain.err"; echo $? > "$log/plain.code"`,
+      `cd "$log/checkout/${project}" && ${cage} check --format json > "$log/plain.json" 2> "$log/plain.err"; echo $? > "$log/plain.code"`,
       "exit 0",
       "",
     ].join("\n"));
-    fs.chmodSync(path.join(top, ".git/hooks/pre-commit"), 0o755);
-    const expected = commits(top, { CAGE_HOOK_LOG: logs });
+    fs.chmodSync(path.join(main, ".git/hooks/pre-commit"), 0o755);
+    const expected = commits(top, form.layout === "app" ? "app/" : "", { CAGE_HOOK_LOG: logs });
     for (const [at, code] of expected.entries()) {
       const log = path.join(logs, String(at + 1));
       const checkout = path.join(log, "checkout");
       const places = (text: string) => [fs.realpathSync(checkout), checkout].reduce((replaced, from) => replaced.replaceAll(from, top), text);
       const staged = reportOf({ stdout: fs.readFileSync(path.join(log, "staged.json"), "utf8") });
-      const label = `${cdFirst ? "cd app" : "--root app"}, commit ${at + 1}`;
+      const label = `${form.worktree ? "linked worktree" : "repository"}, ${form.hook}, commit ${at + 1}`;
       assert.equal(Number(fs.readFileSync(path.join(log, "staged.code"), "utf8")), code, `${label}: ${JSON.stringify(staged.diagnostics)}`);
       assert.equal(Number(fs.readFileSync(path.join(log, "plain.code"), "utf8")), code, label);
       assert.equal(fs.readFileSync(path.join(log, "staged.err"), "utf8"), places(fs.readFileSync(path.join(log, "plain.err"), "utf8")), label);
@@ -657,7 +691,7 @@ test("a pre-commit hook checks the index of the commit it guards: commit, commit
       if (code === 1) assert.ok(codes({ stdout: JSON.stringify(staged) }).includes("E_TYPE_MISMATCH"), label);
     }
     // The hook wrote nothing into what was committed: every commit holds the tree the twin without a hook committed.
-    assert.equal(trees(top), trees(twin));
+    assert.equal(trees(top), trees(twins[form.layout]), `${form.worktree ? "linked worktree" : "repository"}, ${form.hook}`);
   }
 });
 
@@ -670,7 +704,7 @@ function caseInsensitive(t: TestContext): boolean {
 
 /** @tests Cli
  * @covers staged */
-test("with core.ignoreCase a path in another case finds the index's file and its spelling, and not an untracked file", (t) => {
+test("with core.ignoreCase a path in another case or normalisation finds the index's file and its spelling, the first of two, and not an untracked file", (t) => {
   if (!caseInsensitive(t)) {
     t.skip("the file system is case-sensitive: git does not set core.ignoreCase, and an import in another case finds nothing");
     return;
@@ -700,11 +734,37 @@ test("with core.ignoreCase a path in another case finds the index's file and its
   const missing = sameAsCheckout(t, untracked, ["--format", "json"]);
   assert.ok(codes(missing.staged).includes("E_TYPESCRIPT"), missing.staged.stdout);
   assert.deepEqual(codes(missing.plain), []);
+
+  // Two entries that differ only in case (an index made on a case-sensitive system), neither on disk: a checkout
+  // writes the first, lib/Types.ts, and cannot write the second.
+  const twice = quota(t);
+  stage(twice, MEMORY_QUOTA, source);
+  git(twice, "commit", "--quiet", "--message", "an import");
+  const blob = (text: string) => spawnSync("git", ["hash-object", "-w", "--stdin"], { cwd: twice, input: text, encoding: "utf8", env: gitEnv() }).stdout.trim();
+  git(twice, "update-index", "--add", "--cacheinfo", `100644,${blob("export type Granted = number;\n")},lib/Types.ts`);
+  git(twice, "update-index", "--add", "--cacheinfo", `100644,${blob("export type Granted = boolean;\n")},lib/types.ts`);
+  const first = sameAsCheckout(t, twice, ["--format", "json"]);
+  assert.deepEqual(places(first.staged, "E_TYPE_MISMATCH"), [at(MEMORY_QUOTA, source, "MemoryQuota {")]);
+  const twiceView = openStagedView(twice);
+  assert.ok("view" in twiceView);
+  assert.deepEqual(twiceView.view.readdir(path.join(twice, "lib")).map(({ name }) => name), ["Types.ts"]);
+
+  // A name the index holds decomposed (NFD), imported composed (NFC) and in lower case: the volume finds it, so does the view.
+  const composed = quota(t);
+  const decomposed = "src/Köln.ts".normalize("NFD");
+  const imports = readFile(composed, MEMORY_QUOTA).replace("/** @implements Quota */", 'import type { Granted } from "./köln.ts";\n\n/** @implements Quota */'.normalize("NFC")).replace("Promise<boolean>", "Promise<Granted>");
+  stage(composed, MEMORY_QUOTA, imports);
+  const unicodeBlob = spawnSync("git", ["hash-object", "-w", "--stdin"], { cwd: composed, input: "export type Granted = number;\n", encoding: "utf8", env: gitEnv() }).stdout.trim();
+  git(composed, "-c", "core.precomposeUnicode=false", "update-index", "--add", "--cacheinfo", `100644,${unicodeBlob},${decomposed}`);
+  fs.writeFileSync(path.join(composed, decomposed), "export type Granted = boolean;\n");
+  const normalised = sameAsCheckout(t, composed, ["--format", "json"]);
+  assert.deepEqual(places(normalised.staged, "E_TYPE_MISMATCH"), [at(MEMORY_QUOTA, imports, "MemoryQuota {")]);
+  assert.deepEqual(codes(normalised.plain), []);
 });
 
 /** @tests Cli
  * @covers staged */
-test("an assume-unchanged file is read from the index, and a skip-worktree file is left out as a checkout leaves it", (t) => {
+test("assume-unchanged and skip-worktree files are read from the index, also outside a sparse checkout's cone", (t) => {
   // assume-unchanged: git does not compare the relaxed working copy of the configuration; the index requires reviews.
   const assumed = quota(t, { ...QUOTA_CONFIG, review: "require" });
   writeFile(assumed, ".cage/config.json", JSON.stringify(QUOTA_CONFIG));
@@ -715,25 +775,38 @@ test("an assume-unchanged file is read from the index, and a skip-worktree file 
   assert.deepEqual(codes(assume.plain), []);
   sameBytesAsCheckout(t, assumed);
 
-  // skip-worktree: a relaxed configuration on disk, and an implementation gone from disk as a sparse checkout leaves it.
+  // skip-worktree: the same relaxed configuration, and a relaxed tsconfig.json; the commit holds the index's versions.
   const skipped = quota(t, { ...QUOTA_CONFIG, review: "require" });
   writeFile(skipped, ".cage/config.json", JSON.stringify(QUOTA_CONFIG));
-  git(skipped, "update-index", "--skip-worktree", "--", ".cage/config.json", MEMORY_QUOTA);
-  fs.rmSync(path.join(skipped, MEMORY_QUOTA));
+  git(skipped, "update-index", "--skip-worktree", "--", ".cage/config.json");
   assert.equal(git(skipped, "diff-files", "--name-only"), "");
   const skip = sameAsCheckout(t, skipped, ["--format", "json"]);
-  const opened = openStagedView(skipped);
-  assert.ok("view" in opened);
-  assert.deepEqual([opened.view.stat(path.join(skipped, ".cage/config.json")), opened.view.stat(path.join(skipped, MEMORY_QUOTA))], [undefined, undefined]);
-  assert.equal(skip.staged.code, 1);
+  assert.deepEqual(codes(skip.staged), ["E_REVIEW_MISSING"]);
+  assert.deepEqual(codes(skip.plain), []);
   sameBytesAsCheckout(t, skipped);
-  // A skip-worktree tsconfig.json, relaxed on disk: a checkout has none.
   const relaxed = quota(t);
   writeFile(relaxed, "tsconfig.json", readFile(relaxed, "tsconfig.json").replace('"strict": true', '"strict": false'));
   git(relaxed, "update-index", "--skip-worktree", "--", "tsconfig.json");
-  const noTsconfig = sameAsCheckout(t, relaxed, ["--format", "json"]);
-  assert.deepEqual(reportOf(noTsconfig.staged).diagnostics.map(({ code, tsCode }) => [code, tsCode]), [["E_ENVIRONMENT", 5083]]);
-  assert.deepEqual(codes(noTsconfig.plain), ["W_WEAK_TYPECHECK"]);
+  const strict = sameAsCheckout(t, relaxed, ["--format", "json"]);
+  assert.deepEqual([strict.staged.code, codes(strict.staged)], [0, []]);
+  assert.deepEqual(codes(strict.plain), ["W_WEAK_TYPECHECK"]);
+
+  // A sparse checkout of app/: the app imports a file of shared/, outside the cone and so not on disk.
+  const top = nested(t, "staged-sparse");
+  writeFile(top, "shared/granted.ts", "export type Granted = boolean;\n");
+  const implementationFile = `app/${MEMORY_QUOTA}`;
+  writeFile(top, implementationFile, readFile(top, implementationFile).replace("/** @implements Quota */", 'import type { Granted } from "../../shared/granted.ts";\n\n/** @implements Quota */').replace("Promise<boolean>", "Promise<Granted>"));
+  git(top, "add", "--all");
+  git(top, "commit", "--quiet", "--message", "shared");
+  git(top, "sparse-checkout", "init", "--cone");
+  git(top, "sparse-checkout", "set", "app");
+  assert.equal(fs.existsSync(path.join(top, "shared/granted.ts")), false);
+  assert.match(git(top, "ls-files", "-v", "--", "shared/granted.ts"), /^S /);
+  const app = path.join(top, "app");
+  const sparse = sameAsCheckout(t, app, ["--format", "json"]);
+  assert.deepEqual([sparse.staged.code, codes(sparse.staged)], [0, []]);
+  assert.ok(codes(sparse.plain).includes("E_TYPESCRIPT"), sparse.plain.stdout);
+  sameBytesAsCheckout(t, app);
 });
 
 /** @tests Cli
@@ -825,5 +898,51 @@ test("include is expanded by the compiler on disk where the index's view cannot 
     const expected = ts.sys.readDirectory(inCopy, [".ts", ".d.ts"], ["node_modules"], includes).map((file) => path.relative(fs.realpathSync(copy), fs.realpathSync(file)));
     const listed = system.readDirectory(directory, [".ts", ".d.ts"], ["node_modules"], includes).map((file) => path.relative(top, file));
     assert.deepEqual(listed, expected, `${directory} ${includes.join(" ")}`);
+  }
+
+  // An ignored link below the project leads to a directory of the repository with an untracked declaration.
+  const linked = nested(t, "staged-guard-link");
+  writeFile(linked, ".gitignore", "app/src/vendor\n");
+  writeFile(linked, "shared/types.d.ts", "export type Shared = string;\n");
+  git(linked, "add", "--all");
+  git(linked, "commit", "--quiet", "--message", "shared");
+  fs.symlinkSync("../../shared", path.join(linked, "app/src/vendor"));
+  writeFile(linked, "shared/untracked.d.ts", "export type Untracked = string;\n");
+  const linkedApp = path.join(linked, "app");
+  const linkedView = openStagedView(linkedApp);
+  assert.ok("view" in linkedView);
+  assert.equal(linkedView.view.sameAsDisk?.(linkedApp), true);
+  const viaLink = sameAsCheckout(t, linkedApp, ["--format", "json"], { ignored: ["app/src/vendor"] });
+  assert.deepEqual([viaLink.staged.code, codes(viaLink.staged)], [0, []]);
+});
+
+/** @tests Cli
+ * @covers staged */
+test("the files read from the index come in one batch of git cat-file, also with line-ending conversion", (t) => {
+  for (const autocrlf of [false, true]) {
+    const root = quota(t);
+    if (autocrlf) {
+      git(root, "config", "core.autocrlf", "true");
+      stage(root, ".gitattributes", "*.ts text eol=crlf\n*.mdx text eol=crlf\n*.json text eol=crlf\n");
+      git(root, "add", "--renormalize", ".");
+      git(root, "commit", "--quiet", "--message", "line endings");
+      for (const file of git(root, "ls-files", "-z").split("\0").filter(Boolean)) fs.rmSync(path.join(root, file));
+      // A checkout with the repository's own settings (the helper's git turns core.autocrlf off).
+      assert.equal(spawnSync("git", ["checkout", "--", "."], { cwd: root, env: gitEnv() }).status, 0);
+    }
+    // Every file the check reads is changed on disk only, so each is read from the index.
+    const files = [MEMORY_QUOTA, TESTS, DESIGN, "tsconfig.json", ".cage/config.json", "package.json"];
+    for (const file of files) writeFile(root, file, `${readFile(root, file)}${file.endsWith(".json") ? " " : "\n// changed on disk\n"}`);
+    const profile = path.join(scratchDirectory(t, "staged-profile"), "profile.json");
+    const run = spawnSync(process.execPath, [CLI, "check", "--staged", "--format", "json"], { cwd: root, encoding: "utf8", env: { ...gitEnv(), CAGE_PROFILE: profile } });
+    assert.equal(run.status, 0, run.stdout + run.stderr);
+    type Counter = { calls: number; distinct: number; value?: number };
+    const counters = (JSON.parse(fs.readFileSync(profile, "utf8")) as { counters: Record<string, Counter> }).counters;
+    const label = `core.autocrlf=${autocrlf}`;
+    assert.equal(counters["staged.batch"]?.calls, 1, label);
+    assert.equal(counters["staged.batch"]?.value, files.length, label);
+    assert.ok((counters["staged.blob"]?.distinct ?? 0) >= files.length - 1, `${label}: ${JSON.stringify(counters["staged.blob"])}`);
+    assert.equal(counters["staged.blob-alone"], undefined, `${label}: ${JSON.stringify(counters["staged.blob-alone"])}`);
+    sameBytesAsCheckout(t, root);
   }
 });
