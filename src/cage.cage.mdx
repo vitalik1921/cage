@@ -320,31 +320,35 @@ Feature: Keeping TypeScript specs, code and tests in sync
       Then text groups their cause while retaining every affected location and JSON keeps individual diagnostics
 
   @Cli
-  Rule: check-limit — Text `check` and `gate` print at most `maxDiagnostics` diagnostic groups (a standalone diagnostic is one group), the ones that matter most, and count omitted individual violations by code. JSON check limits individual diagnostics. `check` counts every diagnostic and `gate` every blocking diagnostic, including in the summary. A limit leaves out missing, outdated or weak review errors before any other error, and warnings before any error; the shown lines keep the check's order.
+  Rule: check-limit — Text `check` and `gate` print at most `maxDiagnostics` diagnostic groups (a standalone diagnostic is one group), the ones that matter most, and count omitted individual violations by code. JSON check limits individual diagnostics. `check` counts every diagnostic and `gate` every blocking diagnostic, including in the summary. The report lists diagnostics in the check's order, except that missing, outdated or weak review errors come directly after the last other error, at every limit including all; a limit leaves out those review errors before any other error, and warnings before any error, and the shown lines keep the report's order.
     Example: maxDiagnostics bounds the groups check prints and counts every diagnostic left out, while JSON keeps the raw limit
       Given a report containing repeated structural violations
       When maxDiagnostics bounds the text and JSON reports
       Then text limits groups, JSON limits individual findings and both count omitted violations
-    Example: under a limit, check leaves out the outdated reviews before the error that made them outdated, and keeps the order of the check
+    Example: under review require, check lists the error to fix before the outdated reviews it made outdated, and a limit leaves out the reviews first
       Given reviews required and recorded for every contract, and an implementation they all depend on changed so that it no longer fits its contract
       When check runs with limits of 1 and 3, the default and a configured limit, and all, in text and JSON
-      Then the type error is shown every time, the shown lines keep the check's order, and the omitted line counts only outdated reviews
+      Then the type error comes first, then the reviews in the check's order, every limit shows the start of that order, and the omitted line counts only outdated reviews
     Example: under a limit of one, of two errors to fix among outdated reviews one is shown and the other is counted
       Given two implementations that no longer fit their contracts and every review outdated
       When check runs with limits of one and two
       Then at one the first error is shown and the other counted with the reviews, at two both are shown and only reviews are counted
-    Example: the gate's feedback under a limit includes the error to fix and leaves out outdated reviews first
+    Example: the gate's feedback lists the error to fix before the outdated reviews, and a limit leaves out the reviews first
       Given reviews required, every review outdated by an implementation that no longer fits its contract, and no session id
       When the gate blocks with limits of 1 and 3, the default and all
-      Then its feedback includes the type error and counts only the reviews it leaves out
+      Then its feedback lists the type error first, then as many reviews as the limit allows, and counts only the reviews it leaves out
     Example: under a limit of one, check and the gate show an error that is not about a review before a weak review finding, and 1.0.1 shows the finding
       Given reviews required, a contract whose recorded review finds its invariants weak, and an exported function no design describes under coverage require
       When check, its JSON and the gate run with a limit of one, and 1.0.1's check with the same limit
       Then this build shows the undesigned export and counts the weak findings left out, and 1.0.1 shows a weak finding and counts the export
-    Example: with nothing left out, the report under review require is 1.0.1's, in its order
-      Given the same project
+    Example: review errors move to directly after the last other error, warnings keep their places among the other diagnostics, and every limit shows the first errors of that order
+      Given a report with review errors before, between and after other errors, and warnings among them
+      When it is limited to every size from none to all, in JSON and text
+      Then the review errors follow the last other error, everything else keeps its order, the shown errors are the first of that order, and without another error or without a review error nothing moves
+    Example: with nothing left out, the report under review require is 1.0.1's with the review errors listed after the other errors
+      Given the same project with two implementations that no longer fit
       When check, its JSON and the gate run with nothing left out
-      Then their output is byte for byte that of 1.0.1
+      Then their output is 1.0.1's with the review errors moved after the other errors, and nothing else differs
     Example: with review warn, outdated reviews are warnings and the report is 1.0.1's
       Given the same project with reviews only warned about
       When check, its JSON and the gate run
@@ -514,11 +518,11 @@ Feature: Keeping TypeScript specs, code and tests in sync
     Example: every documented configuration key is read alike, and an unknown key is E_CONFIG for both
       Given configurations with every documented key, with lint off, with an unknown key at the top and inside an object, and with wrong values
       When check, its lint phase, gate and review of each version read them
-      Then the reports are the same, and an unknown key is E_CONFIG with exit 2 that blocks the gate of 1.0.1
+      Then the reports are the same but for the order under review require, where this build lists the review error after the other error, and an unknown key is E_CONFIG with exit 2 that blocks the gate of 1.0.1
     Example: the JSON of check, review, graph and codes and every exit code are 1.0.1's, and check --base adds only its own key and lines
       Given a generated project and the quota project in a repository
       When review, graph, codes and lock print JSON, each kind of exit is provoked, check --staged and --help run, and check --base runs before and after a rule is removed
-      Then the output is the same, check --base differs only by the base key in JSON and by its comparison lines and summary in text, 1.0.1 refuses check --staged as an unknown option, and the help differs by that option's line
+      Then the output is the same, check --base differs only by the base key in JSON and by its comparison lines and summary in text, and after the rule is removed by listing the review error after the other error, 1.0.1 refuses check --staged as an unknown option, and the help differs by that option's line
     Example: the hooks 1.0.1's init wrote run this build's gate with the same exit code and feedback, and this build's init adds only the SessionStart entry
       Given a project initialised for Claude Code and Codex by 1.0.1 and one by this build
       When the Stop hook commands run with either version installed on a passing and a blocking project, the SessionStart command runs with either installed, and this build's init runs over the 1.0.1 project
@@ -535,11 +539,11 @@ Feature: Keeping TypeScript specs, code and tests in sync
       Given a review recorded by 1.0.1 of a contract whose package type reaches a project helper and an ambient declaration file of the project, both then changed
       When both versions run check in text and JSON, the gate and the review index
       Then the reports are the same but for those names, which 1.0.1 gives as package declaration files under project/ and this build as a project source file and a project declaration file by their project paths
-    Example: under review require and a limit, 1.0.1 leaves out the error that made the reviews outdated, and this build leaves out reviews first
+    Example: under review require, 1.0.1 lists the error that made the reviews outdated after them and a limit leaves it out, and this build lists it first and leaves out reviews first
       Given reviews required and recorded for every contract, and an implementation they all depend on changed so that it no longer fits its contract
       When both versions run check with limits of one, three and all, its JSON, and the gate with a limit of one
-      Then under a limit 1.0.1 shows only reviews and counts the type error among those left out while this build shows the type error, and with nothing left out the output is the same
-      And for a weak finding and for missing reviews beside an undesigned export, 1.0.1 shows the review error under a limit of one and this build the undesigned export
+      Then under a limit 1.0.1 shows only reviews and counts the type error among those left out while this build shows the type error first, and with nothing left out both list the same diagnostics, 1.0.1 the error last and this build first
+      And for a weak finding and for missing reviews beside an undesigned export, 1.0.1 shows the review error under a limit of one and this build the undesigned export, which it also lists first with nothing left out
 
   @Cli
   Rule: gate-session-record — `gate --session-start`, or `gate` with a `SessionStart` hook input, writes, only when the session starts or is cleared, once per session and project and only in the system temporary directory, a record of the project's state and of the errors `check` reports for that state with the inputs that check read, taken from a cache of known states whose inputs are unchanged or computed by a background worker that only the start's token makes one — once, only for a run without hook input, and never after its baseline is there — at most a few at once; it prints nothing and exits 0 whatever happens. A record that is there is kept and marked used by every start and Stop that uses it. A Stop never writes or replaces a record. A record that is missing, unreadable, not cage's, of another cage version, configuration or base, whose errors were not ready in time, whose worker is gone, never started, queued for a slot or past the longest a worker may run, or that were computed while the project changed, makes the gate strict, and the gate says why when it blocks; for a session without a record it says so only when a record of the project from another session shows the hook is installed, and otherwise prints what 1.0.x prints.

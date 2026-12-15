@@ -77,3 +77,39 @@ export function assertSameOutput(root: string, args: readonly string[], options:
   assert.deepEqual(after.document, before.document, `${label}: stdout without ${ignored.join(", ")}`);
   return actual;
 }
+
+/** A missing, outdated or weak review that `"review": "require"` makes an error. */
+const REVIEW_ERROR = /^E_REVIEW_(MISSING|STALE|WEAK)$/;
+
+/**
+ * The order this build documents, made from the check's order (1.0.1's): the review errors moved, in their order, to
+ * directly after the last other error; without another error or without a review error, nothing moves. Computed here,
+ * independently of the harness.
+ */
+export function reviewErrorsAfterOthers<T>(items: readonly T[], codeOf: (item: T) => string, isError: (item: T) => boolean): T[] {
+  const review = (item: T) => REVIEW_ERROR.test(codeOf(item));
+  const rest = items.filter((item) => !review(item));
+  const last = rest.findLastIndex(isError);
+  if (last < 0) return [...items];
+  return [...rest.slice(0, last + 1), ...items.filter(review), ...rest.slice(last + 1)];
+}
+
+/**
+ * A text report (check or gate) with its diagnostics in the order this build documents. A diagnostic is a line
+ * `CODE: …` with the indented lines under it; every other line (blank lines between the gate's blocks, the omitted line,
+ * the summary) stays where it is, and the diagnostics fill the places diagnostics had. Text does not show a severity:
+ * `errorCodes` are the codes that are errors in this report (a lint code can be raised to one), read from its JSON.
+ */
+export function reviewErrorsAfterOthersInText(text: string, errorCodes: ReadonlySet<string>): string {
+  const pieces: { code: string | null; lines: string[] }[] = [];
+  for (const line of text.split("\n")) {
+    const head = /^([EW]_[A-Z_]+): /.exec(line);
+    if (head) pieces.push({ code: head[1], lines: [line] });
+    else if (/^\s+\S/.test(line) && pieces.at(-1)?.code) pieces.at(-1)!.lines.push(line);
+    else pieces.push({ code: null, lines: [line] });
+  }
+  const diagnostics = pieces.filter((piece) => piece.code !== null);
+  const ordered = reviewErrorsAfterOthers(diagnostics, (piece) => piece.code!, (piece) => errorCodes.has(piece.code!));
+  let next = 0;
+  return pieces.map((piece) => (piece.code === null ? piece : ordered[next++])).flatMap((piece) => piece.lines).join("\n");
+}

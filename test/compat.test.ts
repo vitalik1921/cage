@@ -4,7 +4,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
-import { BASELINE_CLI, CANDIDATE_CLI } from "./baseline-compare.ts";
+import { BASELINE_CLI, CANDIDATE_CLI, reviewErrorsAfterOthers, reviewErrorsAfterOthersInText } from "./baseline-compare.ts";
 import { contract, copyFixture, data, designFile, designProject, editFile, mdx, outdatedReviewProject, readFile, scratchDirectory, writeFile } from "./helpers.ts";
 
 // The compatibility matrix between the 1.0.1 release (`cage-baseline`) and this build: who wrote a file a project
@@ -59,6 +59,35 @@ async function same(root: string, args: readonly string[], tmp: string, stdin = 
   assert.equal(now.stderr, old.stderr, `${label}: stderr`);
   assert.equal(now.stdout, old.stdout, `${label}: stdout`);
   return now;
+}
+
+/**
+ * As `same`, where the two versions differ by the one order this build documents: under `"review": "require"` it lists
+ * the review errors after the other errors, 1.0.1 in the check's order. 1.0.1's output, with its diagnostics put in that
+ * order (computed by the test), must be this build's byte for byte: the same diagnostics, each version in its own order,
+ * and nothing else different. Where there is nothing to move, that is `same`.
+ */
+async function sameButReviewOrder(root: string, args: readonly string[], tmp: string, stdin = ""): Promise<Run> {
+  const [old, now] = await both(root, args, tmp, stdin);
+  const label = `cage ${args.join(" ")} on ${path.basename(root)}`;
+  assert.equal(now.status, old.status, `${label}: exit code\n${now.stderr}`);
+  const codes = await errorCodes(root, args, tmp);
+  assert.equal(now.stderr, reviewErrorsAfterOthersInText(old.stderr, codes), `${label}: stderr`);
+  if (args.includes("json")) {
+    const before = JSON.parse(old.stdout) as { diagnostics: Severe[] };
+    assert.deepEqual(JSON.parse(now.stdout), { ...before, diagnostics: reviewErrorsAfterOthers(before.diagnostics, ({ code }) => code, isSevere) }, `${label}: stdout`);
+  } else assert.equal(now.stdout, reviewErrorsAfterOthersInText(old.stdout, codes), `${label}: stdout`);
+  return now;
+}
+
+interface Severe { code: string; severity: string }
+const isSevere = ({ severity }: Severe) => severity === "error";
+
+/** The codes that are errors in 1.0.1's full JSON check of the project, with the options of `args` that select it. */
+async function errorCodes(root: string, args: readonly string[], tmp: string): Promise<Set<string>> {
+  const base = args.includes("--base") ? ["--base", args[args.indexOf("--base") + 1]] : [];
+  const run = await cage(OLD, root, ["check", "--format", "json", "--max-diagnostics", "all", ...base], tmp);
+  return new Set((JSON.parse(run.stdout) as { diagnostics: Severe[] }).diagnostics.filter(isSevere).map(({ code }) => code));
 }
 
 /** Every file of a project but its Git and node_modules directories, to see what a command wrote. */
@@ -211,9 +240,10 @@ test("a lock file written by either version is the same bytes, and check and che
 
 /**
  * Runs a command with `--base` in JSON on both and asserts that this build's report is 1.0.1's with exactly one
- * top-level key more, `base`; returns this build's run.
+ * top-level key more, `base`; returns this build's run. With `reviewOrder`, 1.0.1's diagnostics are first put in the
+ * order this build documents under `"review": "require"` (`sameButReviewOrder`).
  */
-async function onlyBaseAdded(root: string, args: readonly string[], tmp: string): Promise<Run> {
+async function onlyBaseAdded(root: string, args: readonly string[], tmp: string, reviewOrder = false): Promise<Run> {
   const [old, now] = await both(root, args, tmp);
   assert.equal(now.status, old.status, now.stderr);
   assert.equal(now.stderr, old.stderr);
@@ -221,7 +251,8 @@ async function onlyBaseAdded(root: string, args: readonly string[], tmp: string)
   assert.deepEqual(Object.keys(after).filter((key) => !(key in before)), ["base"]);
   assert.deepEqual(Object.keys(before).filter((key) => !(key in after)), []);
   const { base: _, ...rest } = after;
-  assert.deepEqual(rest, before);
+  const expected = reviewOrder ? { ...before, diagnostics: reviewErrorsAfterOthers(before.diagnostics as Severe[], ({ code }) => code, isSevere) } : before;
+  assert.deepEqual(rest, expected);
   return now;
 }
 
@@ -259,10 +290,13 @@ test("every documented configuration key is read alike, and an unknown key is E_
   const nested = configure({ ...EVERY_KEY, reviewDependencies: { depth: 2, follow: "all" } });
   const wrong = configure({ ...EVERY_KEY, review: "block", maxDiagnostics: -1 });
   const commands = [["check", "--format", "json", "--max-diagnostics", "all"], ["check"], ["check", "--phase", "lint", "--format", "json"], ["gate"], ["review", "--format", "json"]];
-  const runs = await Promise.all([every, lintOff, unknown, nested, wrong].flatMap((root) => commands.map((args) => same(root, args, tmp, args[0] === "gate" ? stopInput(session()) : ""))));
+  // Under "review": "require" this build lists the review errors after the other errors; nothing else differs.
+  const runs = await Promise.all([every, lintOff, unknown, nested, wrong].flatMap((root) => commands.map((args) => sameButReviewOrder(root, args, tmp, args[0] === "gate" ? stopInput(session()) : ""))));
   const [checkEvery] = runs;
   // The keys were applied, not ignored: the module is over its lint limit of no contract, an error now.
-  assert.deepEqual((JSON.parse(checkEvery.stdout) as { diagnostics: { code: string; severity: string }[] }).diagnostics.map(({ code, severity }) => `${code} ${severity}`), ["E_REVIEW_MISSING error", "W_MODULE_SIZE error"]);
+  assert.deepEqual((JSON.parse(checkEvery.stdout) as { diagnostics: { code: string; severity: string }[] }).diagnostics.map(({ code, severity }) => `${code} ${severity}`), ["W_MODULE_SIZE error", "E_REVIEW_MISSING error"]);
+  const oldEvery = await cage(OLD, every, commands[0], tmp);
+  assert.deepEqual((JSON.parse(oldEvery.stdout) as { diagnostics: { code: string; severity: string }[] }).diagnostics.map(({ code, severity }) => `${code} ${severity}`), ["E_REVIEW_MISSING error", "W_MODULE_SIZE error"]);
   for (const [root, field] of [[unknown, 'unknown field "hooks"'], [nested, '"reviewDependencies" must be']] as const) {
     const run = await cage(OLD, root, ["check", "--format", "json"], tmp);
     assert.equal(run.status, 2);
@@ -352,9 +386,10 @@ test("the JSON of check, review, graph and codes and every exit code are 1.0.1's
     `    with its test "MemoryQuota > takes exactly one send" (base src/quota.test.ts:${find(readFile(quota, "src/quota.test.ts"), 'it("takes exactly one send"')})`,
     "  added: 0 guarantees, 0 test links, not listed",
   ];
-  assert.equal(newText.stdout, oldText.stdout.replace(`${summary}\n`, [...block, `${summary} Against main: 1 guarantee removed.`, ""].join("\n")));
-  await onlyBaseAdded(quota, ["check", "--format", "json", "--base", "main"], tmp);
-  await same(quota, ["gate", "--base", "main"], tmp, stopInput(session()));
+  // The review error follows the other error in this build (`reviewErrorsAfterOthersInText`), 1.0.1 keeps the check's order.
+  assert.equal(newText.stdout, reviewErrorsAfterOthersInText(oldText.stdout, await errorCodes(quota, ["--base", "main"], tmp)).replace(`${summary}\n`, [...block, `${summary} Against main: 1 guarantee removed.`, ""].join("\n")));
+  await onlyBaseAdded(quota, ["check", "--format", "json", "--base", "main"], tmp, true);
+  await sameButReviewOrder(quota, ["gate", "--base", "main"], tmp, stopInput(session()));
 });
 
 /** The line of the first line holding `needle`, counted independently of the harness. */
@@ -619,7 +654,7 @@ const diagnosticLines = (text: string) => text.split("\n").filter((line) => /^[E
 
 /** @tests Cli
  * @covers compatible-1-0 */
-test("under review require and a limit, 1.0.1 leaves out the error that made the reviews outdated, and this build leaves out reviews first", async (t) => {
+test("under review require, 1.0.1 lists the error that made the reviews outdated after them and a limit leaves it out, and this build lists it first and leaves out reviews first", async (t) => {
   const tmp = temporary(t);
   // Every review outdated by one implementation that no longer fits its contract; in the order of the check the
   // reviews, found in the designs, come before the error, found in the implementation.
@@ -632,11 +667,11 @@ test("under review require and a limit, 1.0.1 leaves out the error that made the
   assert.match(newOne.stdout, /^8 more not shown \(8 E_REVIEW_STALE\); --max-diagnostics all shows every one$/m);
   // The summary is the same.
   assert.equal(newOne.stdout.split("\n").at(-2), oldOne.stdout.split("\n").at(-2));
-  // At 3: 1.0.1 shows three reviews; this build two reviews and the error, in the order of the check.
+  // At 3: 1.0.1 shows three reviews; this build the error and two reviews.
   const [oldThree, newThree] = await both(root, ["check", "--max-diagnostics", "3"], tmp);
   assert.deepEqual(diagnosticLines(oldThree.stdout).map((line) => line.split(":")[0]), ["E_REVIEW_STALE", "E_REVIEW_STALE", "E_REVIEW_STALE"]);
-  assert.deepEqual(diagnosticLines(newThree.stdout).map((line) => line.split(":")[0]), ["E_REVIEW_STALE", "E_REVIEW_STALE", "E_TYPE_MISMATCH"]);
-  assert.deepEqual(diagnosticLines(newThree.stdout).slice(0, 2), diagnosticLines(oldThree.stdout).slice(0, 2));
+  assert.deepEqual(diagnosticLines(newThree.stdout).map((line) => line.split(":")[0]), ["E_TYPE_MISMATCH", "E_REVIEW_STALE", "E_REVIEW_STALE"]);
+  assert.deepEqual(diagnosticLines(newThree.stdout).slice(1), diagnosticLines(oldThree.stdout).slice(0, 2));
   // The gate alike.
   const [oldGate, newGate] = await both(root, ["gate", "--max-diagnostics", "1"], tmp);
   assert.deepEqual([oldGate.status, newGate.status], [2, 2]);
@@ -645,9 +680,12 @@ test("under review require and a limit, 1.0.1 leaves out the error that made the
   assert.match(diagnosticLines(newGate.stderr)[0], /^E_TYPE_MISMATCH: /);
   assert.match(oldGate.stderr, /^8 more not shown \(7 E_REVIEW_STALE, 1 E_TYPE_MISMATCH\)/m);
   assert.match(newGate.stderr, /^8 more not shown \(8 E_REVIEW_STALE\)/m);
-  // With nothing left out, the same bytes.
-  await same(root, ["check", "--max-diagnostics", "all"], tmp);
-  await same(root, ["check", "--format", "json", "--max-diagnostics", "all"], tmp);
+  // With nothing left out, the same diagnostics: 1.0.1 lists the error last, in the order of the check, this build first.
+  const [oldAll, newAll] = await both(root, ["check", "--max-diagnostics", "all"], tmp);
+  assert.match(diagnosticLines(oldAll.stdout).at(-1)!, /^E_TYPE_MISMATCH: /);
+  assert.match(diagnosticLines(newAll.stdout)[0], /^E_TYPE_MISMATCH: /);
+  await sameButReviewOrder(root, ["check", "--max-diagnostics", "all"], tmp);
+  await sameButReviewOrder(root, ["check", "--format", "json", "--max-diagnostics", "all"], tmp);
 
   // A weak finding and a missing review alike: an exported function no design describes is the other error, under
   // coverage "require", in a file after the designs.
@@ -664,6 +702,12 @@ test("under review require and a limit, 1.0.1 leaves out the error that made the
     assert.ok(oldLimited.stdout.includes(`\n${count} more not shown (${count - 1 > 1 ? `${count - 1} ${review}, 1 E_NOT_DESIGNED` : `1 E_NOT_DESIGNED, 1 ${review}`}); `), oldLimited.stdout);
     assert.deepEqual(diagnosticLines(newLimited.stdout).map((line) => line.split(":")[0]), ["E_NOT_DESIGNED"]);
     assert.ok(newLimited.stdout.includes(`\n${count} more not shown (${count} ${review}); `), newLimited.stdout);
-    await same(root2, ["check", "--format", "json", "--max-diagnostics", "all"], tmp);
+    const [oldAll2, newAll2] = await both(root2, ["check", "--format", "json", "--max-diagnostics", "all"], tmp);
+    const codes = (run: Run) => (JSON.parse(run.stdout) as { diagnostics: Severe[] }).diagnostics.map(({ code }) => code);
+    // 1.0.1 in the order of the check: the file of the other error comes after a design with a review error.
+    assert.equal(codes(oldAll2)[0], review);
+    assert.deepEqual([...codes(oldAll2)].sort(), [...codes(newAll2)].sort());
+    assert.deepEqual(codes(newAll2), ["E_NOT_DESIGNED", ...Array(count).fill(review)]);
+    await sameButReviewOrder(root2, ["check", "--format", "json", "--max-diagnostics", "all"], tmp);
   }
 });

@@ -33,15 +33,18 @@ function countBySeverity(diagnostics: readonly Diagnostic[]) {
   return { errors, warnings: diagnostics.length - errors };
 }
 
+/** A missing, outdated or weak review under `"review": "require"`: an error, settled only once the other errors are fixed. */
+const isReviewError = (diagnostic: Diagnostic) => isError(diagnostic) && /^E_REVIEW_(MISSING|STALE|WEAK)$/.test(diagnostic.code);
+
 /**
  * How much a diagnostic matters to a reader who sees only part of the report: what makes the check unusable, what fails
  * it, a missing, outdated or weak review that fails it (settled only once the other errors are fixed, and often made
  * outdated by them), what blocks the gate at any review level, the rest. Within a rank the order of the report stands.
- * The rank decides only what a limit leaves out; what is shown keeps the order of the report.
+ * The rank decides only what a limit leaves out; what is shown keeps the order of the report (`inReportOrder`).
  */
 function rank(diagnostic: Diagnostic): number {
   if (diagnostic.code === "E_CONFIG" || diagnostic.code === "E_ENVIRONMENT") return 0;
-  if (isError(diagnostic)) return /^E_REVIEW_(MISSING|STALE|WEAK)$/.test(diagnostic.code) ? 2 : 1;
+  if (isError(diagnostic)) return isReviewError(diagnostic) ? 2 : 1;
   if (/REVIEW_(MISSING|STALE)$/.test(diagnostic.code)) return 3;
   if (LINT_CODES.has(diagnostic.code)) return 6;
   if (diagnostic.code === "W_EXAMPLE_UNLINKED" || diagnostic.code === "W_RULE_WITHOUT_EXAMPLE") return 5;
@@ -68,9 +71,24 @@ export function groupDiagnostics(diagnostics: readonly Diagnostic[]): Diagnostic
 
 type Omitted = CheckReport["omitted"];
 
-/** At most `max` items, the ones that matter most, in their order; the diagnostics of the rest counted by code. */
-function limitItems<T>(items: readonly T[], max: number | "all", members: (item: T) => readonly Diagnostic[]): { shown: T[]; omitted: Omitted } {
-  if (max === "all") return { shown: [...items], omitted: { limit: null, count: 0, errors: 0, warnings: 0, byCode: {} } };
+/**
+ * The items in the order of the report: the order of the check, with the errors about reviews moved, in their order, to
+ * directly after the last other error — what has to be fixed comes before the reviews that can only be settled once it
+ * is. Without another error, or without a review error, nothing moves.
+ */
+function inReportOrder<T>(items: readonly T[], members: (item: T) => readonly Diagnostic[]): T[] {
+  const review = (item: T) => isReviewError(members(item)[0]);
+  const reviews = items.filter(review);
+  const rest = items.filter((item) => !review(item));
+  const last = rest.findLastIndex((item) => isError(members(item)[0]));
+  if (reviews.length === 0 || last < 0) return [...items];
+  return [...rest.slice(0, last + 1), ...reviews, ...rest.slice(last + 1)];
+}
+
+/** At most `max` items, the ones that matter most, in the order of the report; the diagnostics of the rest counted by code. */
+function limitItems<T>(all: readonly T[], max: number | "all", members: (item: T) => readonly Diagnostic[]): { shown: T[]; omitted: Omitted } {
+  const items = inReportOrder(all, members);
+  if (max === "all") return { shown: items, omitted: { limit: null, count: 0, errors: 0, warnings: 0, byCode: {} } };
   const ordered = items.map((item, index) => ({ item, index, rank: rank(members(item)[0]) })).sort((a, b) => a.rank - b.rank || a.index - b.index);
   const shown = ordered.slice(0, max).sort((a, b) => a.index - b.index).map(({ item }) => item);
   const left = ordered.slice(max).flatMap(({ item }) => members(item));
@@ -95,7 +113,7 @@ function addOmitted(earlier: Omitted, later: Omitted): Omitted {
  * what was found.
  */
 export function limitCheckReport(report: CheckReport, max: number | "all"): CheckReport {
-  if (max === "all") return report;
+  if (max === "all") return { ...report, diagnostics: inReportOrder(report.diagnostics, (diagnostic) => [diagnostic]) };
   const { shown, omitted } = limitItems(report.diagnostics, max, (diagnostic) => [diagnostic]);
   return { ...report, omitted, diagnostics: shown };
 }
