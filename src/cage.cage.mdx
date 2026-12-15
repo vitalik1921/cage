@@ -423,6 +423,14 @@ Feature: Keeping TypeScript specs, code and tests in sync
       Given a glossary that starts with front matter and one whose definition is followed by a line of dashes
       When they are parsed
       Then each heading that is no ID is one E_GLOSSARY naming the cause
+    Example: an alias listed before the entry whose ID it is is one E_GLOSSARY at the later heading
+      Given an entry Member with the alias Customer, then an entry Customer
+      When check runs
+      Then the heading of Customer is one E_GLOSSARY with the alias as related location
+    Example: with a design error the glossary and its links are not checked, and once the design is sound they are
+      Given a design with an unknown @uses, a term link to an unknown term, and a glossary with a duplicate ID
+      When check runs before and after the @uses is removed
+      Then first only the design error is reported, and then the duplicate ID and the link
 
   @Cli
   Rule: term-links — When the glossary exists and the designs are sound, every `[text](term:Id)` link — an inline or reference link, the scheme in any case, the target percent-decoded, and in the glossary and `.cage/context.md` an autolink too (in a design `<term:Id>` is MDX syntax) — of the glossary, of `.cage/context.md` and of design prose outside code and rule text names one entry, by its ID or by an alias of the ID's namespace, in the same case, or is one `E_TERM_LINK` at its start: empty, no term ID, unknown, or ambiguous with the entries as related locations; without the glossary no such link is read.
@@ -446,6 +454,14 @@ Feature: Keeping TypeScript specs, code and tests in sync
       Given a design whose prose has an autolink to a term
       When the design phase runs
       Then the design is E_MDX_SYNTAX
+    Example: an autolink in the glossary and in the navigation document is a term link
+      Given an autolink to an unknown term in the glossary and one in the navigation document
+      When check runs
+      Then each is one E_TERM_LINK at its place
+    Example: with a design error the glossary and its links are not checked, and once the design is sound they are
+      Given a design with an unknown @uses, a term link to an unknown term, and a glossary with a duplicate ID
+      When check runs before and after the @uses is removed
+      Then first only the design error is reported, and then the duplicate ID and the link
 
   @Cli
   Rule: glossary-context — `context` gives in a contract's `terms`, after its module's Glossary terms, every entry of the shared glossary that a term link names alone in its module's prose, in the overview or in a section that links the contract, once and sorted by ID, with its definition, aliases (never its own name), recorded distinctions (each target as the entry's ID), namespace, `scope: "shared"` and place — in text the definition as a quote, so that its own list items are not read as fields —, and carries the glossary's and the term links' errors.

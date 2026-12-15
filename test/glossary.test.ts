@@ -587,3 +587,39 @@ describe("the shared glossary, its edges", () => {
     ].join("\n")), text);
   });
 });
+
+/** @tests Cli */
+describe("the shared glossary, after its review", () => {
+  /** @covers glossary-structure */
+  test("an alias listed before the entry whose ID it is is one E_GLOSSARY at the later heading", (t) => {
+    const text = ["## Member", "", "A person.", "", "- Aliases: Customer", "", "## Customer", "", "Who signs.", ""].join("\n");
+    const root = project(t, { glossary: text });
+    const found = diagnostics(root);
+    assert.deepEqual(found.map(brief), [{ code: "E_GLOSSARY", message: "term ID `Customer` is an alias of `Member` in the global namespace", ...place(root, GLOSSARY, "## Customer") }]);
+    assert.deepEqual(found[0].related, [{ message: "alias Customer of Member", ...place(root, GLOSSARY, "- Aliases: Customer", "- Aliases: ".length) }]);
+  });
+
+  /** @covers glossary-structure term-links */
+  test("with a design error the glossary and its links are not checked, and once the design is sound they are", (t) => {
+    const root = copyFixture(t, "quota-gherkin");
+    const design = "src/quota.cage.mdx";
+    editFile(root, design, (text) => text.replace(" * @description Keeps the remaining sends of each account.\n", " * @description Keeps the remaining sends of each account.\n * @uses Nope\n").replace("# Quota\n", "# Quota\n\nEach [account](term:Unknown) has a quota.\n"));
+    writeFile(root, GLOSSARY, "## Workspace\n\nPaid for.\n\n## Workspace\n\nAgain.\n");
+    const codes = () => diagnostics(root).map(({ code }) => code).filter((code) => ["E_REFERENCE_UNKNOWN", "E_GLOSSARY", "E_TERM_LINK"].includes(code));
+    assert.deepEqual(codes(), ["E_REFERENCE_UNKNOWN"]);
+    editFile(root, design, (text) => text.replace(" * @uses Nope\n", ""));
+    assert.deepEqual(codes().sort(), ["E_GLOSSARY", "E_TERM_LINK"]);
+  });
+
+  /** @covers term-links */
+  test("an autolink in the glossary and in the navigation document is a term link", (t) => {
+    const root = project(t, {
+      glossary: "## Workspace\n\nPaid for, unlike <term:Gone>.\n",
+      navigation: "# Platform\n\nThe [Quota](cage:Quota) of every <term:Missing>.\n",
+    });
+    assert.deepEqual(diagnostics(root).map(brief).sort(order), [
+      { code: "E_TERM_LINK", message: "`term:Gone`: no such term in .cage/glossary.md", ...place(root, GLOSSARY, "<term:Gone>") },
+      { code: "E_TERM_LINK", message: "`term:Missing`: no such term in .cage/glossary.md", ...place(root, NAV, "<term:Missing>") },
+    ].sort(order));
+  });
+});
