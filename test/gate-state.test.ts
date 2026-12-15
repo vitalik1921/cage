@@ -3,14 +3,14 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, test, type TestContext } from "node:test";
 import { createRequire } from "node:module";
-import { inputIdentity, lstatKind, pathExists, readTextFile, recordingReads, recordingSystem, recordReads } from "../src/file-view.ts";
+import { inputIdentity, lstatKind, pathExists, readTextFile, recordingReads, recordingSystem, recordReads, UNRECORDED } from "../src/file-view.ts";
 import type { CheckReport } from "../src/check.ts";
 import { fileClock } from "../src/gate-snapshot.ts";
 import { readCompilerOptions, type TypeScript } from "../src/typescript.ts";
 import { runCli, useVersion } from "../src/main.ts";
-import { DEFAULT_WAIT_MS, DEFAULT_WORKERS, findState, MAX_DELAY_MS, MAX_WAIT_MS, MAX_WORKER_MS, onInputContent, settledInputs, startSession, storeState, usableRecord, workerFile, workerLimit } from "../src/gate-session.ts";
+import { DEFAULT_WAIT_MS, DEFAULT_WORKERS, findState, MAX_DELAY_MS, MAX_STATES, MAX_WAIT_MS, MAX_WORKER_MS, onInputContent, settledInputs, startSession, storeState, usableRecord, workerFile, workerLimit } from "../src/gate-session.ts";
 import { commit, delayed, files, forgetStates, gate, gateAsync, git, holdWorker, lookedForRecord, ranCheck, reason, recordOf, release, repository, start, stop, storedStates, temporary, waitFor } from "./gate-helpers.ts";
-import { cli, contract, designFile, designProject, editFile, fixturesDir, mdx, scratchDirectory, writeFile } from "./helpers.ts";
+import { cli, contract, copyFixture, designFile, designProject, editFile, fixturesDir, mdx, scratchDirectory, writeFile } from "./helpers.ts";
 
 const repositoryRoot = path.join(import.meta.dirname, "..");
 const ts = createRequire(import.meta.url)("typescript") as TypeScript;
@@ -588,6 +588,30 @@ describe("what a run of the check read", () => {
 
   /** @tests Cli
    * @covers gate-unchanged */
+  test("what reads the disk unrecorded is not offered to a recorded run, and a recorded check calls none of it", (t) => {
+    const offered = recordingSystem({ ...ts.sys }, ts.sys.useCaseSensitiveFileNames);
+    for (const name of UNRECORDED) assert.equal(name in offered, false, name);
+    // A whole check, recorded: the compiler's own system is watched for the same calls.
+    const root = copyFixture(t, "vertical");
+    const system = ts.sys as unknown as Record<string, unknown>;
+    const calls: string[] = [];
+    const originals = UNRECORDED.map((name) => [name, system[name]] as const);
+    t.after(() => {
+      for (const [name, original] of originals) system[name] = original;
+    });
+    for (const [name, original] of originals) {
+      if (typeof original === "function") system[name] = (...args: unknown[]) => {
+        calls.push(name);
+        return (original as (...args: unknown[]) => unknown).apply(ts.sys, args);
+      };
+    }
+    const run = recordReads(() => cli(root, "check"));
+    assert.ok(run.inputs.length > 0);
+    assert.deepEqual(calls, []);
+  });
+
+  /** @tests Cli
+   * @covers gate-unchanged */
   test("a lookup without following a link, and where each link of a listing leads, are inputs: a change to either is one", (t) => {
     const directory = scratchDirectory(t, "gate-kinds");
     writeFile(directory, "listed/plain.ts", "export {};\n");
@@ -716,6 +740,60 @@ describe("what a checked state keeps", () => {
     onInputContent(undefined);
     fs.writeFileSync(file, a);
     assert.equal(findState(context)?.moved, true);
+  });
+
+  /** @tests Cli
+   * @covers gate-checked-states */
+  test("bytes inside node_modules are never matched, a file a link leads there from outside is; the states kept are the most recently used", (t) => {
+    const tmp = temporary(t);
+    const previous = process.env.TMPDIR;
+    process.env.TMPDIR = tmp;
+    t.after(() => {
+      if (previous === undefined) delete process.env.TMPDIR;
+      else process.env.TMPDIR = previous;
+    });
+    const root = scratchDirectory(t, "gate-states-kept");
+    const context = { root, version: "test", config: "0".repeat(64), base: null };
+    const report = { diagnostics: [] } as unknown as CheckReport;
+    const store = (...files: string[]) => assert.equal(storeState(context, { implementation: true, errors: [], inputs: files.map((file): [string, string] => [file, inputIdentity(file)]), report }), true);
+    const rewrite = (file: string, text = fs.readFileSync(file, "utf8")) => {
+      fs.rmSync(file, { force: true });
+      fs.writeFileSync(file, text);
+    };
+
+    // A package installed in node_modules, written again with the same bytes (a reinstall): no match by content. A
+    // package linked into node_modules from outside it, written again the same: a match, by content.
+    writeFile(root, "node_modules/pkg/index.d.ts", "export {};\n");
+    writeFile(root, "packages/linked/index.d.ts", "export {};\n");
+    fs.symlinkSync(path.join(root, "packages/linked"), path.join(root, "node_modules/linked"));
+    const installed = path.join(root, "node_modules/pkg/index.d.ts");
+    const linked = path.join(root, "node_modules/linked/index.d.ts");
+    store(installed);
+    rewrite(installed);
+    assert.equal(findState(context), undefined, "bytes inside node_modules are not matched");
+    for (const name of files(tmp, "cage-states-")) fs.rmSync(path.join(tmp, name));
+    store(linked);
+    rewrite(path.join(root, "packages/linked/index.d.ts"));
+    assert.equal(findState(context)?.moved, true, "a file a link leads to from outside node_modules is matched by its bytes");
+    for (const name of files(tmp, "cage-states-")) fs.rmSync(path.join(tmp, name));
+
+    // Eviction: one input, a state per content it held. The first state, used again, outlives the ones after it.
+    const file = path.join(root, "input.ts");
+    for (let index = 0; index < MAX_STATES; index++) {
+      rewrite(file, `export const value = ${index};\n`);
+      store(file);
+    }
+    rewrite(file, "export const value = 0;\n");
+    assert.ok(findState(context), "the first state answers, and becomes the most recent");
+    rewrite(file, `export const value = ${MAX_STATES};\n`);
+    store(file);
+    assert.equal(storedStates(tmp), MAX_STATES);
+    const answers = (index: number) => {
+      rewrite(file, `export const value = ${index};\n`);
+      return findState(context) !== undefined;
+    };
+    assert.equal(answers(1), false, "the least recently used state is the one dropped");
+    for (const index of [0, 2, MAX_STATES - 1, MAX_STATES]) assert.equal(answers(index), true, `state ${index} is kept`);
   });
 
   /** @tests Cli

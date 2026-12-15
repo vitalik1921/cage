@@ -435,8 +435,14 @@ export function recordingSystem<S extends Pick<ts.System, "readFile" | "readDire
       },
     }),
   };
-  return { ...system, ...noted };
+  // What reads the disk without being recorded is not offered: the times, the sizes and the watchers of a file.
+  const offered: Partial<Record<string, unknown>> = { ...system };
+  for (const name of UNRECORDED) delete offered[name];
+  return { ...(offered as S), ...noted };
 }
+
+/** The members of TypeScript's `System` that read the disk and that the recorded system does not offer. */
+export const UNRECORDED = ["getModifiedTime", "getFileSize", "watchFile", "watchDirectory"] as const;
 
 /** A compiler host whose reads are noted (`recordingSystem`), its source files too. */
 export function recordingCompilerHost(base: ts.CompilerHost, caseSensitive: boolean): ts.CompilerHost {

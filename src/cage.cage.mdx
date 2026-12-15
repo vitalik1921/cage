@@ -572,6 +572,10 @@ Feature: Keeping TypeScript specs, code and tests in sync
       Given a background worker computing the errors of the start
       When the project changes while it runs, or the Stop's wait ends first, or a design error hid the start's check and the design changed
       Then the gate is strict, and a finished worker's baseline is used; a test file the hidden check did not read changes nothing
+    Example: a record, a baseline and a states file of the previous format are never answered from: the Stop is strict, a start checks, and old states are replaced or swept
+      Given a session start's record, baseline and states rewritten in the previous format, as it wrote them and as this format with the number lowered
+      When a session starts there and the agent stops
+      Then the start checks and writes states of this format, the Stop is strict with the reason, and a start sweeps old states untouched for a week and the per-snapshot files
     Example: a session starting at a known state takes its baseline from a checked state without a check
       Given a state whose errors a start or a Stop already computed
       When another session starts in that state, and one in a state never seen
@@ -638,6 +642,10 @@ Feature: Keeping TypeScript specs, code and tests in sync
       Given a worker and a Stop that wait after their check
       When a tracked input moves and moves back, an ignored input outside the project does, or a new untracked file appears outside the project
       Then for an input the baseline is tainted and neither run stores the state, and for the new file both store it
+    Example: what reads the disk unrecorded is not offered to a recorded run, and a recorded check calls none of it
+      Given the recorded system and the compiler's own system watched for reads of times, sizes and watchers
+      When a whole check runs recorded
+      Then the recorded system offers none of them and nothing calls them
     Example: a lookup without following a link, and where each link of a listing leads, are inputs: a change to either is one
       Given a file found by a look that does not follow links, and listings that follow a link to a directory and a link to a file
       When the file is replaced by a link to its bytes, and what each link leads to changes kind while the links and the listed directory stay
@@ -660,11 +668,15 @@ Feature: Keeping TypeScript specs, code and tests in sync
     Example: on random edits of a monorepo, every answer from a checked state or an unchanged start is what a full check gives, and the gate answers as without checked states
       Given a generated monorepo of two projects sharing a package through a link and a built ignored dist, with tsconfig extends, include globs, a .cageignore and an excluded generated directory
       When seeded random edits of tracked, untracked, ignored and linked files, files replaced by links or directories, files only found, new designs, tests and deep directories, recorded reviews, configurations broken and repaired, commits, checkouts and session starts follow one another, and each project stops after each
-      Then every Stop answered without a check gives the errors and report of a full check run then, every exit code and feedback equals the gate's with checked states off, and a project that read nothing an edit changed is answered without a check
+      Then every Stop answered without a check gives the errors and report of a full check run then, every exit code and feedback equals the gate's with checked states off, a project that read nothing an edit changed is answered without a check, and answers from checked states hold missing, stale and weak review findings as errors and as warnings
     Example: what an input holds is kept only when it did not move while it was read, and a result with an environment error is not kept
       Given a checked state about to be stored, and one stored with the bytes of its input
       When the input is written between the read of its bytes and the look at its identity after it, or before the state is stored, or the result holds an environment error
       Then no bytes are kept for it and it matches nothing, and the result with the environment error is not stored; with the same bytes written again and nothing in between, the state matches by content
+    Example: bytes inside node_modules are never matched, a file a link leads there from outside is; the states kept are the most recently used
+      Given a state of a file installed in node_modules, one of a file linked there from outside it, and more states of one input than are kept, the first used again
+      When each file is written again with the same bytes, and one more state is stored
+      Then the installed file's state does not answer and the linked one's does, by content, and the state dropped is the least recently used
     Example: two versions of cage never share a states file or a state
       Given a project in a Git repository
       When sessions start there under one version, again under it, and under another

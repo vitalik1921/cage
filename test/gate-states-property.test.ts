@@ -125,7 +125,8 @@ function monorepo(t: TestContext): string {
     const root = path.join(top, "apps", app);
     writeFile(root, "package.json", JSON.stringify({ private: true, type: "module" }));
     writeFile(root, "tsconfig.json", JSON.stringify(TSCONFIGS[0]));
-    writeFile(root, ".cage/config.json", JSON.stringify(CONFIGS[0]));
+    // One app requires reviews and the other warns about them, from the start: their findings reach stored reports.
+    writeFile(root, ".cage/config.json", JSON.stringify(CONFIGS[app === "a" ? 2 : 3]));
     writeFile(root, "src/m/m.cage.mdx", DESIGNS[0]);
     writeFile(root, "src/m/impl.ts", IMPLEMENTATIONS[0]);
     writeFile(root, "src/m/impl.test.ts", TESTS[0]);
@@ -180,6 +181,33 @@ function cliIn(root: string, ...args: string[]): { code: number; stdout: string 
   let stdout = "";
   const code = runCli(args, { cwd: root, stdout: (text) => (stdout += text), stderr: () => {} });
   return { code, stdout };
+}
+
+/**
+ * Records reviews of every contract the app's designs hold now, a finding weak where `weak` says so: later edits
+ * make them stale, and a contract that appears has none. The exit code of `review --record`, or undefined when there
+ * was nothing to record.
+ */
+function recordReviews(world: World, app: App, weak: (index: number) => boolean, only?: readonly string[]): number | undefined {
+  const root = appRoot(world, app);
+  const designs = ["src/m/m.cage.mdx", "src/n/n.cage.mdx"].map((file) => (fs.statSync(path.join(root, file), { throwIfNoEntry: false })?.isFile() ? fs.readFileSync(path.join(root, file), "utf8") : "")).join("\n");
+  const names = ["Runner", "Other", "Next"].filter((name) => designs.includes(`interface ${name}`) && (only === undefined || only.includes(name)));
+  if (names.length === 0) return undefined;
+  const packet = cliIn(root, "review", ...names, "--format", "json");
+  if (packet.code !== 0) return undefined;
+  const contracts = (JSON.parse(packet.stdout) as { contracts?: { contract: string; fingerprint: string; invariants: { id: string }[] }[] }).contracts ?? [];
+  let index = 0;
+  const verdicts = contracts.map(({ contract: name, fingerprint, invariants }) => ({
+    contract: name,
+    fingerprint,
+    findings: (invariants.length > 0 ? invariants.map(({ id }) => id) : [null]).map((invariant) => ({
+      invariant, assessment: weak(index++) ? "weak" : "adequate", reason: "Judged.", evidence: "src/m/impl.test.ts:1", suggestedChange: null,
+    })),
+  }));
+  if (verdicts.length === 0) return undefined;
+  const file = path.join(world.verdicts, `verdicts-${world.serial++}.json`);
+  fs.writeFileSync(file, JSON.stringify({ version: 1, verdicts }));
+  return cliIn(root, "review", "--record", file).code;
 }
 
 /** What a step touched: the apps that may read it. */
@@ -380,27 +408,9 @@ function step(world: World): { what: string; scope: Scope } {
       writeFile(appRoot(world, app), "src/m/helper.ts", rng.pick(HELPERS));
       return { what: `${app}: helper a file again`, scope: [app] };
     }
-    case 30: {
-      // Reviews recorded for what is there now, some found weak: later edits make them stale.
-      const root = appRoot(world, app);
-      const designs = ["src/m/m.cage.mdx", "src/n/n.cage.mdx"].map((file) => (fs.existsSync(path.join(root, file)) ? fs.readFileSync(path.join(root, file), "utf8") : "")).join("\n");
-      const names = ["Runner", "Other", "Next"].filter((name) => designs.includes(`interface ${name}`));
-      if (names.length === 0) return { what: `${app}: no contract to review`, scope: [] };
-      const packet = cliIn(root, "review", ...names, "--format", "json");
-      if (packet.code !== 0) return { what: `${app}: no review to record`, scope: [] };
-      const contracts = (JSON.parse(packet.stdout) as { contracts?: { contract: string; fingerprint: string; invariants: { id: string }[] }[] }).contracts ?? [];
-      const verdicts = contracts.map(({ contract: name, fingerprint, invariants }) => ({
-        contract: name,
-        fingerprint,
-        findings: (invariants.length > 0 ? invariants.map(({ id }) => id) : [null]).map((invariant) => ({
-          invariant, assessment: rng.chance(0.3) ? "weak" : "adequate", reason: "Judged.", evidence: "src/m/impl.test.ts:1", suggestedChange: null,
-        })),
-      }));
-      if (verdicts.length === 0) return { what: `${app}: no contract to review`, scope: [] };
-      const file = path.join(world.verdicts, `verdicts-${world.serial++}.json`);
-      fs.writeFileSync(file, JSON.stringify({ version: 1, verdicts }));
-      const recorded = cliIn(root, "review", "--record", file);
-      return { what: `${app}: reviews recorded (${recorded.code})`, scope: [app] };
+    case 30: case 31: {
+      const recorded = recordReviews(world, app, () => rng.chance(0.3));
+      return recorded === undefined ? { what: `${app}: no review to record`, scope: [] } : { what: `${app}: reviews recorded (${recorded})`, scope: [app] };
     }
     default:
       return { what: "nothing", scope: [] };
@@ -414,6 +424,8 @@ const SEEDS = Number(process.env.CAGE_GATE_PROPERTY_SEEDS ?? 4);
  * @covers gate-checked-states */
 test("on random edits of a monorepo, every answer from a checked state or an unchanged start is what a full check gives, and the gate answers as without checked states", (t) => {
   const kinds = new Map<string, number>();
+  /** How many answers from a checked state held each review finding: missing, stale and weak, as errors and warnings. */
+  const reviewCodes: Record<string, number> = Object.fromEntries(["E_REVIEW_MISSING", "E_REVIEW_STALE", "E_REVIEW_WEAK", "W_REVIEW_MISSING", "W_REVIEW_STALE", "W_REVIEW_WEAK"].map((code) => [code, 0]));
   const counts = { steps: 0, answers: 0, check: 0, stored: 0, unchanged: 0, strict: 0, otherOnly: 0, otherOnlyServed: 0, starts: 0, moved: 0, invariantsUnknown: 0 };
   const sync = process.env.CAGE_GATE_SYNC_WORKER;
   process.env.CAGE_GATE_SYNC_WORKER = "1";
@@ -426,6 +438,13 @@ test("on random edits of a monorepo, every answer from a checked state or an unc
     const withStates = scratchDirectory(t, "gate-states-tmp");
     const without = scratchDirectory(t, "gate-states-off");
     const world: World = { top, verdicts: scratchDirectory(t, "gate-states-verdicts"), rng: random(seed), links: { a: "shared", b: "shared" }, commits: [git(top, "rev-parse", "HEAD").trim()], serial: 0 };
+    // Reviews from the start, the first finding of each app weak; committed, so that a checkout keeps them. The app
+    // that warns has a second design whose contract is not reviewed.
+    writeFile(appRoot(world, "b"), "src/n/n.cage.mdx", NEXT_DESIGN);
+    for (const app of APPS) assert.equal(recordReviews(world, app, (index) => index === 0, ["Runner"]), 0);
+    git(top, "add", "-A");
+    git(top, "commit", "--quiet", "-m", "reviews");
+    world.commits.push(git(top, "rev-parse", "HEAD").trim());
     const sessions: Record<App, number> = { a: 0, b: 0 };
     const blocked: Record<App, boolean> = { a: false, b: false };
     /** Whether the app's last Stop left a state any later Stop may be answered from. */
@@ -471,6 +490,7 @@ test("on random edits of a monorepo, every answer from a checked state or an unc
             if (trace.moved) counts.moved++;
             // A design error leaves the invariants not known: such a report too comes back as it was stored.
             if (trace.report?.counts.invariants === null) counts.invariantsUnknown++;
+            for (const code of new Set(trace.report?.diagnostics.map((diagnostic) => diagnostic.code))) if (code in reviewCodes) reviewCodes[code]++;
             assert.deepEqual(trace.report, JSON.parse(JSON.stringify(now.report)), `report, ${where}`);
             assert.equal(formatGateReport(trace.report, "all"), formatGateReport(now.report, "all"), `feedback, ${where}`);
           }
@@ -489,6 +509,8 @@ test("on random edits of a monorepo, every answer from a checked state or an unc
   }
   const served = counts.stored + counts.unchanged;
   t.diagnostic(`${counts.steps} steps, ${counts.answers} Stops, ${counts.starts} session starts: ${counts.check} ran the check, ${counts.stored} answered from a checked state (${counts.moved} of them by content after their identities moved, ${counts.invariantsUnknown} with the invariants not known), ${counts.unchanged} unchanged, ${counts.strict} strict; ${Math.round((100 * served) / counts.answers)}% without a check; ${counts.otherOnlyServed} of ${counts.otherOnly} Stops after a step the project did not read answered without a check`);
+  t.diagnostic(`review findings in answers from a checked state: ${Object.entries(reviewCodes).map(([code, count]) => `${code} ${count}`).join(", ")}`);
   t.diagnostic(`steps: ${[...kinds].sort(([a], [b]) => (a < b ? -1 : 1)).map(([kind, count]) => `${kind} ${count}`).join("; ")}`);
   assert.ok(counts.stored > 0 && counts.unchanged > 0 && counts.check > 0 && counts.invariantsUnknown > 0, JSON.stringify(counts));
+  for (const [code, count] of Object.entries(reviewCodes)) assert.ok(count > 0, `no answer from a checked state held ${code}`);
 });

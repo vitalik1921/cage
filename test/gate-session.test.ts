@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, test } from "node:test";
 import { diagnosticIdentity, messageSubject, type Diagnostic } from "../src/diagnostic.ts";
-import { contextKey, MAX_DELAY_MS, NO_RECORD } from "../src/gate-session.ts";
+import { contextKey, MAX_DELAY_MS, NO_RECORD, RECORD_FORMAT } from "../src/gate-session.ts";
 import { MAX_BLOCKS } from "../src/gate.ts";
 import { cli, editFile, scratchDirectory, writeFile } from "./helpers.ts";
 import { commit, delayed, files, gate, git, holdWorker, lookedForRecord, ranCheck, reason, recordOf, release, repository, start, stop, storedStates, temporary, waitFor } from "./gate-helpers.ts";
@@ -456,6 +456,74 @@ describe("the gate remembers where a session started", () => {
     assert.match(stop(masked, tmp, "s4").stderr, /^cage gate: nothing changed since the session started; 1 error \(1 E_DESIGN_BLOCK_EMPTY\)/);
     editFile(masked, "src/modules/mail/mail.cage.mdx", (text) => `${text}\nMore prose.\n`);
     assert.equal(reason(stop(masked, tmp, "s4")), "a design error at the session start hid the rest of its check, and the project changed since");
+  });
+
+  /** @tests Cli
+   * @covers gate-session-record */
+  test("a record, a baseline and a states file of the previous format are never answered from: the Stop is strict, a start checks, and old states are replaced or swept", (t) => {
+    const tmp = temporary(t);
+    const root = repository(t, { version: 1, review: "require" });
+    const profile = path.join(tmp, "profile.json");
+    const write = (file: string, value: unknown) => {
+      fs.rmSync(file, { force: true });
+      fs.writeFileSync(file, typeof value === "string" ? value : JSON.stringify(value), { mode: 0o600 });
+    };
+    /** The number the format had before this one: written here, not computed, so that a format left unchanged fails. */
+    const PREVIOUS = 4;
+    assert.equal(RECORD_FORMAT, PREVIOUS + 1);
+    assert.equal(start(root, tmp, "s1").code, 0);
+    const [statesName] = files(tmp, "cage-states-");
+    const statesPath = path.join(tmp, statesName);
+    type States = { format: number; keys: string[]; variants: [string, string | null][][]; states: { at: number[] }[] };
+    const current = JSON.parse(fs.readFileSync(statesPath, "utf8")) as States;
+    // The shape the previous format wrote: a lookup was an input only when it found nothing, keyed by its plain path.
+    const kept = current.keys.flatMap((key, index) => {
+      if (!/^l?kind:/.test(key)) return [{ key, index }];
+      return current.variants[index].every(([identity]) => identity === "missing") ? [{ key: key.replace(/^l?kind:/, ""), index }] : [];
+    });
+    const previous = {
+      ...current,
+      format: PREVIOUS,
+      keys: kept.map(({ key }) => key),
+      variants: kept.map(({ index }) => current.variants[index]),
+      states: current.states.map((state) => ({ ...state, at: kept.map(({ index }) => state.at[index]) })),
+    };
+    // Every input is as the fixtures say, so only their format keeps a start from taking its baseline from them.
+    for (const [index, fixture] of [previous, { ...current, format: RECORD_FORMAT - 1 }].entries()) {
+      write(statesPath, fixture);
+      assert.equal(start(root, tmp, `old-${index}`, { CAGE_GATE_SYNC_WORKER: "1", CAGE_PROFILE: profile }).code, 0);
+      assert.equal(ranCheck(profile), true, `fixture ${index}: the start checks`);
+      assert.equal((JSON.parse(fs.readFileSync(statesPath, "utf8")) as States).format, RECORD_FORMAT, `fixture ${index}: replaced by a state of this format`);
+    }
+    // The control: the current file answers a start without a check.
+    assert.equal(start(root, tmp, "current", { CAGE_GATE_SYNC_WORKER: "1", CAGE_PROFILE: profile }).code, 0);
+    assert.equal(ranCheck(profile), false);
+
+    // A record or a baseline of the previous format makes the Stop strict.
+    const record = recordOf(tmp, "s1");
+    const baseline = record.replace(/\.json$/, ".baseline.json");
+    const [goodRecord, goodBaseline] = [record, baseline].map((file) => JSON.parse(fs.readFileSync(file, "utf8")) as Record<string, unknown>);
+    for (const format of [PREVIOUS, RECORD_FORMAT - 1]) {
+      write(record, { ...goodRecord, format });
+      assert.equal(reason(stop(root, tmp, "s1")), "the session-start record cannot be used: it is not a record this version of cage wrote");
+      write(record, goodRecord);
+      write(baseline, { ...goodBaseline, format });
+      assert.equal(reason(stop(root, tmp, "s1")), "the baseline cannot be used: it is not one cage wrote for this record");
+      write(baseline, goodBaseline);
+    }
+    assert.equal(stop(root, tmp, "s1").code, 0);
+
+    // The sweep: a states file of the previous format untouched for a week, and every per-snapshot file of the
+    // format before, are removed; the states file in use stays.
+    const old = path.join(tmp, `cage-states-${"a".repeat(12)}-${"b".repeat(32)}.json`);
+    write(old, previous);
+    const week = (Date.now() - 8 * 24 * 60 * 60 * 1000) / 1000;
+    fs.utimesSync(old, week, week);
+    const snapshot = path.join(tmp, `cage-state-${"c".repeat(12)}.json`);
+    write(snapshot, "{}");
+    assert.equal(start(root, tmp, "sweeping").code, 0);
+    assert.ok(!fs.existsSync(old) && !fs.existsSync(snapshot));
+    assert.ok(fs.existsSync(statesPath));
   });
 
   /** @tests Cli
