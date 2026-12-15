@@ -472,7 +472,7 @@ test("renames, mode changes, links, unusual names, line-ending conversion and su
 
 /** @tests Cli
  * @covers staged */
-test("an unmerged index and a root outside a Git work tree are refused, and an intent-to-add file is not in the index", (t) => {
+test("an unmerged index, a root outside a Git work tree and a root the index holds nothing under are refused, and an intent-to-add file is not in the index", (t) => {
   // Unmerged: E_ENVIRONMENT, exit 2, the path named.
   const merging = quota(t);
   git(merging, "checkout", "--quiet", "-b", "other");
@@ -524,6 +524,14 @@ test("an unmerged index and a root outside a Git work tree are refused, and an i
   const inGit = cli(path.join(repo, ".git"), "check", "--staged", "--format", "json");
   assert.equal(inGit.code, 2);
   assert.match(reportOf(inGit).diagnostics[0].message, /^cannot check the Git index: /);
+  // A project directory of untracked files only: nothing of it is staged, so there is nothing to check — refused,
+  // not an empty project.
+  const untracked = path.join(repo, "untracked-project");
+  fs.cpSync(path.join(import.meta.dirname, "fixtures/quota-gherkin"), untracked, { recursive: true });
+  const nothing = cli(untracked, "check", "--staged", "--format", "json");
+  assert.equal(nothing.code, 2);
+  assert.deepEqual(reportOf(nothing).diagnostics.map(({ code, message }) => [code, message]), [["E_ENVIRONMENT", `cannot check the Git index: the index of the repository at ${fs.realpathSync.native(repo)} holds nothing under the project root ${untracked}`]]);
+  assert.equal(reportOf(nothing).scope.staged, undefined);
 
   // Intent to add: the file is on disk and has an index entry, and the next commit does not have it.
   const intending = quota(t);

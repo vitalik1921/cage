@@ -7,10 +7,17 @@ import { diagnosticIdentity, isError, type Diagnostic } from "./diagnostic.ts";
 import { recordReads } from "./file-view.ts";
 import type { ImplementationPhaseOptions } from "./implementation-phase.ts";
 import { formatGateReport } from "./gate-report.ts";
-import { delay, settledInputs, stateKey, storeState, sweep, usableRecord, type Identified, type SessionContext, type UsableRecord } from "./gate-session.ts";
-import { fileClock, inputsUnchanged, takeSnapshot, type Snapshot } from "./gate-snapshot.ts";
+import type { CheckReport } from "./check.ts";
+import { delay, findState, settledInputs, storeState, sweep, usableRecord, type Identified, type SessionContext, type UsableRecord } from "./gate-session.ts";
+import { fileClock, inputsUnchanged } from "./gate-snapshot.ts";
 import { span } from "./profile.ts";
 import { plural } from "./report.ts";
+
+/**
+ * Internal, for tests: how the last `runGate` of this process answered — from the session-start baseline unchanged,
+ * from a checked state, by running the check with a record, or strict — with the error identities it used.
+ */
+export let gateTrace: { answer: "unchanged"; errors: string[] } | { answer: "stored" | "check"; errors: string[]; report: CheckReport; moved?: boolean } | { answer: "strict" } | undefined;
 
 /** How many times in one session the gate blocks before it lets the agent stop with the report. */
 export const MAX_BLOCKS = 3;
@@ -57,7 +64,7 @@ export interface GateSession {
   context: SessionContext;
   /** Until when (ms since the epoch) to wait for a baseline still being computed. */
   deadline: number;
-  /** Internal, for tests: how long a Stop that ran the check waits before its second snapshot. */
+  /** Internal, for tests: how long a Stop that ran the check waits after it, before it looks at the inputs again. */
   delayMs?: number;
 }
 
@@ -137,11 +144,12 @@ export function runGate(options: () => ImplementationPhaseOptions, checkOptions:
   const project = crypto.createHash("sha256").update(root).digest("hex").slice(0, 12);
   const counter = path.join(os.tmpdir(), `cage-gate-${id}-${project}`);
   sweepCounters(os.tmpdir(), Date.now());
+  gateTrace = undefined;
 
   // Where the session started, when the gate can lean on it.
   let usable: UsableRecord | undefined;
   let strict: string | undefined;
-  let now: { snapshot: Snapshot; clock: bigint } | undefined;
+  let now: { clock: bigint } | undefined;
   /** A baseline a worker is still computing: the Stop checks first and waits for it only when errors would block. */
   let pending = false;
   /** Nothing changed since the start: what was wrong then is all that is wrong now, and it does not block. */
@@ -151,18 +159,13 @@ export function runGate(options: () => ImplementationPhaseOptions, checkOptions:
     if (there.length > 0 && there.every((identity) => (JSON.parse(identity) as string[])[0] === "E_NO_DESIGNS")) return { exitCode: 0, feedback: "cage gate: no *.cage.mdx design yet, nothing to check.\n" };
     return { exitCode: 0, feedback: there.length === 0 ? "" : `cage gate: nothing changed since the session started; ${countByCode(there)} that ${there.length === 1 ? "was" : "were"} there at its start ${there.length === 1 ? "does" : "do"} not block; \`cage check\` lists ${there.length === 1 ? "it" : "them"}.\n` };
   };
-  /** The state now, for the comparison and the cache; a reason to be strict when it cannot be had. */
-  const state = (): { snapshot: Snapshot; clock: bigint } | { reason: string } => {
-    let clock: bigint | undefined;
+  /** The file system's clock when the Stop began, for the settled rule of what it stores; a reason to be strict without it. */
+  const state = (): { clock: bigint } | { reason: string } => {
     try {
-      clock = fileClock(os.tmpdir());
+      return { clock: fileClock(os.tmpdir()) };
     } catch {
-      // Without the clock no run can be told to have seen one state.
+      return { reason: "the system temporary directory cannot be written" };
     }
-    const snapshot = span("gate-snapshot", () => takeSnapshot(root));
-    if (clock === undefined) return { reason: "the system temporary directory cannot be written" };
-    if ("problem" in snapshot) return { reason: `the project's state cannot be read (${snapshot.problem})` };
-    return { snapshot, clock };
   };
   if (session && input.session_id !== undefined) {
     const found = span("gate-record", () => usableRecord(session.context, input.session_id!, session.deadline, false));
@@ -174,7 +177,10 @@ export function runGate(options: () => ImplementationPhaseOptions, checkOptions:
       else if ("pending" in found) {
         pending = true;
         now = taken;
-      } else if (taken.snapshot.digest === found.record.snapshot && span("gate-inputs", () => inputsUnchanged(found.inputs))) return unchanged(found.errors);
+      } else if (span("gate-inputs", () => inputsUnchanged(found.inputs))) {
+        gateTrace = { answer: "unchanged", errors: found.errors };
+        return unchanged(found.errors);
+      }
       else if (!found.implementation) strict = "a design error at the session start hid the rest of its check, and the project changed since";
       else {
         usable = found;
@@ -187,22 +193,34 @@ export function runGate(options: () => ImplementationPhaseOptions, checkOptions:
   let blocking: Diagnostic[];
   const notes: string[] = [];
   if ((usable || pending) && now) {
-    const checked = identifiedCheck(root, (sources) => runCheck(options(), "implementation", { ...checkOptions, ...sources }));
-    report = checked.report;
+    // A state checked before whose every input is as it was: its result is what the check would give now.
+    const stored = span("gate-states", () => findState(session!.context));
+    let identities: string[];
+    if (stored) {
+      report = stored.report;
+      identities = stored.errors;
+      gateTrace = { answer: "stored", errors: stored.errors, report: stored.report, moved: stored.moved };
+    } else {
+      const checked = identifiedCheck(root, (sources) => runCheck(options(), "implementation", { ...checkOptions, ...sources }));
+      report = checked.report;
+      identities = checked.identified.errors;
+      if ((session!.delayMs ?? 0) > 0) delay(session!.delayMs!);
+      // The check saw one state from start to end: its result is that state's, for a later Stop or session start.
+      const inputs = settledInputs(checked.identified, now.clock);
+      if (!("unsettled" in inputs)) storeState(session!.context, { implementation: checked.identified.implementation, errors: identities, inputs, report: JSON.parse(JSON.stringify(report)) as CheckReport });
+      gateTrace = { answer: "check", errors: identities, report };
+    }
     blocking = report.diagnostics.filter(isError);
-    const identities = checked.identified.errors;
-    if ((session!.delayMs ?? 0) > 0) delay(session!.delayMs!);
-    // The check saw one state from start to end: its result is that state's, for the next session that starts there.
-    const after = span("gate-snapshot", () => takeSnapshot(root));
-    const inputs = settledInputs(checked.identified, now.clock);
-    if (!("problem" in after) && after.digest === now.snapshot.digest && !("unsettled" in inputs)) storeState(root, stateKey(now.snapshot.digest, session!.context), checked.identified, inputs);
     // The baseline was still being computed: a check with nothing that blocks needs none; with errors, the Stop waits
     // for it within what is left of its budget.
     if (pending && blocking.some((diagnostic) => diagnostic.code !== "E_NO_DESIGNS")) {
       const found = span("gate-record", () => usableRecord(session!.context, input.session_id!, session!.deadline));
       if ("reason" in found) strict = found.reason ?? undefined;
       else if ("pending" in found) strict = "the baseline of the session start was not ready in time";
-      else if (now.snapshot.digest === found.record.snapshot && inputsUnchanged(found.inputs)) return unchanged(found.errors);
+      else if (inputsUnchanged(found.inputs)) {
+        gateTrace = { answer: "unchanged", errors: found.errors };
+        return unchanged(found.errors);
+      }
       else if (!found.implementation) strict = "a design error at the session start hid the rest of its check, and the project changed since";
       else usable = found;
     }
@@ -224,10 +242,14 @@ export function runGate(options: () => ImplementationPhaseOptions, checkOptions:
         }
       });
       blocking = fresh;
-      // An error of the start with no current error about the same thing (code, file, contract, invariant) is gone; one
-      // with such an error under another identity changed with the session's edits, and that error blocks. Each error
-      // of the start is paired with at most one current error.
-      const about = (identity: string) => JSON.stringify((JSON.parse(identity) as unknown[]).slice(0, 4));
+      // An error of the start with no current error about the same thing is gone; one with such an error under another
+      // identity changed with the session's edits, and that error blocks. The same thing: code, file, contract and
+      // invariant; for an error with neither contract nor invariant (a type error, a file-level error), code, file and
+      // TypeScript code. Each error of the start is paired with at most one current error.
+      const about = (identity: string) => {
+        const fields = JSON.parse(identity) as unknown[];
+        return JSON.stringify(fields[2] === null && fields[3] === null ? fields.slice(0, 5) : fields.slice(0, 4));
+      };
       const unpaired = new Map<string, number>();
       for (const identity of freshIdentities) unpaired.set(about(identity), (unpaired.get(about(identity)) ?? 0) + 1);
       let gone = 0;
@@ -248,6 +270,7 @@ export function runGate(options: () => ImplementationPhaseOptions, checkOptions:
   } else {
     report = runCheck(options(), "implementation", checkOptions);
     blocking = report.diagnostics.filter(isError);
+    gateTrace = { answer: "strict" };
   }
   const tail = (released: boolean) => [...notes, ...(strict !== undefined && (released || blocking.length > 0) ? [`cage gate: every error blocks: ${strict}.`] : [])].map((line) => `${line}\n`).join("");
 

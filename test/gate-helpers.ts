@@ -74,6 +74,9 @@ export const stop = (root: string, tmp: string, session: string, env: Record<str
 
 /** The gate's files in the temporary directory. */
 export const files = (tmp: string, prefix = "cage-") => fs.readdirSync(tmp).filter((name) => name.startsWith(prefix)).sort();
+/** How many checked states the gate keeps in the temporary directory, over every project and context. */
+export const storedStates = (tmp: string) =>
+  files(tmp, "cage-states-").reduce((sum, name) => sum + (JSON.parse(fs.readFileSync(path.join(tmp, name), "utf8")) as { states: unknown[] }).states.length, 0);
 /** The record file of a session, or the only record when no session is named. */
 export const recordOf = (tmp: string, session?: string) => {
   const names = files(tmp, "cage-session-").filter((file) => /^cage-session-[0-9a-f]+-[0-9a-f]+\.json$/.test(file));

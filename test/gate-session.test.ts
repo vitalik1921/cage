@@ -3,10 +3,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, test } from "node:test";
 import { diagnosticIdentity, messageSubject, type Diagnostic } from "../src/diagnostic.ts";
-import { NO_RECORD, stateKey } from "../src/gate-session.ts";
+import { contextKey, NO_RECORD } from "../src/gate-session.ts";
 import { MAX_BLOCKS } from "../src/gate.ts";
 import { cli, editFile, scratchDirectory, writeFile } from "./helpers.ts";
-import { commit, files, gate, git, ranCheck, reason, recordOf, repository, start, stop, temporary, waitFor } from "./gate-helpers.ts";
+import { commit, files, gate, git, ranCheck, reason, recordOf, repository, start, stop, storedStates, temporary, waitFor } from "./gate-helpers.ts";
 
 const SEND_TEST = "src/modules/campaigns/send.test.ts";
 /** Unlinks the test of Send's sender-error: E_TEST_MISSING. */
@@ -46,12 +46,10 @@ describe("the gate remembers where a session started", () => {
     // The strict gate, for comparison, runs the check and blocks on the same errors.
     assert.equal(gate(required, tmp, undefined, { CAGE_PROFILE: profile }).code, 2);
     assert.equal(ranCheck(profile), true);
-    // A commit moves HEAD: the state changed, the check runs, and the same errors still do not block.
+    // A commit moves HEAD but changes nothing the check read: still nothing changed, and no check runs.
     git(required, "commit", "--quiet", "--allow-empty", "-m", "nothing");
-    const moved = stop(required, tmp, "s-required", { CAGE_PROFILE: profile });
-    assert.equal(moved.code, 0);
-    assert.equal(ranCheck(profile), true);
-    assert.equal(moved.stderr, "cage gate: 3 errors (3 E_REVIEW_MISSING) that were there when the session started do not block; `cage check` lists them.\n");
+    assert.deepEqual(stop(required, tmp, "s-required", { CAGE_PROFILE: profile }), answered);
+    assert.equal(ranCheck(profile), false);
   });
 
   /** @tests Cli
@@ -114,6 +112,48 @@ describe("the gate remembers where a session started", () => {
       "cage gate: 1 error that was there when the session started changed with the session's edits and now blocks.",
       "cage gate: 1 error that was there when the session started is gone.",
     ]);
+  });
+
+  /** @tests Cli
+   * @covers gate-new-errors */
+  test("an error of the start fixed while one of its code appears on another contract is gone, and the new one blocks", (t) => {
+    const tmp = temporary(t);
+    const lines = (run: { stderr: string }) => run.stderr.split("\n").filter((line) => line.startsWith("cage gate: ") && !line.startsWith("cage gate: blocked"));
+    const root = repository(t);
+    unlinkSenderError(root);
+    commit(root, "a test missing");
+    assert.equal(start(root, tmp, "s1").code, 0);
+    // Send's missing link fixed; Quota's link removed: the same code, another contract, invariant and file.
+    editFile(root, SEND_TEST, (text) => text.replace("/** unlinked */", "/** @covers sender-error */"));
+    editFile(root, "src/modules/quota/quota.test.ts", (text) => text.replace("/** @covers accounts */", "/** unlinked */"));
+    const run = stop(root, tmp, "s1");
+    assert.equal(run.code, 2);
+    assert.match(run.stderr, /^E_TEST_MISSING: .*accounts/m);
+    assert.doesNotMatch(run.stderr, /sender-error/);
+    assert.deepEqual(lines(run), ["cage gate: 1 error that was there when the session started is gone."]);
+  });
+
+  /** @tests Cli
+   * @covers gate-new-errors */
+  test("an error of no contract pairs with a current one only of the same TypeScript code in the same file", (t) => {
+    const tmp = temporary(t);
+    const lines = (run: { stderr: string }) => run.stderr.split("\n").filter((line) => line.startsWith("cage gate: ") && !line.startsWith("cage gate: blocked"));
+    const file = "src/modules/quota/memory-quota.ts";
+    const root = repository(t);
+    fs.appendFileSync(path.join(root, file), 'export const broken: number = "a";\n');
+    commit(root, "a type error");
+    assert.equal(start(root, tmp, "s1").code, 0);
+    // Fixed, and an unrelated type error of another TypeScript code in the same file: gone, and a new error.
+    editFile(root, file, (text) => text.replace('export const broken: number = "a";', "export const other = missingName;"));
+    const unrelated = stop(root, tmp, "s1");
+    assert.equal(unrelated.code, 2);
+    assert.match(unrelated.stderr, /^E_TYPESCRIPT: .*missingName/m);
+    assert.deepEqual(lines(unrelated), ["cage gate: 1 error that was there when the session started is gone."]);
+    // The same TypeScript code in the same file on another declaration: the error changed with the session's edits.
+    editFile(root, file, (text) => text.replace("export const other = missingName;", 'export const other: string = 1;'));
+    const same = stop(root, tmp, "s1", {}, true);
+    assert.equal(same.code, 2);
+    assert.deepEqual(lines(same), ["cage gate: 1 error that was there when the session started changed with the session's edits and now blocks."]);
   });
 
   /** @tests Cli
@@ -315,15 +355,15 @@ describe("the gate remembers where a session started", () => {
     // The same record, mismatched: the strict gate blocks on the missing reviews of the start.
     const forge = (fields: Record<string, string | null>) => {
       const forged = { ...original, ...fields };
-      write(record, JSON.stringify({ ...forged, key: stateKey(forged.snapshot as string, forged as { version: string; config: string; base: string | null }) }));
+      write(record, JSON.stringify({ ...forged, key: contextKey(forged as { version: string; config: string; base: string | null }) }));
       return stop(root, tmp, "s1");
     };
     assert.equal(reason(forge({ version: "0.0.1" })), `the session started with cage 0.0.1, and this is ${JSON.parse(fs.readFileSync(path.join(import.meta.dirname, "..", "package.json"), "utf8")).version}`);
     assert.equal(reason(forge({ config: "0".repeat(64) })), "the configuration is not the one the session started with");
     assert.equal(reason(forge({ base: "1".repeat(40) })), "--base is not the commit the session started with");
-    // A record whose key does not follow from its state is not cage's.
-    write(record, JSON.stringify({ ...original, snapshot: "2".repeat(64) }));
-    assert.equal(reason(stop(root, tmp, "s1")), "the session-start record cannot be used: its key does not match its state");
+    // A record whose key does not follow from its version, configuration and base is not cage's.
+    write(record, JSON.stringify({ ...original, key: "2".repeat(32) }));
+    assert.equal(reason(stop(root, tmp, "s1")), "the session-start record cannot be used: its key does not match its version, configuration and base");
     write(record, "{ corrupt");
     assert.match(reason(stop(root, tmp, "s1")) ?? "", /^the session-start record cannot be used: it is not JSON/);
     write(record, JSON.stringify({ kind: "cage-gate-session", errors: [] }));
@@ -406,39 +446,45 @@ describe("the gate remembers where a session started", () => {
     commit(masked, "an empty design block");
     assert.equal(start(masked, tmp, "s4").code, 0);
     assert.match(stop(masked, tmp, "s4").stderr, /^cage gate: nothing changed since the session started; 1 error \(1 E_DESIGN_BLOCK_EMPTY\)/);
+    // A test file is not read by a check that stopped at the design: changing it changes nothing.
     unlinkSenderError(masked);
+    assert.match(stop(masked, tmp, "s4").stderr, /^cage gate: nothing changed since the session started; 1 error \(1 E_DESIGN_BLOCK_EMPTY\)/);
+    editFile(masked, "src/modules/mail/mail.cage.mdx", (text) => `${text}\nMore prose.\n`);
     assert.equal(reason(stop(masked, tmp, "s4")), "a design error at the session start hid the rest of its check, and the project changed since");
   });
 
   /** @tests Cli
    * @covers gate-session-record */
-  test("a session starting at a known state takes its baseline from the cache without a check", (t) => {
+  test("a session starting at a known state takes its baseline from a checked state without a check", (t) => {
     const tmp = temporary(t);
     const root = repository(t, { version: 1, review: "require" });
     const profile = path.join(tmp, "profile.json");
     assert.equal(start(root, tmp, "s1", { CAGE_GATE_SYNC_WORKER: "1", CAGE_PROFILE: profile }).code, 0);
     assert.equal(ranCheck(profile), true);
-    assert.equal(files(tmp, "cage-state-").length, 1);
+    assert.equal(storedStates(tmp), 1);
     // The next session starts where the last one stopped: no worker, no check.
     assert.equal(start(root, tmp, "s2", { CAGE_GATE_SYNC_WORKER: "1", CAGE_PROFILE: profile }).code, 0);
     assert.equal(ranCheck(profile), false);
     assert.match(stop(root, tmp, "s2").stderr, /^cage gate: nothing changed since the session started; 3 errors/);
-    // A Stop that ran the check on a state that held still caches that state too.
+    // A Stop that ran the check on a state that held still stores that state too.
     unlinkSenderError(root);
     assert.equal(stop(root, tmp, "s2").code, 2);
-    assert.equal(files(tmp, "cage-state-").length, 2);
+    assert.equal(storedStates(tmp), 2);
     assert.equal(start(root, tmp, "s3", { CAGE_GATE_SYNC_WORKER: "1", CAGE_PROFILE: profile }).code, 0);
     assert.equal(ranCheck(profile), false);
     // A state never seen needs the check.
     unlinkLimit(root);
     assert.equal(start(root, tmp, "s4", { CAGE_GATE_SYNC_WORKER: "1", CAGE_PROFILE: profile }).code, 0);
     assert.equal(ranCheck(profile), true);
-    // Old states are swept by the next run.
-    const old = path.join(tmp, "cage-state-000000000000-00000000000000000000000000000000.json");
+    // Old states are swept by the next run, and so is a state file of the previous format, whatever its age.
+    const previous = path.join(tmp, "cage-state-000000000000-00000000000000000000000000000000.json");
+    fs.writeFileSync(previous, "{}", { mode: 0o600 });
+    const old = path.join(tmp, "cage-states-000000000000-00000000000000000000000000000000.json");
     fs.writeFileSync(old, "{}", { mode: 0o600 });
     const week = (Date.now() - 8 * 24 * 60 * 60 * 1000) / 1000;
     fs.utimesSync(old, week, week);
     assert.equal(start(root, tmp, "s5", { CAGE_GATE_SYNC_WORKER: "1" }).code, 0);
     assert.equal(fs.existsSync(old), false);
+    assert.equal(fs.existsSync(previous), false);
   });
 });

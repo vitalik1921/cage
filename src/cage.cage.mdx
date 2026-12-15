@@ -559,7 +559,7 @@ Feature: Keeping TypeScript specs, code and tests in sync
       And for a weak finding and for missing reviews beside an undesigned export, 1.0.1 shows the review error under a limit of one and this build the undesigned export, which it also lists first with nothing left out
 
   @Cli
-  Rule: gate-session-record — `gate --session-start`, or `gate` with a `SessionStart` hook input, writes, only when the session starts or is cleared, once per session and project and only in the system temporary directory, a record of the project's state and of the errors `check` reports for that state with the inputs that check read, taken from a cache of known states whose inputs are unchanged or computed by a background worker that only the start's token makes one — once, only for a run without hook input, and never after its baseline is there — at most a few at once; it prints nothing and exits 0 whatever happens. A record that is there is kept and marked used by every start and Stop that uses it. A Stop never writes or replaces a record. A record that is missing, unreadable, not cage's, of another cage version, configuration or base, whose errors were not ready in time, whose worker is gone, never started, queued for a slot or past the longest a worker may run, or that were computed while the project changed, makes the gate strict, and the gate says why when it blocks; for a session without a record it says so only when a record of the project from another session shows the hook is installed, and otherwise prints what 1.0.x prints.
+  Rule: gate-session-record — `gate --session-start`, or `gate` with a `SessionStart` hook input, writes, only when the session starts or is cleared, once per session and project and only in the system temporary directory, a record of where the session started and of the errors `check` reports for that state with the inputs that check read, taken from a checked state whose inputs are as they were (gate-checked-states) or computed by a background worker that only the start's token makes one — once, only for a run without hook input, and never after its baseline is there — at most a few at once; it prints nothing and exits 0 whatever happens. A record that is there is kept and marked used by every start and Stop that uses it. A Stop never writes or replaces a record. A record that is missing, unreadable, not cage's, of another cage version, configuration or base, whose errors were not ready in time, whose worker is gone, never started, queued for a slot or past the longest a worker may run, or that were computed while what the check read changed, makes the gate strict, and the gate says why when it blocks; for a session without a record it says so only when a record of the project from another session shows the hook is installed, and otherwise prints what 1.0.x prints.
     Example: a record is written only when a session starts or is cleared, prints nothing, and is kept and marked used, never made by a Stop
       Given a project in a Git repository and a session id
       When the session starts, starts again after an edit, and stops
@@ -570,16 +570,16 @@ Feature: Keeping TypeScript specs, code and tests in sync
       Then every error blocks and the last line names the reason, but outside Git, where no record of the project is anywhere, the gate prints what 1.0.x prints
     Example: a baseline computed while the project changed, or not ready in time, makes the gate strict
       Given a background worker computing the errors of the start
-      When the project changes while it runs, or the Stop's wait ends first, or a design error hid the start's check and the project changed
-      Then the gate is strict, and a finished worker's baseline is used
-    Example: a session starting at a known state takes its baseline from the cache without a check
+      When the project changes while it runs, or the Stop's wait ends first, or a design error hid the start's check and the design changed
+      Then the gate is strict, and a finished worker's baseline is used; a test file the hidden check did not read changes nothing
+    Example: a session starting at a known state takes its baseline from a checked state without a check
       Given a state whose errors a start or a Stop already computed
       When another session starts in that state, and one in a state never seen
       Then the first runs no check and the second does
-    Example: a cached state is used only with the same configuration and while every input it read is as it was
-      Given a state cached under one configuration
-      When a session starts there with another configuration, and one after an input outside the snapshot was rewritten
-      Then both run the check, and the configuration's own errors are those of the start
+    Example: a checked state is used only with the same configuration and base and while every input it read is as it was
+      Given a state checked under one configuration, and one checked against a base whose lock the lock file lost
+      When a session starts there with another configuration, one after an ignored input outside the project was rewritten, and one against a base without that lock
+      Then each runs the check, the configuration's own errors are those of the start, and the second base has no lock error
     Example: only the worker the start launched computes a baseline, once, and never a run with hook input
       Given the worker variables set by hand, and the token of a live worker's note in the environment
       When the agent stops in that session and in another, a gate runs without input, and a gate runs without input after the baseline is written
@@ -598,7 +598,7 @@ Feature: Keeping TypeScript specs, code and tests in sync
       Then two workers compute one after the other, a queued worker's Stop is strict at once and its worker computes once the slot is free, stale slots are taken over at once, and the sweep removes them
 
   @Cli
-  Rule: gate-new-errors — With a usable record and a project that changed since it, the errors that block are those of the current check whose identities are not among the recorded ones, counted as a multiset; the others are one line of counts that does not block; errors of the start that now have a current error of the same code, file, contract and invariant under another identity changed with the session's edits, and those fixed since the start are gone, each a line of its own, no error of the start counted in both. The block counter and the release after three blocks count only the errors that block.
+  Rule: gate-new-errors — With a usable record and a project that changed since it, the errors that block are those of the current check whose identities are not among the recorded ones, counted as a multiset; the others are one line of counts that does not block; errors of the start that now have a current error of the same code, file, contract and invariant — for an error with neither contract nor invariant, of the same code, file and TypeScript code — under another identity changed with the session's edits, and those fixed since the start are gone, each a line of its own, no error of the start counted in both. The block counter and the release after three blocks count only the errors that block.
     Example: only errors the session brought in block; those there at its start are counted, and fixed ones too
       Given an error at the session start
       When lines move it, a new error is added, and both are fixed
@@ -607,6 +607,14 @@ Feature: Keeping TypeScript specs, code and tests in sync
       Given missing reviews and a missing test link at the session start
       When the session edits a contract's prose, and fixes the link in the contract's test
       Then the review whose material changed blocks and is counted as changed, the fixed link is counted as gone, and neither is counted twice
+    Example: an error of the start fixed while one of its code appears on another contract is gone, and the new one blocks
+      Given a missing test link of one contract at the session start
+      When the session fixes it and removes a test link of another contract
+      Then the new missing link blocks, the fixed one is gone, and nothing is counted as changed
+    Example: an error of no contract pairs with a current one only of the same TypeScript code in the same file
+      Given a type error at the session start
+      When the session fixes it and brings in a type error of another TypeScript code in the same file, then one of the same code
+      Then the first is gone and the new error blocks, and the second is counted as changed and blocks
     Example: a stale review blocks once the session touches its contract's material
       Given two outdated reviews at the session start under review require
       When the session changes the material of one contract
@@ -617,19 +625,19 @@ Feature: Keeping TypeScript specs, code and tests in sync
       Then the new error and the review of the touched contract block, three times, and the release reports only them
 
   @Cli
-  Rule: gate-unchanged — The project is in the recorded state when the snapshot of what could add inputs — `HEAD`, the identities of tracked and untracked files, nested repositories and submodules, and the install markers — is the recorded one and every input the start's check read still has its identity: each file and directory listing it read, each recursive listing's visited directories, each path it looked up and did not find, and each real path it asked for. A run during which either moved, or an input changed after the run first read it, is neither a baseline nor a cached state, nor is a run whose listings could not be followed. With a usable record and the project in the recorded state, `gate` runs no check and exits 0; when the record holds errors it prints one line of their counts by code, saying they were there when the session started and that `cage check` lists them, and never asks for a review.
+  Rule: gate-unchanged — The project is in the recorded state when every input the start's check read still has its identity: each file and directory listing it read, each recursive listing's visited directories, each path it looked up and did not find, and each real path it asked for, wherever they are; nothing else counts — not a commit, not a file the check did not read, not another project of the repository. A run during which an input changed after the run first read it, or was written after the run began, is neither a baseline nor a checked state, nor is a run whose listings could not be followed. With a usable record and the project in the recorded state, `gate` exits 0 without running a check for the answer — a Stop that found the baseline still being computed ran its check before it could tell —; when the record holds errors it prints one line of their counts by code, saying they were there when the session started and that `cage check` lists them, and never asks for a review.
     Example: a session that changed nothing stops without a check, with the errors of its start counted
       Given a session start with and without errors under review require
-      When the agent stops without having changed anything, and after a commit
-      Then no check runs, the errors are one line of counts, and after the commit the check runs and the same errors do not block
-    Example: every kind of change makes the Stop run the check, through the snapshot or through the inputs the start's check read
+      When the agent stops without having changed anything, and after a commit that changed nothing the check read
+      Then no check runs either time, and the errors are one line of counts
+    Example: every change to what the start's check read makes the Stop run the check; a change to nothing it read does not
       Given a repository with tracked, untracked, ignored, excluded, nested, skip-worktree and installed files, linked packages and compiler, and a project whose root is ignored
       When one kind of them changes after each session start, new ignored files among them
-      Then the Stop runs the check every time, the snapshot changes for tracked, untracked, nested and installed files, and the inputs show everything ignored or outside it
-    Example: a run during which the project moved is neither a baseline nor a cached state, even when it moved back
-      Given a worker and a Stop between their check and their second snapshot
-      When a tracked input moves and moves back, an ignored input outside the project does, or a new untracked file appears
-      Then the baseline is tainted and neither run caches the state
+      Then the Stop runs the check for every file, listing, lookup and real path the start's check read, and not for a file outside the project, a commit, a nested repository, a skip-worktree file or an install marker it did not read
+    Example: a run during which what it read moved is neither a baseline nor a checked state, even when it moved back
+      Given a worker and a Stop that wait after their check
+      When a tracked input moves and moves back, an ignored input outside the project does, or a new untracked file appears outside the project
+      Then for an input the baseline is tainted and neither run stores the state, and for the new file both store it
     Example: a recursive listing is followed directory by directory, as the compiler lists it, and a listing that cannot be followed is not trusted
       Given a tsconfig whose include globs reach ignored directories inside and outside the root
       When its configuration is read while reads are recorded, and a system lists a file the disk does not hold
@@ -638,6 +646,13 @@ Feature: Keeping TypeScript specs, code and tests in sync
       Given a recorded read and a recorded lookup that found nothing
       When an input differs from its first identity, is written after the clock, or appears
       Then the run's inputs are not settled
+
+  @Cli
+  Rule: gate-checked-states — `gate` keeps, per project, cage version, configuration and `--base` commit, the eight states it checked most recently stored or used, in the system temporary directory: each the inputs a run that saw one state read, with their identities and, for a file or directory outside `node_modules`, a digest of its bytes or listing, the identities of its errors and its report. With a usable record and the project not in the recorded state, a Stop first looks for a checked state whose every input is as it was — the same identity, or the same bytes or listing — and answers from it without running the check: the same exit code and feedback as a run of the check, its blocks counted and released alike; otherwise it runs the check and stores the state. A session that starts at a checked state takes its baseline from it and starts no worker. An edit of a file a project did not read leaves that project's checked states as they were. `check`, and the gate without a usable record, never use them.
+    Example: on random edits of a monorepo, every answer from a checked state or an unchanged start is what a full check gives, and the gate answers as without checked states
+      Given a generated monorepo of two projects sharing a package through a link and a built ignored dist, with tsconfig extends, include globs, a .cageignore and an excluded generated directory
+      When seeded random edits of tracked, untracked, ignored and linked files, configurations, commits, checkouts and session starts follow one another, and each project stops after each
+      Then every Stop answered without a check gives the errors and report of a full check run then, every exit code and feedback equals the gate's with checked states off, and a project that read nothing an edit changed is answered without a check
 
   @Cli
   Rule: diagnostic-identity — A diagnostic's identity is its code, file, contract, invariant, TypeScript code, its message with every location reduced to its path and whitespace collapsed, and the trimmed, whitespace-collapsed text of the source line it points at, never a line or column; for a missing, outdated or weak review of a contract the message is replaced by the contract's material fingerprint as it is now, with the assessment of a weak finding, and a lock violation also carries the locked declaration as it is now.
@@ -804,7 +819,7 @@ Feature: Keeping TypeScript specs, code and tests in sync
       Then it is not compared and nothing is removed
 
   @Cli
-  Rule: staged — `check --staged` checks what the Git index holds, the content of the next commit, instead of the working tree, and prints what `check` prints in a directory holding exactly the index's content and the ignored files the project needs, with one line more in text saying that the index was checked and `scope.staged` in JSON; every file the check reads — designs, tests, implementations, the configuration, the review and lock files, `.cageignore`, the tsconfig with its `extends`, package manifests and every source file of the compiler's program, also outside the project root — is read as a checkout of the index writes it: a file deleted in the working tree and not staged is there, an assume-unchanged or skip-worktree file is the index's, also outside a sparse checkout's cone, one staged for deletion, an untracked one and one added with `--intent-to-add` are not, a directory is there only when the index or an ignored file is below it, a link the index points elsewhere leads to the index's target, also for the paths below it, with `core.ignoreCase` a path in another case or Unicode normalisation finds the index's file under the index's spelling, the first of two entries that only case tells apart, an ignored file is read from disk and a submodule from its own working tree; in a pre-commit hook it checks the index of the commit being made (`commit`, `commit -a`, `commit <paths>`, `--amend`), also after the hook changes directory and in a linked worktree; the files read from the index come in one `git cat-file` batch; an index with unmerged paths or a project root outside a Git work tree is `E_ENVIRONMENT` with exit 2 and no line saying the index was checked, and `gate` refuses the option; it combines with `--base`, `--phase`, `--format` and `--max-diagnostics`; and it writes nothing: not the index, not a working file, nothing in `.git`.
+  Rule: staged — `check --staged` checks what the Git index holds, the content of the next commit, instead of the working tree, and prints what `check` prints in a directory holding exactly the index's content and the ignored files the project needs, with one line more in text saying that the index was checked and `scope.staged` in JSON; every file the check reads — designs, tests, implementations, the configuration, the review and lock files, `.cageignore`, the tsconfig with its `extends`, package manifests and every source file of the compiler's program, also outside the project root — is read as a checkout of the index writes it: a file deleted in the working tree and not staged is there, an assume-unchanged or skip-worktree file is the index's, also outside a sparse checkout's cone, one staged for deletion, an untracked one and one added with `--intent-to-add` are not, a directory is there only when the index or an ignored file is below it, a link the index points elsewhere leads to the index's target, also for the paths below it, with `core.ignoreCase` a path in another case or Unicode normalisation finds the index's file under the index's spelling, the first of two entries that only case tells apart, an ignored file is read from disk and a submodule from its own working tree; in a pre-commit hook it checks the index of the commit being made (`commit`, `commit -a`, `commit <paths>`, `--amend`), also after the hook changes directory and in a linked worktree; the files read from the index come in one `git cat-file` batch; an index with unmerged paths, a project root outside a Git work tree, or a project root the index holds nothing under (a directory of untracked files only) is `E_ENVIRONMENT` with exit 2 and no line saying the index was checked, and `gate` refuses the option; it combines with `--base`, `--phase`, `--format` and `--max-diagnostics`; and it writes nothing: not the index, not a working file, nothing in `.git`.
     Example: a partly staged implementation is judged by its staged part, both ways
       Given a staged hunk that breaks a contract and an unstaged one that repairs it, and the reverse
       When check and check --staged run
@@ -829,10 +844,10 @@ Feature: Keeping TypeScript specs, code and tests in sync
       Given a staged rename with an unstaged edit, a mode change, a link retargeted in the index, a path with spaces and non-ASCII letters, a text eol=crlf rule and a submodule
       When check --staged runs
       Then each file reads as a checkout of the index writes it, and the submodule as its own working tree has it
-    Example: an unmerged index and a root outside a Git work tree are refused, and an intent-to-add file is not in the index
-      Given a conflicted merge, a project outside any repository, a root inside .git and a file added with --intent-to-add
+    Example: an unmerged index, a root outside a Git work tree and a root the index holds nothing under are refused, and an intent-to-add file is not in the index
+      Given a conflicted merge, a project outside any repository, a root inside .git, a project directory of untracked files only and a file added with --intent-to-add
       When check --staged runs, and gate, review and lock are given the option
-      Then the first three are E_ENVIRONMENT with exit 2 naming the reason, the intent-to-add file is not read, and the other commands refuse the option
+      Then the first four are E_ENVIRONMENT with exit 2 naming the reason, the intent-to-add file is not read, and the other commands refuse the option
     Example: --staged combines with --base, --phase design, --phase lint, --format json and --max-diagnostics
       Given a rule removed in the index only
       When check --staged runs with each option

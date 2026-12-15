@@ -307,7 +307,7 @@ function run(argv: readonly string[], io: CliIo): number {
       return { ...scope, sources, testAdapter: config.testAdapter, coverage: config.coverage, examples: config.examples, lint: config.lint, reviewScope: reviewScopeOf(config) };
     })());
     // The identities of the errors of the state as it is, with what the check read: what a session-start baseline holds.
-    const identify = () => identifiedCheck(root, (sources) => runCheck(gateOptions(), "implementation", { lockBase, review: config.review, ...sources })).identified;
+    const identify = () => identifiedCheck(root, (sources) => runCheck(gateOptions(), "implementation", { lockBase, review: config.review, ...sources }));
     // Internal: the background worker a SessionStart started — a run without hook input that shows the token the
     // start wrote, the first to show it (`claimWorker`); anyone else is the gate — and the knobs of the tests
     // (documented as internal), each capped so that a Stop stays inside the hook's timeout.

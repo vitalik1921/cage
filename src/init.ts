@@ -35,7 +35,7 @@ const SKILLS_DIRECTORY = new URL("../plugin/skills/", import.meta.url);
 const SKILLS = ["cage-design", "cage-review"] as const;
 /** Seconds: long enough for the compiler on a large project, short enough not to hold a session. */
 const GATE_TIMEOUT = 180;
-/** Seconds for the session-start record: a snapshot and a background start, never the check itself. */
+/** Seconds for the session-start record: a look at the checked states and a background start, never the check itself. */
 const SESSION_START_TIMEOUT = 30;
 
 /**

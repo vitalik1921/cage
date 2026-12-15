@@ -7,6 +7,7 @@ import ts from "typescript";
 import ts5 from "typescript-5";
 import { withFileView, type FileView } from "../src/file-view.ts";
 import { collectMaterial, createFileReader, fingerprintOf, partsForReview, type Material } from "../src/review-material.ts";
+import { startProfile, writeProfile } from "../src/profile.ts";
 import { createOverlay, overlayResolutionSharing } from "../src/typescript.ts";
 import { baselineFile } from "../src/gate-session.ts";
 import { commit, git } from "./gate-helpers.ts";
@@ -51,11 +52,18 @@ const permutations = <T>(items: readonly T[]): T[][] =>
 /**
  * Contracts whose code reaches the same files from directories of different module formats: a CommonJS scope (its own
  * package.json) whose extensionless import resolves only when the importer's format is read right, the same specifier
- * in an ES module where it does not resolve, an `.mts` file, a helper shared by every contract, and a missing file.
+ * in an ES module where it does not resolve, an `.mts` file, a helper shared by every contract, a missing file, and a
+ * conditional `imports` specifier asked from an ES module and from a `.cts` file of the same directory, each of which
+ * gets its own target (Zeta's, beside the permuted four).
  */
 const NAMES = ["Alpha", "Beta", "Gamma", "Delta"];
 function formatsProject(t: TestContext): string {
-  return designProject(t, { work: mdx(...NAMES.map((name) => contract(name, "(value: number): number;", "@invariant value Returns the scaled value."))) }, {
+  return designProject(t, { work: mdx(...[...NAMES, "Zeta"].map((name) => contract(name, "(value: number): number;", "@invariant value Returns the scaled value."))) }, {
+    "package.json": JSON.stringify({ private: true, type: "module", imports: { "#internal": { import: "./src/work/internal/esm.js", require: "./src/work/internal/cjs.js" } } }),
+    "src/work/internal/esm.ts": "export const internal = (n: number): number => n + 10;\n",
+    "src/work/internal/cjs.ts": "export const internal = (n: number): number => n + 20;\n",
+    "src/work/zeta-core.cts": 'import { internal } from "#internal";\nexport const core = (n: number): number => internal(n);\n',
+    "src/work/zeta.ts": 'import { core } from "./zeta-core.cts";\n/** @implements Zeta */\nexport const zeta = (value: number): number => core(value);\n',
     "src/work/shared/helper.ts": "export function helper(n: number): number { return n + 1; }\nexport const unused = 2;\n",
     "src/work/legacy/package.json": JSON.stringify({ type: "commonjs" }),
     "src/work/legacy/base.ts": "export function base(n: number): number { return n * 3; }\n",
@@ -63,11 +71,11 @@ function formatsProject(t: TestContext): string {
     "src/work/esm/tool.mts": 'import { helper } from "../shared/helper.ts";\nexport const tool = (n: number): number => helper(n) * 2;\n',
     // The same specifier as in the CommonJS scope: under the module format of this file it does not resolve at all.
     "src/work/base.ts": "export function base(n: number): number { return n; }\n",
-    "src/work/alpha.ts": 'import { helper } from "./shared/helper.ts";\nimport { base } from "./base";\n/** @implements Alpha */\nexport const alpha = (value: number): number => helper(base(value));\n',
+    "src/work/alpha.ts": 'import { helper } from "./shared/helper.ts";\nimport { base } from "./base";\nimport { internal } from "#internal";\n/** @implements Alpha */\nexport const alpha = (value: number): number => internal(helper(base(value)));\n',
     "src/work/beta.ts": 'import { old } from "./legacy/old.ts";\n/** @implements Beta */\nexport const beta = (value: number): number => old(value);\n',
     "src/work/gamma.ts": 'import { tool } from "./esm/tool.mts";\nimport { old } from "./legacy/old.ts";\n/** @implements Gamma */\nexport const gamma = (value: number): number => tool(value) + old(value);\n',
     "src/work/delta.ts": 'import { gone } from "./missing.ts";\nimport { helper } from "./shared/helper.ts";\n/** @implements Delta */\nexport const delta = (value: number): number => gone(helper(value));\n',
-    ...Object.fromEntries(NAMES.map((name) => [`src/work/${name.toLowerCase()}.test.ts`, [
+    ...Object.fromEntries([...NAMES, "Zeta"].map((name) => [`src/work/${name.toLowerCase()}.test.ts`, [
       'import { test } from "node:test";',
       'import assert from "node:assert/strict";',
       `import { ${name.toLowerCase()} } from "./${name.toLowerCase()}.ts";`,
@@ -94,15 +102,40 @@ test("shared package scopes and resolutions give every contract of the fixtures 
  * @covers review-packet review-stale review-dependency-relevant */
 test("across module formats and in every order of review, a contract's material does not depend on what was resolved before it", (t) => {
   const root = formatsProject(t);
+  // The switch really turns the sharing off: without it a file's module format is worked out again for every question.
+  const formatLookups = (shared: boolean) => {
+    const file = path.join(scratchDirectory(t, "sharing-profile"), "profile.json");
+    startProfile(file);
+    try {
+      materials(root, NAMES, shared);
+    } finally {
+      writeProfile([]);
+    }
+    return (JSON.parse(fs.readFileSync(file, "utf8")) as { counters: Record<string, Counter> }).counters["ts.implied-node-format"];
+  };
+  const on = formatLookups(true);
+  const off = formatLookups(false);
+  assert.equal(off.distinct, on.distinct);
+  assert.ok(off.calls > on.calls && off.maxPerKey > on.maxPerKey, `module format lookups: ${JSON.stringify({ on, off })}`);
   // The oracle: each contract alone, in a run of its own, nothing shared.
   const oracle = new Map(NAMES.map((name) => [name, materials(root, [name], false).get(name)!]));
   // The extensionless import of the CommonJS scope resolves only through that scope's package.json.
-  assert.deepEqual(oracle.get("Alpha")!.dependencies, ["src/work/shared/helper.ts"]);
+  assert.deepEqual(oracle.get("Alpha")!.dependencies, ["src/work/internal/esm.ts", "src/work/shared/helper.ts"]);
   assert.deepEqual(oracle.get("Beta")!.dependencies, ["src/work/legacy/old.ts", "src/work/legacy/base.ts", "src/work/shared/helper.ts"]);
   assert.deepEqual(oracle.get("Gamma")!.dependencies, ["src/work/esm/tool.mts", "src/work/legacy/old.ts", "src/work/shared/helper.ts", "src/work/legacy/base.ts"]);
   for (const order of permutations(NAMES)) {
     const shared = materials(root, order, true);
     for (const name of order) assert.deepEqual(shared.get(name), oracle.get(name), `${order.join(" ")}: ${name}`);
+  }
+  // The same conditional specifier from a `.cts` file of Alpha's directory takes the require target: an answer kept
+  // for the directory instead of the file would give Zeta Alpha's target, in either order.
+  const zeta = materials(root, ["Zeta"], false).get("Zeta")!;
+  assert.deepEqual(zeta.dependencies, ["src/work/zeta-core.cts", "src/work/internal/cjs.ts"]);
+  for (const order of [["Alpha", "Zeta"], ["Zeta", "Alpha"]]) {
+    const shared = materials(root, order, true);
+    assert.deepEqual(shared.get("Alpha"), oracle.get("Alpha"), `${order.join(" ")}: Alpha`);
+    assert.deepEqual(shared.get("Zeta"), zeta, `${order.join(" ")}: Zeta`);
+    assert.deepEqual(shared.get("Zeta")!.fingerprints, zeta.fingerprints, `${order.join(" ")}: Zeta's fingerprints`);
   }
   // One run for every order in turn: answers kept from all the earlier contracts change nothing either.
   overlayResolutionSharing.enabled = true;
@@ -172,8 +205,9 @@ function profiledReview(t: TestContext, contracts: number): Record<string, Count
   return (JSON.parse(fs.readFileSync(profile, "utf8")) as { counters: Record<string, Counter> }).counters;
 }
 
+// No rule states a bound on reads: this test pins a performance property, and links only the material it collects.
 /** @tests Cli
- * @covers review-packet profile-neutral */
+ * @covers review-packet */
 test("collecting review material reads each compiler input a bounded number of times, whatever the number of contracts", (t) => {
   const small = profiledReview(t, 8);
   const large = profiledReview(t, 32);
@@ -249,7 +283,7 @@ function monorepoApp(t: TestContext): { top: string; app: string } {
 }
 
 /** @tests Cli
- * @covers review-packet profile-neutral */
+ * @covers gate-unchanged */
 test("the shared package scopes and resolutions leave out only repeated lookups: a session start records the same inputs with and without them", (t) => {
   const projects: [string, string][] = [];
   for (const fixture of ["vertical", "quota-gherkin", "gherkin"]) {

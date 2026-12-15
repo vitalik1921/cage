@@ -4,10 +4,10 @@ import path from "node:path";
 import { describe, test, type TestContext } from "node:test";
 import { createRequire } from "node:module";
 import { pathExists, readTextFile, recordingReads, recordingSystem, recordReads } from "../src/file-view.ts";
-import { fileClock, takeSnapshot } from "../src/gate-snapshot.ts";
+import { fileClock } from "../src/gate-snapshot.ts";
 import { readCompilerOptions, type TypeScript } from "../src/typescript.ts";
 import { DEFAULT_WAIT_MS, DEFAULT_WORKERS, MAX_DELAY_MS, MAX_WAIT_MS, MAX_WORKER_MS, settledInputs, startSession, usableRecord, workerFile, workerLimit } from "../src/gate-session.ts";
-import { commit, delayed, files, gate, gateAsync, git, ranCheck, reason, recordOf, repository, start, stop, temporary, waitFor } from "./gate-helpers.ts";
+import { commit, delayed, files, gate, gateAsync, git, ranCheck, reason, recordOf, repository, start, stop, storedStates, temporary, waitFor } from "./gate-helpers.ts";
 import { cli, contract, designFile, designProject, editFile, fixturesDir, mdx, scratchDirectory, writeFile } from "./helpers.ts";
 
 const repositoryRoot = path.join(import.meta.dirname, "..");
@@ -15,13 +15,6 @@ const ts = createRequire(import.meta.url)("typescript") as TypeScript;
 
 const SEND_TEST = "src/modules/campaigns/send.test.ts";
 const unlinkSenderError = (root: string) => editFile(root, SEND_TEST, (text) => text.replace("/** @covers sender-error */", "/** unlinked */"));
-
-/** The digest of what could add inputs, taken in this process. */
-function digest(root: string): string {
-  const snapshot = takeSnapshot(root);
-  assert.ok(!("problem" in snapshot), JSON.stringify(snapshot));
-  return snapshot.digest;
-}
 
 /**
  * A repository with a project in `app/` and every kind of file the state covers: tracked, untracked outside the
@@ -80,7 +73,7 @@ const sameSize = (file: string) => {
 describe("the gate takes a project as unchanged only when nothing that could change the check did", () => {
   /** @tests Cli
    * @covers gate-unchanged */
-  test("every kind of change makes the Stop run the check, through the snapshot or through the inputs the start's check read", (t) => {
+  test("every change to what the start's check read makes the Stop run the check; a change to nothing it read does not", (t) => {
     const tmp = temporary(t);
     const { top, app } = monorepo(t);
     const ignoredRoot = scratchDirectory(t, "gate-ignored-root");
@@ -92,12 +85,14 @@ describe("the gate takes a project as unchanged only when nothing that could cha
     const ignoredApp = path.join(ignoredRoot, "app");
     const profile = path.join(tmp, "profile.json");
 
-    // [kind, project, change, what sees it]
-    const rows: [string, string, () => void, "snapshot" | "inputs" | "nothing"][] = [
+    // [kind, project, change, whether the start's check read what changed]
+    const rows: [string, string, () => void, "inputs" | "nothing"][] = [
       ["nothing", app, () => {}, "nothing"],
-      ["tracked edit", app, () => fs.appendFileSync(path.join(app, "src/modules/quota/memory-quota.ts"), "// edit\n"), "snapshot"],
-      ["same-size edit", app, () => sameSize(path.join(app, "src/modules/quota/memory-quota.ts")), "snapshot"],
-      ["untracked file outside the project", app, () => writeFile(top, "notes/todo.txt", "To do.\n"), "snapshot"],
+      ["tracked edit", app, () => fs.appendFileSync(path.join(app, "src/modules/quota/memory-quota.ts"), "// edit\n"), "inputs"],
+      ["same-size edit", app, () => sameSize(path.join(app, "src/modules/quota/memory-quota.ts")), "inputs"],
+      ["untracked file outside the project", app, () => writeFile(top, "notes/todo.txt", "To do.\n"), "nothing"],
+      ["tracked file outside the project", app, () => writeFile(top, "shared/README.md", "Shared, edited.\n"), "nothing"],
+      ["a commit of nothing the check read", app, () => commit(top, "notes"), "nothing"],
       ["ignored file under the root an include glob picks up", app, () => writeFile(app, "generated/extra.ts", "export const extra = 1;\n"), "inputs"],
       ["ignored file under the root an include glob picks up, a directory down", app, () => writeFile(app, "generated/deep/more.ts", "export const more = 1;\n"), "inputs"],
       ["ignored file under the root that wins module resolution", app, () => writeFile(app, "cache/late.ts", "export type Late = string;\n"), "inputs"],
@@ -108,9 +103,9 @@ describe("the gate takes a project as unchanged only when nothing that could cha
       ["the compiler's link pointed elsewhere", app, () => repoint(path.join(app, "node_modules/typescript"), path.join(repositoryRoot, "node_modules/typescript-5")), "inputs"],
       ["a declaration file in node_modules edited by hand", app, () => writeFile(app, "node_modules/@types/extra/index.d.ts", "declare const extraValue: string;\n"), "inputs"],
       ["excluded generated directory, rewritten", app, () => writeFile(app, "generated/api.ts", `${fs.readFileSync(path.join(app, "generated/api.ts"), "utf8")}// more\n`), "inputs"],
-      ["nested repository", app, () => fs.appendFileSync(path.join(app, "vendor/lib/index.txt"), "More.\n"), "snapshot"],
-      ["skip-worktree file", app, () => fs.appendFileSync(path.join(app, "notes.txt"), "More.\n"), "snapshot"],
-      ["install marker", app, () => writeFile(app, "node_modules/.package-lock.json", '{ "installed": true }\n'), "snapshot"],
+      ["nested repository", app, () => fs.appendFileSync(path.join(app, "vendor/lib/index.txt"), "More.\n"), "nothing"],
+      ["skip-worktree file", app, () => fs.appendFileSync(path.join(app, "notes.txt"), "More.\n"), "nothing"],
+      ["install marker", app, () => writeFile(app, "node_modules/.package-lock.json", '{ "installed": true }\n'), "nothing"],
       // Last of this project: a design file that is not one stops every check before the compiler.
       ["ignored test file under the root", app, () => writeFile(app, "src/local/local.test.ts", "export {};\n"), "inputs"],
       ["ignored implementation file under the root", app, () => writeFile(app, "src/local/local.ts", "export const local = 1;\n"), "inputs"],
@@ -121,11 +116,8 @@ describe("the gate takes a project as unchanged only when nothing that could cha
     for (const [index, [kind, root, change, seen]] of rows.entries()) {
       const session = `row-${index}`;
       assert.equal(start(root, tmp, session).code, 0, kind);
-      const before = digest(root);
       change();
-      // Which layer saw it: the digest, or only the inputs the start's check read.
-      if (seen === "snapshot") assert.notEqual(digest(root), before, kind);
-      else assert.equal(digest(root), before, kind);
+      // Every change is new: no state checked before has its inputs, so the check runs when it read what changed.
       const run = stop(root, tmp, session, { CAGE_PROFILE: profile });
       // A change may bring in an error; what matters here is that the check ran.
       assert.ok(run.code === 0 || run.code === 2, `${kind}: ${run.stderr}`);
@@ -138,10 +130,10 @@ describe("the gate takes a project as unchanged only when nothing that could cha
 
   /** @tests Cli
    * @covers gate-unchanged */
-  test("a run during which the project moved is neither a baseline nor a cached state, even when it moved back", async (t) => {
+  test("a run during which what it read moved is neither a baseline nor a checked state, even when it moved back", async (t) => {
     const tmp = temporary(t);
     const { top, app } = monorepo(t);
-    const states = () => files(tmp, "cage-state-").length;
+    const states = () => storedStates(tmp);
     /** A rewrite and a restore, content and modification time both: only the change time stays moved. */
     const touchAndRestore = (file: string) => {
       const text = fs.readFileSync(file);
@@ -150,16 +142,15 @@ describe("the gate takes a project as unchanged only when nothing that could cha
       fs.writeFileSync(file, text);
       fs.utimesSync(file, atime, mtime);
     };
-    const changes: [string, () => void][] = [
-      // Tracked and read: the snapshot sees the file's identity move.
-      ["a tracked input moved and moved back", () => touchAndRestore(path.join(app, "src/modules/quota/memory-quota.ts"))],
-      // Ignored outside the project and read: only the inputs' times show it.
-      ["an ignored input outside the project moved and moved back", () => touchAndRestore(path.join(top, "shared/generated.d.ts"))],
-      // Neither read nor under the project: only the snapshot shows it.
-      ["a new untracked file outside the project", () => writeFile(top, `notes/${Date.now()}.txt`, "To do.\n")],
+    // [what, change, whether the run read what changed]
+    const changes: [string, () => void, boolean][] = [
+      ["a tracked input moved and moved back", () => touchAndRestore(path.join(app, "src/modules/quota/memory-quota.ts")), true],
+      ["an ignored input outside the project moved and moved back", () => touchAndRestore(path.join(top, "shared/generated.d.ts")), true],
+      // Neither read nor under the project: the run saw one state of what it read.
+      ["a new untracked file outside the project", () => writeFile(top, `notes/${Date.now()}.txt`, "To do.\n"), false],
     ];
-    for (const [index, [what, change]] of changes.entries()) {
-      // The worker: the change happens while it waits before its second snapshot.
+    for (const [index, [what, change, read]] of changes.entries()) {
+      // The worker: the change happens while it waits after its check.
       const session = `worker-${index}`;
       const marks = files(tmp, "cage-gate-delay-");
       assert.equal(start(app, tmp, session, { CAGE_GATE_WORKER_DELAY_MS: "1500" }).code, 0);
@@ -168,10 +159,10 @@ describe("the gate takes a project as unchanged only when nothing that could cha
       change();
       const record = recordOf(tmp, session);
       waitFor(record.replace(/\.json$/, ".baseline.json"));
-      assert.equal(JSON.parse(fs.readFileSync(record.replace(/\.json$/, ".baseline.json"), "utf8")).status, "tainted", what);
-      assert.equal(states(), cached, `${what}: no state cached by the worker`);
+      assert.equal(JSON.parse(fs.readFileSync(record.replace(/\.json$/, ".baseline.json"), "utf8")).status, read ? "tainted" : "complete", what);
+      assert.equal(states(), cached + (read ? 0 : 1), `${what}: a state stored by the worker only when it saw one`);
 
-      // A Stop that ran the check: the change happens while it waits before its second snapshot.
+      // A Stop that ran the check: the change happens while it waits after its check.
       const stopping = `stop-${index}`;
       assert.equal(start(app, tmp, stopping, { CAGE_GATE_SYNC_WORKER: "1" }).code, 0);
       fs.appendFileSync(path.join(app, "src/modules/quota/memory-quota.ts"), `// stop ${index}\n`);
@@ -181,13 +172,13 @@ describe("the gate takes a project as unchanged only when nothing that could cha
       await delayed(tmp, stopMarks);
       change();
       assert.equal((await running).code, 0);
-      assert.equal(states(), before, `${what}: no state cached by the Stop`);
+      assert.equal(states(), before + (read ? 0 : 1), `${what}: a state stored by the Stop only when it saw one`);
     }
   });
 
   /** @tests Cli
    * @covers gate-session-record */
-  test("a cached state is used only with the same configuration and while every input it read is as it was", (t) => {
+  test("a checked state is used only with the same configuration and base and while every input it read is as it was", (t) => {
     const tmp = temporary(t);
     const { top, app } = monorepo(t);
     writeFile(app, ".cage/strict.json", JSON.stringify({ version: 1, review: "require", exclude: ["**/node_modules/**", "**/generated/**"] }));
@@ -202,10 +193,28 @@ describe("the gate takes a project as unchanged only when nothing that could cha
     assert.equal(at("s3", "--config", ".cage/strict.json").code, 0);
     assert.equal(ranCheck(profile), true);
     assert.match(stop(app, tmp, "s3", {}, false, "--config", ".cage/strict.json").stderr, /^cage gate: nothing changed since the session started; 3 errors \(3 E_REVIEW_MISSING\)/);
-    // An input the cached check read, rewritten where the snapshot does not look: the cache is not used.
+    // An input the stored check read, ignored and outside the project, rewritten: the state is not used.
     writeFile(top, "shared/generated.d.ts", "declare const sharedValue: boolean;\n");
     assert.equal(at("s4").code, 0);
     assert.equal(ranCheck(profile), true);
+
+    // Another base in the same state is another state: a lock of the first base is gone from the lock file.
+    const locked = designProject(t, { m: mdx(contract("Quota", "take(n: number): boolean;", "@final", "@invariant empty An empty quota refuses.")) });
+    writeFile(locked, ".cage/config.json", JSON.stringify({ version: 1, review: "off" }));
+    assert.equal(cli(locked, "lock").code, 0);
+    git(locked, "init", "--quiet", "--initial-branch=main");
+    commit(locked, "locked");
+    const first = git(locked, "rev-parse", "HEAD").trim();
+    fs.rmSync(path.join(locked, ".cage/lock.json"));
+    commit(locked, "unlocked");
+    const second = git(locked, "rev-parse", "HEAD").trim();
+    const on = (session: string, base: string) => start(locked, tmp, session, { CAGE_GATE_SYNC_WORKER: "1", CAGE_PROFILE: profile }, "startup", "--base", base);
+    assert.equal(on("b1", first).code, 0);
+    assert.equal(ranCheck(profile), true);
+    assert.match(stop(locked, tmp, "b1", {}, false, "--base", first).stderr, /E_LOCK_BASE/);
+    assert.equal(on("b2", second).code, 0);
+    assert.equal(ranCheck(profile), true);
+    assert.doesNotMatch(stop(locked, tmp, "b2", {}, false, "--base", second).stderr, /E_LOCK_BASE/);
   });
 
   /** @tests Cli
