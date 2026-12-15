@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { CheckReport } from "./check.ts";
-import { CHECK_GROUPS, type CheckGroup } from "./config.ts";
+import { CHECK_GROUPS, configFrom, type CheckGroup, type ConfigRead, type LoadedConfig } from "./config.ts";
 import { fullIdentity, inputIdentity, inputPath, isInput } from "./file-view.ts";
 import { fileClock, inputContent, inputIdentities, inputsChangedSince, inputsMoved, inputsUnchanged } from "./gate-snapshot.ts";
 import { runGit } from "./project-source.ts";
@@ -13,7 +13,8 @@ import { runGit } from "./project-source.ts";
  *
  * - A **record** per (session, project), written by the SessionStart hook when a session starts or is cleared
  *   (`source` `startup` or `clear`), never on a resume, a compaction or a fork: the file system's clock when the session
- *   started, the cage version, the configuration digest, the groups `hooks.gate` excluded then and the `--base` commit. A record that is there is kept, whatever the source, and every SessionStart and Stop that
+ *   started, the cage version, the configuration digest with what reading the configuration gave then (its bytes), the
+ *   groups `hooks.gate` excluded then and the `--base` commit. A record that is there is kept, whatever the source, and every SessionStart and Stop that
  *   uses it marks it used; one unused for `STALE_MS` is swept, and a session that then resumes has none.
  * - A **baseline** per (session, project), written once beside it: the identities of the errors `check` reports for
  *   the recorded state and every input that check read with its identity, or why there are none (`tainted`: the
@@ -31,7 +32,7 @@ import { runGit } from "./project-source.ts";
  * record makes the gate strict. Records, baselines and checked states are swept after `STALE_MS`.
  */
 
-export const RECORD_FORMAT = 5;
+export const RECORD_FORMAT = 6;
 /** A record, baseline or states file untouched for this long is swept. */
 export const STALE_MS = 7 * 24 * 60 * 60 * 1000;
 /**
@@ -69,7 +70,18 @@ export interface SessionContext {
   base: string | null;
   /** The groups `hooks.gate` of that configuration excludes: what a session-start record keeps of them. None when absent. */
   exclude?: readonly CheckGroup[];
+  /** What reading that configuration gave, `config` its digest (`configDigest`): what a session-start record keeps of it. */
+  configuration?: StartConfiguration;
 }
+
+/** The configuration as read: `--config` as given (null without it), and the file's bytes or why there are none. */
+export interface StartConfiguration extends ConfigRead {
+  path: string | null;
+}
+
+/** The digest of a configuration as the gate keys its records and states by: `--config`, the loaded configuration, its problems. */
+export const configDigest = (configPath: string | null, loaded: LoadedConfig) =>
+  digest(JSON.stringify([configPath, loaded.config, loaded.diagnostics.map(({ code, message }) => [code, message])]));
 
 /** Inputs as `[absolute path, identity]`. */
 export type Inputs = [string, string][];
@@ -84,6 +96,8 @@ export interface SessionRecord {
   base: string | null;
   /** The groups `hooks.gate` excluded when the session started: a Stop never leaves out more (`startExclusions`). */
   exclude: CheckGroup[];
+  /** What reading the configuration gave when the session started; `config` is its digest (`startConfiguration`). */
+  configuration: StartConfiguration;
   /** The file system's clock (ns, decimal) when the session started. */
   clock: string;
   /** `contextKey` of version, configuration and base. */
@@ -251,11 +265,20 @@ const isAbsolute = (value: string) => path.isAbsolute(inputPath(value));
 const isInputs = (value: unknown): value is Inputs =>
   Array.isArray(value) && value.every((entry) => Array.isArray(entry) && entry.length === 2 && isText(entry[0]) && isText(entry[1]) && isInput(entry[0], entry[1]));
 
+/** What `configFrom` reads, with `--config`: the shape a record keeps of its configuration. */
+function isConfiguration(value: unknown): value is StartConfiguration {
+  if (!isObject(value) || Object.keys(value).length !== 3) return false;
+  const { path: given, file, read } = value;
+  const isRead = read === "missing" || (isObject(read) && Object.keys(read).length === 1 && (isText(read.text) || isText(read.problem)));
+  return (given === null || isText(given)) && isText(file) && isRead;
+}
+
 function asRecord(value: unknown): SessionRecord | undefined {
   if (!isObject(value)) return undefined;
-  const { kind, format, session, root, version, config, base, exclude, clock, key, createdAt } = value;
+  const { kind, format, session, root, version, config, base, exclude, configuration, clock, key, createdAt } = value;
   const ok = kind === "cage-gate-session" && format === RECORD_FORMAT && isText(session) && isText(root) && isText(version) && isHex(config, 64)
-    && (base === null || isText(base)) && Array.isArray(exclude) && exclude.every((group) => (CHECK_GROUPS as readonly unknown[]).includes(group)) && isText(clock) && /^\d+$/.test(clock) && isHex(key, 32) && isText(createdAt);
+    && (base === null || isText(base)) && Array.isArray(exclude) && exclude.every((group) => (CHECK_GROUPS as readonly unknown[]).includes(group)) && isConfiguration(configuration)
+    && isText(clock) && /^\d+$/.test(clock) && isHex(key, 32) && isText(createdAt);
   return ok ? (value as unknown as SessionRecord) : undefined;
 }
 
@@ -483,11 +506,12 @@ export function startSession(context: SessionContext, session: string | undefine
     if (source !== "startup" && source !== "clear") return "not-a-start";
     // Outside Git there is no record (as before; see the reference for why the requirement stays).
     if (!inGit(root)) return { problem: "the project is not in a Git repository" };
+    if (context.configuration === undefined || configDigest(context.configuration.path, configFrom(context.configuration.read, context.configuration.file)) !== context.config) return { problem: "the configuration as read is not the one the run uses" };
     const clock = fileClock(directory());
     const key = contextKey(context);
     const record: SessionRecord = {
       kind: "cage-gate-session", format: RECORD_FORMAT, session, root, version: context.version, config: context.config, base: context.base,
-      exclude: [...(context.exclude ?? [])], clock: String(clock), key, createdAt: new Date().toISOString(),
+      exclude: [...(context.exclude ?? [])], configuration: context.configuration, clock: String(clock), key, createdAt: new Date().toISOString(),
     };
     if (!writeOnce(recordFile(session, root), record)) return "kept";
     const base = { kind: "cage-gate-baseline" as const, format: RECORD_FORMAT, session, root, key };
@@ -711,15 +735,30 @@ function loadRecord(session: string, root: string): SessionRecord | { problem: s
   if (!record) return { problem: "it is not a record this version of cage wrote" };
   if (record.session !== session || record.root !== root) return { problem: "it is of another session or project" };
   if (record.key !== contextKey(record)) return { problem: "its key does not match its version, configuration and base" };
+  if (configDigest(record.configuration.path, configFrom(record.configuration.read, record.configuration.file)) !== record.config) return { problem: "its configuration does not match its digest" };
   return record;
+}
+
+/**
+ * The configuration the session started with, loaded from what the record kept of it as `loadConfig` would load it,
+ * when the session has a record that can be read and the run's configuration (`context.config`) is another: the gate
+ * then checks under it as well (`runGate`), so that a change of the configuration during the session never lets a Stop
+ * pass what the start's configuration would block. Undefined without a session id, without a record, with a record
+ * that cannot be read (the gate is strict then, leaving nothing out), and when the configuration did not change.
+ */
+export function startConfiguration(context: SessionContext, session: string | undefined): (LoadedConfig & { path: string | null; digest: string }) | undefined {
+  if (session === undefined) return undefined;
+  const record = loadRecord(session, path.resolve(context.root));
+  if (record === undefined || "problem" in record || record.config === context.config) return undefined;
+  return { ...configFrom(record.configuration.read, record.configuration.file), path: record.configuration.path, digest: record.config };
 }
 
 /**
  * The groups a Stop of `session` leaves out: those `hooks.gate` excludes now (`context.exclude`) that it also excluded
  * when the session started. A change of the list during the session never narrows its gate: a group added to it is
  * run, also by the strict gate a changed configuration makes. Without a session id or a record, the configuration as
- * it is decides; a record that is there and cannot be read leaves nothing out. Only the list is held to the start: the
- * groups' own settings (`review`, `coverage`, `examples`, `lint`) are read as they are now.
+ * it is decides; a record that is there and cannot be read leaves nothing out. The rest of the start's configuration —
+ * the groups' own settings, the patterns, every other key — is held by the second check under it (`startConfiguration`).
  */
 export function startExclusions(context: SessionContext, session: string | undefined): CheckGroup[] {
   const now = [...(context.exclude ?? [])];

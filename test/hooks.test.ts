@@ -6,7 +6,7 @@ import { describe, test, type TestContext } from "node:test";
 import type { CheckReport } from "../src/check.ts";
 import { CHECK_GROUPS, defaultConfig, loadConfig, type CheckGroup } from "../src/config.ts";
 import { cli, editFile, readFile, writeFile } from "./helpers.ts";
-import { commit, gate, git, reason, recordOf, repository, start, stop, temporary } from "./gate-helpers.ts";
+import { commit, gate, git, reason, recordOf, recordReviews, repository, start, stop, temporary } from "./gate-helpers.ts";
 
 // Per-hook exclusions: `check --staged` reads `hooks.preCommit`, `gate` reads `hooks.gate`, nothing else reads `hooks`.
 
@@ -370,16 +370,3 @@ describe("hooks: per entry point exclusions", () => {
     assert.deepEqual(stop(unrecorded, tmp, "unrecorded"), { code: 0, stdout: "", stderr: "" });
   });
 });
-
-/** Records an adequate verdict for every contract. */
-function recordReviews(root: string): void {
-  const index = JSON.parse(cli(root, "review", "--all", "--format", "json").stdout) as { contracts: { contract: string; fingerprint: string; invariants: string[] }[] };
-  const verdicts = index.contracts.map(({ contract, fingerprint, invariants }) => ({
-    contract,
-    fingerprint,
-    findings: invariants.map((invariant) => ({ invariant, assessment: "adequate", reason: "Judged.", evidence: "a test", suggestedChange: null })),
-  }));
-  writeFile(root, "verdicts.json", JSON.stringify({ version: 1, verdicts }));
-  assert.equal(cli(root, "review", "--record", "verdicts.json").code, 0);
-  fs.rmSync(path.join(root, "verdicts.json"));
-}

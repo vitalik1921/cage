@@ -964,7 +964,7 @@ Feature: Keeping TypeScript specs, code and tests in sync
       Then every output and exit code is the one without hooks, and check still reports every group
 
   @Cli
-  Rule: hook-session-minimum — The list in `hooks.gate` is held to the session's start: with a session-start record a Stop leaves out only the groups that list named both at the start and now, also when a changed configuration makes the gate strict, so a group added to it during the session is still run and one taken out is run at once; a record that is there and cannot be read, or that lacks the start's list, leaves nothing out; without a record the list as it is now decides. The groups' own settings (`review`, `coverage`, `examples`, `lint`) are not held to the start: a Stop reads them as they are now, as 1.1.0 does.
+  Rule: hook-session-minimum — The list in `hooks.gate` is held to the session's start: with a session-start record a Stop leaves out only the groups that list named both at the start and now, also when a changed configuration makes the gate strict, so a group added to it during the session is still run and one taken out is run at once; a record that is there and cannot be read, or that lacks the start's list, leaves nothing out; without a record the list as it is now decides. The groups' own settings and the rest of the configuration are held to the start by gate-config-minimum.
     Example: a group taken out of hooks.gate during the session is run at once and its new error blocks
       Given a project whose session starts with review and coverage excluded from the gate
       When the session adds an undesigned export and takes coverage out of the list
@@ -977,6 +977,33 @@ Feature: Keeping TypeScript specs, code and tests in sync
       Given a reviewed project whose session starts with review checked, or with review excluded
       When the session makes the review stale and adds review, or coverage beside review, to hooks.gate, and when a session without a record does the same
       Then the Stop blocks on the stale review, or on the undesigned export with review still left out, the control session's Stop passes silently and names the excluded group when another error blocks, and the session without a record leaves review out
+
+  @Cli
+  Rule: gate-config-minimum — A change of `.cage/config.json` during a session never lets a Stop pass what the configuration the session started with would block: the session-start record keeps what reading the configuration gave then, and a Stop whose configuration is another checks under the current one, strict as before, and under the start's one with the start's `hooks.gate` exclusions and its record, blocking when either blocks; the errors only the start's configuration reports are added to the feedback with one line saying the configuration changed during the session and that a configuration changed on purpose takes effect in a new session or after `/clear`. An unchanged configuration, or one restored to the start's bytes, gives the feedback of before, byte for byte; a configuration only tightened adds nothing to the strict gate's feedback; without a record the configuration as it is decides, and a record that cannot be read makes the gate strict, as before.
+    Example: review turned off during the session still blocks on the review the session made stale
+      Given a reviewed project with review required and examples excluded from the gate, whose session makes a review stale
+      When the session sets review off, stops, the configuration is restored to its start's bytes, and a session cleared after loosening it stops
+      Then the Stop blocks on the stale review with the line, is let go after three blocks with it, the restored configuration gives the lenient gate's feedback of before, and the cleared session passes
+    Example: coverage turned off during the session still blocks on the export the session added
+      Given a reviewed project with coverage required whose session adds an undesigned export
+      When the session turns coverage off and stops
+      Then the Stop blocks on the export, with the line and the strict gate's reason
+    Example: a designs pattern narrowed past a broken design still blocks on it
+      Given a session that adds a design whose contract nothing implements
+      When the session narrows the designs pattern so that the design falls outside it and stops
+      Then the Stop blocks on the missing implementation, with the line
+    Example: a tightened configuration blocks as the strict gate did, without the line
+      Given a session that starts with review as a warning and makes a review stale
+      When the session requires reviews and stops
+      Then the Stop blocks on the stale review exactly as a strict gate of before, and adds no line
+    Example: the start's exclusions apply under the start's configuration
+      Given a session that starts with review excluded from the gate, and another that starts with coverage required
+      When the first turns review off after making a review stale, and the second adds an undesigned export and turns coverage off and excludes it
+      Then the first Stop passes silently and the second blocks on the export
+    Example: an error both configurations report is shown once and the start's own errors stay excused
+      Given a session that starts with an undesigned export under coverage required
+      When the session removes a test link and turns coverage off
+      Then the Stop blocks on the missing test once, not on the export, and adds no line
 
   @Cli
   Rule: codes — `codes` prints one line per diagnostic code the harness can emit, with what it means and what to do about it.

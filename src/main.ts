@@ -1,18 +1,17 @@
-import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { runCheck } from "./check.ts";
 import { formatCodes } from "./codes.ts";
-import { defaultConfig, excludedBy, isMaxDiagnostics, loadConfig, MAX_DIAGNOSTICS_LIMIT, withoutGroups, type Config } from "./config.ts";
+import { configFrom, defaultConfig, excludedBy, isMaxDiagnostics, MAX_DIAGNOSTICS_LIMIT, readConfig, withoutGroups, type Config } from "./config.ts";
 import { isError, type Diagnostic } from "./diagnostic.ts";
 import { DESIGN_SUFFIX, discoverDesigns, discoverSources } from "./discovery.ts";
 import { activateDraft, checkDraft, createDraft, formatDraftReport, type DraftAction } from "./draft.ts";
 import { DRAFT_SUFFIX, projectPathArgument } from "./draft-file.ts";
 import { formatGraph, runGraph } from "./graph-command.ts";
 import { formatMigration, migrateGherkin } from "./migrate.ts";
-import { identifiedCheck, parseHookInput, runGate } from "./gate.ts";
-import { claimWorker, computeBaseline, DEFAULT_WAIT_MS, MAX_DELAY_MS, MAX_WAIT_MS, SLOT_WAIT_MS, startExclusions, startSession, workerLimit, type SessionContext } from "./gate-session.ts";
+import { identifiedCheck, parseHookInput, runGate, type GateRun } from "./gate.ts";
+import { claimWorker, computeBaseline, configDigest, DEFAULT_WAIT_MS, MAX_DELAY_MS, MAX_WAIT_MS, SLOT_WAIT_MS, startConfiguration, startExclusions, startSession, workerLimit, type SessionContext } from "./gate-session.ts";
 import type { ImplementationPhaseOptions } from "./implementation-phase.ts";
 import { formatInitReport, runInit, type Agent } from "./init.ts";
 import { runLock } from "./lock-command.ts";
@@ -274,7 +273,8 @@ function run(argv: readonly string[], io: CliIo): number {
   // The base is resolved to a commit before anything else is read; what is wrong with it is reported where locks are compared.
   const base = command === "gate" ? values.base : undefined;
   const lockBase = base === undefined ? undefined : span("open-base", () => openLockBase(root, base));
-  const { config, diagnostics } = span("config", () => loadConfig(root, values.config));
+  const configRead = span("config", () => readConfig(root, values.config));
+  const { config, diagnostics } = configFrom(configRead.read, configRead.file);
   const print = (report: { diagnostics: Diagnostic[] }, text: string) => {
     io.stdout(format === "json" ? `${JSON.stringify(report, null, 2)}\n` : text);
     return exitCode(report.diagnostics);
@@ -294,26 +294,38 @@ function run(argv: readonly string[], io: CliIo): number {
   }
   if (command === "gate") {
     const input = parseHookInput(io.stdin);
-    const context: SessionContext = {
-      root,
-      version: readVersion(),
-      config: crypto.createHash("sha256").update(JSON.stringify([values.config ?? null, config, diagnostics.map(({ code, message }) => [code, message])])).digest("hex"),
-      base: lockBase === undefined ? null : "sha" in lockBase.revision ? lockBase.revision.sha : `!${lockBase.ref}`,
-      exclude: excludedBy(config, "gate"),
+    const base = lockBase === undefined ? null : "sha" in lockBase.revision ? lockBase.revision.sha : `!${lockBase.ref}`;
+    /**
+     * The gate's run under one configuration: its context (the digest keys records and states), the groups it leaves
+     * out — each its own setting turned off; what `hooks.gate` excludes, and for a Stop only what it excluded at the
+     * session start as well (set below, before the check runs) — and the check's options, built once when first needed.
+     */
+    const runUnder = (config: Config, problems: Diagnostic[], digest: string, configuration?: SessionContext["configuration"]) => {
+      const context: SessionContext = { root, version: readVersion(), config: digest, base, exclude: excludedBy(config, "gate"), ...(configuration ? { configuration } : {}) };
+      let excluded = [...context.exclude!];
+      const narrowed = () => ({ config: withoutGroups(config, excluded), excluded: { by: "hooks.gate", groups: excluded } });
+      let options: ImplementationPhaseOptions | undefined;
+      const gateOptions = () => (options ??= (() => {
+        const scope = scopeOf(root, config, problems);
+        const sources = problems.length > 0 ? { implementations: [], tests: [] } : span("discover-sources", () => discoverSources(root, config));
+        const run = narrowed().config;
+        return { ...scope, sources, testAdapter: config.testAdapter, coverage: run.coverage, examples: run.examples, lint: run.lint, reviewScope: reviewScopeOf(config) };
+      })());
+      return {
+        context,
+        gateOptions,
+        checkOptions: () => ({ lockBase, review: narrowed().config.review, excluded: narrowed().excluded }),
+        /** For a Stop: what is left out is held to the session's start (`startExclusions`). */
+        holdExclusions: (session: string | undefined) => {
+          excluded = startExclusions(context, session);
+          return excluded;
+        },
+      };
     };
-    // The groups this run leaves out, each its own setting turned off: what `hooks.gate` excludes, and for a Stop only
-    // what it excluded at the session start as well (set below, before the check runs).
-    let excluded = [...context.exclude!];
-    const narrowed = () => ({ config: withoutGroups(config, excluded), excluded: { by: "hooks.gate", groups: excluded } });
-    let options: ImplementationPhaseOptions | undefined;
-    const gateOptions = () => (options ??= (() => {
-      const scope = scopeOf(root, config, diagnostics);
-      const sources = diagnostics.length > 0 ? { implementations: [], tests: [] } : span("discover-sources", () => discoverSources(root, config));
-      const run = narrowed().config;
-      return { ...scope, sources, testAdapter: config.testAdapter, coverage: run.coverage, examples: run.examples, lint: run.lint, reviewScope: reviewScopeOf(config) };
-    })());
+    const current = runUnder(config, diagnostics, configDigest(values.config ?? null, { config, diagnostics }), { path: values.config ?? null, ...configRead });
+    const { context, gateOptions } = current;
     // The identities of the errors of the state as it is, with what the check read: what a session-start baseline holds.
-    const identify = () => identifiedCheck(root, (sources) => runCheck(gateOptions(), "implementation", { lockBase, review: narrowed().config.review, excluded: narrowed().excluded, ...sources }));
+    const identify = () => identifiedCheck(root, (sources) => runCheck(gateOptions(), "implementation", { ...current.checkOptions(), ...sources }));
     // Internal: the background worker a SessionStart started — a run without hook input that shows the token the
     // start wrote, the first to show it (`claimWorker`); anyone else is the gate — and the knobs of the tests
     // (documented as internal), each capped so that a Stop stays inside the hook's timeout.
@@ -343,10 +355,21 @@ function run(argv: readonly string[], io: CliIo): number {
     // The wait for a baseline is bounded by the gate's own budget and by a deadline a caller shares across projects.
     const waitUntil = wholeNumber(env.CAGE_GATE_WAIT_UNTIL);
     const deadline = Math.min(Date.now() + (capped(env.CAGE_GATE_WAIT_MS, MAX_WAIT_MS) ?? DEFAULT_WAIT_MS), waitUntil === undefined ? Infinity : waitUntil * 1000);
+    const delayMs = capped(env.CAGE_GATE_STOP_DELAY_MS, MAX_DELAY_MS);
     // A change of hooks.gate during the session never narrows its gate: only what it excluded at the start as well stays out.
-    excluded = span("gate-exclusions", () => startExclusions(context, input.session_id));
+    const excluded = span("gate-exclusions", () => current.holdExclusions(input.session_id));
     if (excluded.length > 0) note("excluded", { by: "hooks.gate", groups: excluded });
-    const { exitCode, feedback } = span("gate", () => runGate(gateOptions, { lockBase, review: narrowed().config.review, excluded: narrowed().excluded }, input, maxDiagnostics ?? config.maxDiagnostics, { context, deadline, delayMs: capped(env.CAGE_GATE_STOP_DELAY_MS, MAX_DELAY_MS) }));
+    const run = (under: ReturnType<typeof runUnder>): GateRun => ({ options: under.gateOptions, checkOptions: under.checkOptions(), session: { context: under.context, deadline, delayMs } });
+    // A configuration changed during the session never lets a Stop pass what the start's would block: the Stop checks
+    // under the start's configuration too, with the start's exclusions, and blocks when either check does.
+    const started = span("gate-start-config", () => startConfiguration(context, input.session_id));
+    let atStart: GateRun | undefined;
+    if (started) {
+      const under = runUnder(started.config, started.diagnostics, started.digest);
+      under.holdExclusions(input.session_id);
+      atStart = run(under);
+    }
+    const { exitCode, feedback } = span("gate", () => runGate(run(current), input, maxDiagnostics ?? config.maxDiagnostics, atStart));
     if (feedback !== "") io.stderr(feedback);
     return exitCode;
   }
@@ -387,7 +410,10 @@ function run(argv: readonly string[], io: CliIo): number {
 function runCheckCommand(io: CliIo, root: string, values: { config?: string; base?: string; phase?: string; staged?: boolean }, format: string, maxDiagnostics: Config["maxDiagnostics"] | undefined, refused?: Diagnostic[]): number {
   // The base is resolved to a commit before anything else is read; what is wrong with it is reported where locks are compared.
   const lockBase = values.base === undefined || refused ? undefined : span("open-base", () => openLockBase(root, values.base!));
-  const { config, diagnostics } = refused ? { config: defaultConfig, diagnostics: refused } : span("config", () => loadConfig(root, values.config));
+  const { config, diagnostics } = refused ? { config: defaultConfig, diagnostics: refused } : span("config", () => {
+    const { read, file } = readConfig(root, values.config);
+    return configFrom(read, file);
+  });
   const scope = {
     root,
     tsconfig: config.tsconfig,

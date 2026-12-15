@@ -3,7 +3,7 @@ import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import type { TestContext } from "node:test";
-import { copyFixture, scratchDirectory, writeFile } from "./helpers.ts";
+import { cli, copyFixture, scratchDirectory, writeFile } from "./helpers.ts";
 
 // The gate's session-start record as a hook drives it: the CLI in processes of its own, with a temporary directory of the test.
 
@@ -156,3 +156,16 @@ export function waitFor(file: string, ms = 60_000): void {
 
 /** The reason the strict gate gives on its last line. */
 export const reason = (run: Run) => /cage gate: every error blocks: (.*)\.\n$/.exec(run.stderr)?.[1];
+
+/** Records an adequate verdict for every contract. */
+export function recordReviews(root: string): void {
+  const index = JSON.parse(cli(root, "review", "--all", "--format", "json").stdout) as { contracts: { contract: string; fingerprint: string; invariants: string[] }[] };
+  const verdicts = index.contracts.map(({ contract, fingerprint, invariants }) => ({
+    contract,
+    fingerprint,
+    findings: invariants.map((invariant) => ({ invariant, assessment: "adequate", reason: "Judged.", evidence: "a test", suggestedChange: null })),
+  }));
+  writeFile(root, "verdicts.json", JSON.stringify({ version: 1, verdicts }));
+  assert.equal(cli(root, "review", "--record", "verdicts.json").code, 0);
+  fs.rmSync(path.join(root, "verdicts.json"));
+}

@@ -9,7 +9,8 @@ import type { CheckReport } from "../src/check.ts";
 import { fileClock } from "../src/gate-snapshot.ts";
 import { readCompilerOptions, type TypeScript } from "../src/typescript.ts";
 import { runCli, useVersion } from "../src/main.ts";
-import { DEFAULT_WAIT_MS, DEFAULT_WORKERS, findState, MAX_DELAY_MS, MAX_STATES, MAX_WAIT_MS, MAX_WORKER_MS, onInputContent, settledInputs, startSession, storeState, usableRecord, workerFile, workerLimit } from "../src/gate-session.ts";
+import { configFrom } from "../src/config.ts";
+import { configDigest, DEFAULT_WAIT_MS, DEFAULT_WORKERS, findState, MAX_DELAY_MS, MAX_STATES, MAX_WAIT_MS, MAX_WORKER_MS, onInputContent, settledInputs, startSession, storeState, usableRecord, workerFile, workerLimit } from "../src/gate-session.ts";
 import { commit, delayed, files, forgetStates, gate, gateAsync, git, holdWorker, lookedForRecord, ranCheck, reason, recordOf, release, repository, start, stop, storedStates, temporary, waitFor } from "./gate-helpers.ts";
 import { cli, contract, copyFixture, designFile, designProject, editFile, fixturesDir, mdx, scratchDirectory, writeFile } from "./helpers.ts";
 
@@ -382,7 +383,8 @@ describe("the gate takes a project as unchanged only when nothing that could cha
     const previous = process.env.TMPDIR;
     process.env.TMPDIR = tmp;
     try {
-      const context = { root, version: "test", config: "0".repeat(64), base: null };
+      const configuration = { path: null, read: "missing" as const, file: ".cage/config.json" };
+      const context = { root, version: "test", config: configDigest(null, configFrom(configuration.read, configuration.file)), base: null, configuration };
       assert.equal(startSession(context, "s3", "startup", () => undefined), "no-worker");
       assert.ok(!fs.existsSync(workerFile("s3", root)) || JSON.parse(fs.readFileSync(workerFile("s3", root), "utf8")).pid === null);
       assert.deepEqual(usableRecord(context, "s3", Date.now() + 60_000), { reason: "the baseline of the session start could not be computed: its worker could not be started" });

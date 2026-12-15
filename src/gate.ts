@@ -106,16 +106,33 @@ export function identifiedCheck(root: string, check: (sources: IdentitySources) 
   return { report, identified: { errors: errorIdentities(root, report.diagnostics, sources), implementation: report.counts.implementations !== null, inputs, ...(distrust === undefined ? {} : { distrust }) } };
 }
 
-/** `3 errors (2 E_REVIEW_STALE, 1 E_TEST_MISSING)`, for identities. */
+/** `3 errors (2 E_REVIEW_STALE, 1 E_TEST_MISSING)`, for identities, or for codes (`E_…`, `W_…`) as they are. */
 function countByCode(identities: readonly string[]): string {
   const counts = new Map<string, number>();
   for (const identity of identities) {
-    const code = (JSON.parse(identity) as string[])[0];
+    const code = identity.startsWith("[") ? (JSON.parse(identity) as string[])[0] : identity;
     counts.set(code, (counts.get(code) ?? 0) + 1);
   }
   const codes = [...counts].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([code, count]) => `${count} ${code}`);
   return `${plural(identities.length, "error")} (${codes.join(", ")})`;
 }
+
+/** One run of the gate's check: its options, and the session's side when the gate may lean on a session-start record. */
+export interface GateRun {
+  options: () => ImplementationPhaseOptions;
+  checkOptions: CheckOptions;
+  session?: GateSession;
+}
+
+/** What one run of the gate found: the report, the errors that block, the lines that count those of the start, why it is strict. */
+interface Evaluation {
+  report: CheckReport;
+  blocking: Diagnostic[];
+  notes: string[];
+  strict?: string;
+}
+
+const onlyNoDesigns = (diagnostics: readonly Diagnostic[]) => diagnostics.length > 0 && diagnostics.every((diagnostic) => diagnostic.code === "E_NO_DESIGNS");
 
 /**
  * `cage gate`: the full check as a stop-gate for an agent's environment.
@@ -136,16 +153,80 @@ function countByCode(identities: readonly string[]): string {
  * block: those whose identity is not among the errors at the session start (a multiset difference); a project
  * whose state did not change since the start is answered from the record, without a check. Without a session id
  * the gate is exactly the strict one; with a session id and no usable record it is strict and says why.
+ *
+ * `atStart` is the same run under the configuration the session started with, given when the configuration changed
+ * during the session (`startConfiguration`): the errors it blocks on block too, and those only it reports are added to
+ * the report with one line saying why. The run under the current configuration is then strict, as before.
  */
-export function runGate(options: () => ImplementationPhaseOptions, checkOptions: CheckOptions, input: HookInput, maxDiagnostics: number | "all" = "all", session?: GateSession): GateResult {
+export function runGate(current: GateRun, input: HookInput, maxDiagnostics: number | "all" = "all", atStart?: GateRun): GateResult {
   const id = (input.session_id ?? "session").replace(/[^A-Za-z0-9_-]/g, "");
   // Per project too: one session may stop at several projects of a monorepo, and each counts its own blocks.
-  const root = path.resolve(session?.context.root ?? options().root);
+  const root = path.resolve(current.session?.context.root ?? current.options().root);
   const project = crypto.createHash("sha256").update(root).digest("hex").slice(0, 12);
   const counter = path.join(os.tmpdir(), `cage-gate-${id}-${project}`);
   sweepCounters(os.tmpdir(), Date.now());
   gateTrace = undefined;
 
+  const evaluated = evaluate(current, input, root);
+  const trace = gateTrace;
+  // The start's configuration blocks on what is new since the start under it; a project with no design under it
+  // blocks nothing there, as everywhere.
+  const startBlocking = atStart ? ((at) => ("pass" in at || onlyNoDesigns(at.blocking) ? [] : at.blocking))(evaluate(atStart, input, root)) : [];
+  gateTrace = trace;
+  if ("pass" in evaluated && startBlocking.length === 0) {
+    fs.rmSync(counter, { force: true });
+    return { exitCode: 0, feedback: evaluated.pass };
+  }
+  const { report, blocking: currentBlocking, notes, strict } = "pass" in evaluated ? { report: undefined, blocking: [], notes: [], strict: undefined } : evaluated;
+  // What only the start's configuration reports: a diagnostic the current check reports alike is not repeated.
+  const reported = new Set(currentBlocking.map((diagnostic) => JSON.stringify(diagnostic)));
+  const onlyAtStart = startBlocking.filter((diagnostic) => !reported.has(JSON.stringify(diagnostic)));
+  let blocking = onlyNoDesigns(currentBlocking) && onlyAtStart.length > 0 ? [] : currentBlocking;
+  blocking = [...blocking, ...onlyAtStart];
+
+  // What `hooks.gate` left out is said where the gate blocks or lets the agent go with errors; a passing gate stays silent.
+  const excluded = report?.scope.excluded;
+  const codes = onlyAtStart.map((diagnostic) => diagnostic.code);
+  const tail = (released: boolean) => [
+    ...notes,
+    ...(excluded !== undefined && (released || blocking.length > 0) ? [`cage gate: not run (excluded by ${excluded.by}): ${excluded.groups.join(", ")}; \`cage check\` runs ${excluded.groups.length === 1 ? "it" : "them"}.`] : []),
+    ...(onlyAtStart.length > 0 ? [`cage gate: the configuration changed during the session, and under the one it started with ${countByCode(codes)} block${codes.length === 1 ? "s" : ""} as well, listed above; a configuration changed on purpose takes effect in a new session or after /clear.`] : []),
+    ...(strict !== undefined && (released || blocking.length > 0) ? [`cage gate: every error blocks: ${strict}.`] : []),
+  ].map((line) => `${line}\n`).join("");
+
+  if (blocking.length === 0) {
+    fs.rmSync(counter, { force: true });
+    return { exitCode: 0, feedback: tail(false) };
+  }
+  // A project right after `cage init` has no design yet: there is nothing to hold the agent to.
+  if (onlyNoDesigns(blocking)) {
+    fs.rmSync(counter, { force: true });
+    return { exitCode: 0, feedback: "cage gate: no *.cage.mdx design yet, nothing to check.\n" };
+  }
+
+  const blockers = { ...(report ?? ({} as CheckReport)), diagnostics: blocking };
+  let blocks = 0;
+  try {
+    blocks = Number(fs.readFileSync(counter, "utf8")) || 0;
+  } catch {
+    // No block in this session yet.
+  }
+  if (input.stop_hook_active && blocks >= MAX_BLOCKS) {
+    return { exitCode: 0, feedback: `cage gate: \`cage check\` still fails after ${MAX_BLOCKS} attempts; letting the agent stop.\n${formatGateReport(blockers, maxDiagnostics, true)}${tail(true)}` };
+  }
+  try {
+    fs.writeFileSync(counter, String(blocks + 1));
+  } catch {
+    // Without the counter the gate blocks every time; that is the safer failure.
+  }
+  return { exitCode: 2, feedback: `${formatGateReport(blockers, maxDiagnostics)}${tail(false)}` };
+}
+
+/**
+ * One run of the gate: answered from the session-start record when nothing changed since (`pass`: the feedback of a
+ * passing Stop), or the report with the errors that block and the lines that go with them. Touches no block counter.
+ */
+function evaluate({ options, checkOptions, session }: GateRun, input: HookInput, root: string): Evaluation | { pass: string } {
   // Where the session started, when the gate can lean on it.
   let usable: UsableRecord | undefined;
   let strict: string | undefined;
@@ -153,11 +234,10 @@ export function runGate(options: () => ImplementationPhaseOptions, checkOptions:
   /** A baseline a worker is still computing: the Stop checks first and waits for it only when errors would block. */
   let pending = false;
   /** Nothing changed since the start: what was wrong then is all that is wrong now, and it does not block. */
-  const unchanged = (there: readonly string[]): GateResult => {
+  const unchanged = (there: readonly string[]): { pass: string } => {
     sweep(root);
-    fs.rmSync(counter, { force: true });
-    if (there.length > 0 && there.every((identity) => (JSON.parse(identity) as string[])[0] === "E_NO_DESIGNS")) return { exitCode: 0, feedback: "cage gate: no *.cage.mdx design yet, nothing to check.\n" };
-    return { exitCode: 0, feedback: there.length === 0 ? "" : `cage gate: nothing changed since the session started; ${countByCode(there)} that ${there.length === 1 ? "was" : "were"} there at its start ${there.length === 1 ? "does" : "do"} not block; \`cage check\` lists ${there.length === 1 ? "it" : "them"}.\n` };
+    if (there.length > 0 && there.every((identity) => (JSON.parse(identity) as string[])[0] === "E_NO_DESIGNS")) return { pass: "cage gate: no *.cage.mdx design yet, nothing to check.\n" };
+    return { pass: there.length === 0 ? "" : `cage gate: nothing changed since the session started; ${countByCode(there)} that ${there.length === 1 ? "was" : "were"} there at its start ${there.length === 1 ? "does" : "do"} not block; \`cage check\` lists ${there.length === 1 ? "it" : "them"}.\n` };
   };
   /** The file system's clock when the Stop began, for the settled rule of what it stores; a reason to be strict without it. */
   const state = (): { clock: bigint } | { reason: string } => {
@@ -272,40 +352,7 @@ export function runGate(options: () => ImplementationPhaseOptions, checkOptions:
     blocking = report.diagnostics.filter(isError);
     gateTrace = { answer: "strict" };
   }
-  // What `hooks.gate` left out is said where the gate blocks or lets the agent go with errors; a passing gate stays silent.
-  const excluded = report.scope.excluded;
-  const tail = (released: boolean) => [
-    ...notes,
-    ...(excluded !== undefined && (released || blocking.length > 0) ? [`cage gate: not run (excluded by ${excluded.by}): ${excluded.groups.join(", ")}; \`cage check\` runs ${excluded.groups.length === 1 ? "it" : "them"}.`] : []),
-    ...(strict !== undefined && (released || blocking.length > 0) ? [`cage gate: every error blocks: ${strict}.`] : []),
-  ].map((line) => `${line}\n`).join("");
-
-  if (blocking.length === 0) {
-    fs.rmSync(counter, { force: true });
-    return { exitCode: 0, feedback: tail(false) };
-  }
-  // A project right after `cage init` has no design yet: there is nothing to hold the agent to.
-  if (blocking.every((diagnostic) => diagnostic.code === "E_NO_DESIGNS")) {
-    fs.rmSync(counter, { force: true });
-    return { exitCode: 0, feedback: "cage gate: no *.cage.mdx design yet, nothing to check.\n" };
-  }
-
-  const blockers = { ...report, diagnostics: blocking };
-  let blocks = 0;
-  try {
-    blocks = Number(fs.readFileSync(counter, "utf8")) || 0;
-  } catch {
-    // No block in this session yet.
-  }
-  if (input.stop_hook_active && blocks >= MAX_BLOCKS) {
-    return { exitCode: 0, feedback: `cage gate: \`cage check\` still fails after ${MAX_BLOCKS} attempts; letting the agent stop.\n${formatGateReport(blockers, maxDiagnostics, true)}${tail(true)}` };
-  }
-  try {
-    fs.writeFileSync(counter, String(blocks + 1));
-  } catch {
-    // Without the counter the gate blocks every time; that is the safer failure.
-  }
-  return { exitCode: 2, feedback: `${formatGateReport(blockers, maxDiagnostics)}${tail(false)}` };
+  return { report, blocking, notes, ...(strict === undefined ? {} : { strict }) };
 }
 
 /** The hook's input from stdin, when there is any; a missing or malformed input changes nothing. */

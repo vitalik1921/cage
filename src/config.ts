@@ -115,15 +115,26 @@ export interface LoadedConfig {
  * @implements ConfigLoader
  */
 export function loadConfig(root: string, configPath?: string): LoadedConfig {
+  const { read, file } = readConfig(root, configPath);
+  return configFrom(read, file);
+}
+
+/** What reading the configuration file gives, before it is parsed: the input of `configFrom`. */
+export interface ConfigRead {
+  read: { text: string } | "missing" | { problem: string };
+  /** The project-relative path the diagnostics name. */
+  file: string;
+}
+
+/** Reads `configPath` (relative to `root`), or `.cage/config.json`; `loadConfig` is this and `configFrom`. */
+export function readConfig(root: string, configPath?: string): ConfigRead {
   const file = path.resolve(root, configPath ?? DEFAULT_CONFIG_FILE);
-  let text: string;
   try {
-    text = readTextFile(file);
+    return { read: { text: readTextFile(file) }, file: toProjectPath(root, file) };
   } catch (cause) {
     const missing = configPath === undefined && (cause as NodeJS.ErrnoException).code === "ENOENT";
-    return configFrom(missing ? "missing" : { problem: (cause as Error).message }, toProjectPath(root, file));
+    return { read: missing ? "missing" : { problem: (cause as Error).message }, file: toProjectPath(root, file) };
   }
-  return configFrom({ text }, toProjectPath(root, file));
 }
 
 /**

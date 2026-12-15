@@ -3,7 +3,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, test } from "node:test";
 import { diagnosticIdentity, messageSubject, type Diagnostic } from "../src/diagnostic.ts";
-import { contextKey, MAX_DELAY_MS, NO_RECORD, RECORD_FORMAT } from "../src/gate-session.ts";
+import { configFrom } from "../src/config.ts";
+import { configDigest, contextKey, MAX_DELAY_MS, NO_RECORD, RECORD_FORMAT } from "../src/gate-session.ts";
 import { MAX_BLOCKS } from "../src/gate.ts";
 import { cli, editFile, scratchDirectory, writeFile } from "./helpers.ts";
 import { commit, delayed, files, gate, git, holdWorker, lookedForRecord, ranCheck, reason, recordOf, release, repository, start, stop, storedStates, temporary, waitFor } from "./gate-helpers.ts";
@@ -465,7 +466,11 @@ describe("the gate remembers where a session started", () => {
       return stop(root, tmp, "s1");
     };
     assert.equal(reason(forge({ version: "0.0.1" })), `the session started with cage 0.0.1, and this is ${JSON.parse(fs.readFileSync(path.join(import.meta.dirname, "..", "package.json"), "utf8")).version}`);
-    assert.equal(reason(forge({ config: "0".repeat(64) })), "the configuration is not the one the session started with");
+    // Another configuration, kept with its digest: a configuration of another start. A digest that does not follow from
+    // the configuration kept beside it is not cage's.
+    const other = { path: null, file: ".cage/config.json", read: { text: JSON.stringify({ version: 1 }) } };
+    assert.equal(reason(forge({ config: configDigest(null, configFrom(other.read, other.file)), configuration: other } as unknown as Record<string, string | null>)), "the configuration is not the one the session started with");
+    assert.equal(reason(forge({ config: "0".repeat(64) })), "the session-start record cannot be used: its configuration does not match its digest");
     assert.equal(reason(forge({ base: "1".repeat(40) })), "--base is not the commit the session started with");
     // A record whose key does not follow from its version, configuration and base is not cage's.
     write(record, JSON.stringify({ ...original, key: "2".repeat(32) }));
@@ -575,21 +580,22 @@ describe("the gate remembers where a session started", () => {
       fs.writeFileSync(file, typeof value === "string" ? value : JSON.stringify(value), { mode: 0o600 });
     };
     /** The number the format had before this one: written here, not computed, so that a format left unchanged fails. */
-    const PREVIOUS = 4;
+    const PREVIOUS = 5;
     assert.equal(RECORD_FORMAT, PREVIOUS + 1);
     assert.equal(start(root, tmp, "s1").code, 0);
     const [statesName] = files(tmp, "cage-states-");
     const statesPath = path.join(tmp, statesName);
     type States = { format: number; keys: string[]; variants: [string, string | null][][]; states: { at: number[] }[] };
     const current = JSON.parse(fs.readFileSync(statesPath, "utf8")) as States;
-    // The shape the previous format wrote: a lookup was an input only when it found nothing, keyed by its plain path.
+    // The shape format 4 wrote: a lookup was an input only when it found nothing, keyed by its plain path. (Format 5
+    // wrote the states as this one does: only its number differs.)
     const kept = current.keys.flatMap((key, index) => {
       if (!/^l?kind:/.test(key)) return [{ key, index }];
       return current.variants[index].every(([identity]) => identity === "missing") ? [{ key: key.replace(/^l?kind:/, ""), index }] : [];
     });
     const previous = {
       ...current,
-      format: PREVIOUS,
+      format: PREVIOUS - 1,
       keys: kept.map(({ key }) => key),
       variants: kept.map(({ index }) => current.variants[index]),
       states: current.states.map((state) => ({ ...state, at: kept.map(({ index }) => state.at[index]) })),
@@ -609,8 +615,12 @@ describe("the gate remembers where a session started", () => {
     const record = recordOf(tmp, "s1");
     const baseline = record.replace(/\.json$/, ".baseline.json");
     const [goodRecord, goodBaseline] = [record, baseline].map((file) => JSON.parse(fs.readFileSync(file, "utf8")) as Record<string, unknown>);
-    for (const format of [PREVIOUS, RECORD_FORMAT - 1]) {
-      write(record, { ...goodRecord, format });
+    // The previous format's record is this one's without the configuration it started with (1.1.0's lacks `exclude` too).
+    const { configuration, ...withoutConfiguration } = goodRecord;
+    assert.ok(configuration);
+    const { exclude: _, ...ofRelease } = withoutConfiguration;
+    for (const [format, older] of [[PREVIOUS - 1, goodRecord], [PREVIOUS, goodRecord], [PREVIOUS, withoutConfiguration], [PREVIOUS, ofRelease]] as const) {
+      write(record, { ...older, format });
       assert.equal(reason(stop(root, tmp, "s1")), "the session-start record cannot be used: it is not a record this version of cage wrote");
       write(record, goodRecord);
       write(baseline, { ...goodBaseline, format });
