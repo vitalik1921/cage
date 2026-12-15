@@ -327,6 +327,21 @@ Feature: Keeping TypeScript specs, code and tests in sync
       Then text limits groups, JSON limits individual findings and both count omitted violations
 
   @Cli
+  Rule: not-examined — A design error that stops the design phase reports nothing about what it kept from being examined: a contract that a Gherkin rule of its module names is not reported without invariants before the rules are bound, and when invariants were still to come from Gherkin rules or inheritance, their count and list are not checked (`null`, `invariants not checked`), never a partial number; a contract that no rule names and that has no `@invariant` is still reported.
+    Example: a design import error reports no contract without invariants that a Gherkin rule names, and does not count the invariants
+      Given contracts whose invariants come from Gherkin rules only, a contract with none, and a design that imports without `import type`
+      When check and its design phase run, in JSON and text, also with a limit of one
+      Then the error and the one warning about the contract with none are reported, the invariants are not checked, and the error is what a limit of one shows
+    Example: a type error in a design reports no contract without invariants that a Gherkin rule names, and does not count the invariants
+      Given the same contracts and a design with a type that does not exist
+      When the design phase runs
+      Then only the contracts no rule names are reported without invariants, and the invariants are not checked
+    Example: a design error with contracts that inherit leaves the invariants uncounted, and without Gherkin or inheritance counts them
+      Given a design error in a design whose contract extends another, and one with JSDoc invariants only
+      When the design phase runs
+      Then the first does not count the invariants and the second counts them
+
+  @Cli
   Rule: review-index — `review` without names prints an index: the contracts without a record of their material as it is now, what changed since the recorded review and which invariants that touches; `--all` lists every contract with its status. Suggested packets connect outdated contracts sharing a changed part/file and change kind, retain each contract's additional changes, and give executable commands; each contract needing review occurs in exactly one packet. Missing or unknown reviews stay separate, and current or accepted reviews need no packet. Shared files do not imply identical changed lines or review baselines.
     Example: overlapping shared changes yield one command per connected group and preserve private changes
       Given outdated contracts with overlapping shared changes and private changes
@@ -464,6 +479,10 @@ Feature: Keeping TypeScript specs, code and tests in sync
       Given a project whose gate blocks
       When the two versions stop in turn within one session, and a passing stop follows blocks counted by the other version
       Then the blocks count one, two, three in one file, the fourth stop is let go with the same feedback, a stop not marked as a repeat blocks again with either, and the passing stop removes the file
+    Example: after a design error in a project of Gherkin rules, 1.0.1 says their contracts have no invariants and counts none, and this build does neither
+      Given a generated project of Gherkin rules with a design that imports without `import type`
+      When both versions run check in JSON, its design phase in text, and the gate
+      Then 1.0.1 warns about every contract and counts no invariants, this build reports only the error and does not count them, and every other key and the gate are the same
 
   @Cli
   Rule: gate-session-record — `gate --session-start`, or `gate` with a `SessionStart` hook input, writes, only when the session starts or is cleared, once per session and project and only in the system temporary directory, a record of the project's state and of the errors `check` reports for that state with the inputs that check read, taken from a cache of known states whose inputs are unchanged or computed by a background worker that only the start's token makes one — once, only for a run without hook input, and never after its baseline is there — at most a few at once; it prints nothing and exits 0 whatever happens. A record that is there is kept and marked used by every start and Stop that uses it. A Stop never writes or replaces a record. A record that is missing, unreadable, not cage's, of another cage version, configuration or base, whose errors were not ready in time, whose worker is gone, never started, queued for a slot or past the longest a worker may run, or that were computed while the project changed, makes the gate strict, and the gate says why when it blocks; for a session without a record it says so only when a record of the project from another session shows the hook is installed, and otherwise prints what 1.0.x prints.

@@ -546,3 +546,29 @@ test("the gate's block counter of a session is one file that either version read
     assert.ok(!fs.existsSync(path.join(tmp, name)));
   }
 });
+
+/** @tests Cli
+ * @covers compatible-1-0 */
+test("after a design error in a project of Gherkin rules, 1.0.1 says their contracts have no invariants and counts none, and this build does neither", async (t) => {
+  const tmp = temporary(t);
+  const root = scratchDirectory(t, "compat-design-error");
+  const made = spawnSync(process.execPath, [generator, "--contracts", "8", "--out", root], { encoding: "utf8" });
+  assert.equal(made.status, 0, made.stderr);
+  // An import without `import type` in the second module's design: E_DESIGN_IMPORT, before the rules are bound.
+  editFile(root, "src/m002/m002.cage.mdx", (text) => text.replace("```ts design\n", '```ts design\nimport { Unit0001 } from "../m001/m001.cage.mdx";\n'));
+  const [oldJson, newJson] = await both(root, ["check", "--format", "json", "--max-diagnostics", "all"], tmp);
+  assert.deepEqual([oldJson.status, newJson.status], [1, 1]);
+  const [before, after] = [oldJson, newJson].map((run) => JSON.parse(run.stdout) as { counts: Record<string, number | null>; invariants: unknown[] | null; diagnostics: { code: string }[] });
+  assert.deepEqual(before.diagnostics.map(({ code }) => code).sort(), ["E_DESIGN_IMPORT", ...Array(8).fill("W_NO_INVARIANTS")]);
+  assert.deepEqual([before.counts.invariants, before.invariants], [0, []]);
+  assert.deepEqual(after.diagnostics.map(({ code }) => code), ["E_DESIGN_IMPORT"]);
+  assert.deepEqual([after.counts.invariants, after.invariants], [null, null]);
+  // Every other key and count is 1.0.1's.
+  const rest = ({ counts: { invariants: _, ...counts }, invariants: __, diagnostics: ___, ...report }: typeof before) => ({ ...report, counts });
+  assert.deepEqual(rest(after), rest(before));
+  const [oldText, newText] = await both(root, ["check", "--phase", "design"], tmp);
+  assert.match(oldText.stdout, /^check --phase design: 2 designs, 8 contracts, 0 data types, 0 invariants; 1 error, 8 warnings\./m);
+  assert.match(newText.stdout, /^check --phase design: 2 designs, 8 contracts, 0 data types, invariants not checked; 1 error, 0 warnings\./m);
+  // The gate shows errors only: the same.
+  await same(root, ["gate"], tmp, stopInput(session()));
+});

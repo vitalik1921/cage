@@ -3,10 +3,10 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 import type { CheckReport } from "../src/check.ts";
 import { loadTypeScript } from "../src/typescript.ts";
-import { CAMPAIGNS, cli, contract, copyFixture, data, designProject, editFile, find, inFixture, isError, MAIL, mdx, QUOTA, senderWarning, snapshot, summary, writeFile } from "./helpers.ts";
+import { at, CAMPAIGNS, cli, contract, copyFixture, data, designProject, editFile, find, inFixture, isError, MAIL, mdx, QUOTA, senderWarning, snapshot, summary, writeFile } from "./helpers.ts";
 
 function check(root: string, ...args: string[]): { code: number; report: CheckReport } {
   const { code, stdout, stderr } = cli(root, "check", "--phase", "design", "--format", "json", ...args);
@@ -356,6 +356,78 @@ test("with an error in a design nothing beyond the designs is checked, and the r
   assert.deepEqual(report.counts, { contracts: 3, data: 1, invariants: 8, implementations: null, testDeclarations: null, activeTestDeclarations: null, linkedInvariants: null, activeInvariants: null, executedTests: null, uncheckedInvariants: null, reviewedInvariants: null, weakInvariants: null, weakContracts: null, acceptedInvariants: null, acceptedContracts: null });
   assert.deepEqual([...new Set(Object.values(linked(report)))], [null]);
   assert.match(cli(root, "check").stdout, /8 invariants, implementations and tests not checked; 1 error, 1 warning\./);
+});
+
+/**
+ * Modules `a` and `b` whose contracts `A` and `B` have their invariants from Gherkin rules only, `Plain` in `a` with
+ * none at all, and `z` whose design has `error` in a block of its own; `z` comes last in the order of the check.
+ */
+function gherkinProject(t: TestContext, error: string): string {
+  const gherkin = (name: string) => ["```gherkin design", `Feature: ${name}`, `  What ${name} does.`, "", `  @${name}`, `  Rule: first — ${name} does the first thing`, "", `  @${name}`, `  Rule: second — ${name} does the second thing`, "```", ""].join("\n");
+  return designProject(t, {
+    a: `${mdx(contract("A"), contract("Plain"))}\n${gherkin("A")}`,
+    b: `${mdx(contract("B"))}\n${gherkin("B")}`,
+    z: mdx(contract("Z", "run(): void;", "@invariant once Z runs once."), error),
+  });
+}
+
+const designCodes = (report: CheckReport) => report.diagnostics.map(({ code, file, line, column }) => `${code} ${file}:${line}:${column}`);
+
+/** @tests Cli
+ * @covers not-examined */
+test("a design import error reports no contract without invariants that a Gherkin rule names, and does not count the invariants", (t) => {
+  const root = gherkinProject(t, 'import { A } from "../a/a.cage.mdx";');
+  const error = at(root, "z", "import { A }");
+  const plain = at(root, "a", "Plain {");
+  const expected = [`E_DESIGN_IMPORT ${error.file}:${error.line}:${error.column}`, `W_NO_INVARIANTS ${plain.file}:${plain.line}:${plain.column}`];
+  for (const phase of [["--phase", "design"], []]) {
+    const { code, stdout } = cli(root, "check", ...phase, "--format", "json", "--max-diagnostics", "all");
+    assert.equal(code, 1);
+    const report = JSON.parse(stdout) as CheckReport;
+    // A and B are not said to have no invariants: their rules were never bound. Plain has none, in a document that parsed.
+    assert.deepEqual(designCodes(report).sort(), [...expected].sort());
+    // Contracts were indexed; the invariants were not all known, so they are not counted, not 0 and not 1.
+    assert.deepEqual([report.counts.contracts, report.counts.data, report.counts.invariants, report.invariants], [4, 0, null, null]);
+  }
+  assert.match(cli(root, "check", "--phase", "design").stdout, /^check --phase design: 3 designs, 4 contracts, 0 data types, invariants not checked; 1 error, 1 warning\./m);
+  assert.match(cli(root, "check").stdout, /^check: 3 designs, 4 contracts, 0 data types, invariants not checked, implementations and tests not checked; 1 error, 1 warning\./m);
+  // Under a limit of one the error is what is shown.
+  const one = cli(root, "check", "--max-diagnostics", "1").stdout;
+  assert.match(one, new RegExp(`^E_DESIGN_IMPORT: import without \`import type\` \\(${error.file}:${error.line}:${error.column}\\)$`, "m"));
+  assert.match(one, /^1 more not shown \(1 W_NO_INVARIANTS\); --max-diagnostics all shows every one$/m);
+
+  // Without the error the rules are bound: Plain is the one contract without invariants, and five are counted.
+  editFile(root, "src/z/z.cage.mdx", (text) => text.replace('import { A } from "../a/a.cage.mdx";', 'import type { A } from "../a/a.cage.mdx";'));
+  const { report } = check(root);
+  assert.deepEqual(report.diagnostics.filter((diagnostic) => diagnostic.code === "W_NO_INVARIANTS" || isError(diagnostic)).map(({ code, contract: name }) => `${code} ${name}`), ["W_NO_INVARIANTS Plain"]);
+  assert.equal(report.counts.invariants, 5);
+});
+
+/** @tests Cli
+ * @covers not-examined */
+test("a type error in a design reports no contract without invariants that a Gherkin rule names, and does not count the invariants", (t) => {
+  const root = gherkinProject(t, contract("Broken", "run(): Missing;"));
+  const error = at(root, "z", "Missing");
+  const { code, report } = check(root, "--max-diagnostics", "all");
+  assert.equal(code, 1);
+  assert.deepEqual(report.diagnostics.filter(isError).map(({ code: name, file, line, column }) => `${name} ${file}:${line}:${column}`), [`E_TYPESCRIPT ${error.file}:${error.line}:${error.column}`]);
+  assert.deepEqual(report.diagnostics.filter((diagnostic) => diagnostic.code === "W_NO_INVARIANTS").map(({ contract: name }) => name), ["Plain", "Broken"]);
+  assert.deepEqual([report.counts.contracts, report.counts.invariants, report.invariants], [5, null, null]);
+});
+
+/** @tests Cli
+ * @covers not-examined */
+test("a design error with contracts that inherit leaves the invariants uncounted, and without Gherkin or inheritance counts them", (t) => {
+  const base = contract("Base", "run(): void;", "@invariant once Base runs once.");
+  const child = ["/**", " * @contract", " * @description Child.", " */", "export interface Child extends Base {", "  stop(): void;", "}"].join("\n");
+  const broken = contract("Broken", "run(): Missing;");
+  const inherits = designProject(t, { a: mdx(base, child, broken) });
+  assert.deepEqual([check(inherits).report.counts.invariants, check(inherits).report.invariants], [null, null]);
+  assert.match(cli(inherits, "check", "--phase", "design").stdout, /1 design, 3 contracts, 0 data types, invariants not checked; 1 error, 1 warning\./);
+  // Only JSDoc invariants and no inheritance: every invariant is known from the index, and counted.
+  const plain = designProject(t, { a: mdx(base, broken) });
+  assert.equal(check(plain).report.counts.invariants, 1);
+  assert.match(cli(plain, "check", "--phase", "design").stdout, /1 design, 2 contracts, 0 data types, 1 invariant; 1 error, 1 warning\./);
 });
 
 test("weakened compiler options are a warning, with the effective values in the report", (t) => {

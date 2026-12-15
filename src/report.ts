@@ -162,12 +162,13 @@ export function formatCheckReport(report: CheckReport, max: number | "all" = "al
 
   const facts = [plural(scope.designFiles.length, "design")];
   // Without an index there is nothing to count: an earlier error stopped the check.
-  if (counts.contracts === null || counts.data === null || counts.invariants === null) {
+  if (counts.contracts === null || counts.data === null) {
     facts.push("contracts not indexed");
   } else {
-    facts.push(plural(counts.contracts, "contract"), plural(counts.data, "data type"), plural(counts.invariants, "invariant"));
+    // Indexed, but stopped by a design error before every invariant was known: their number is not checked.
+    facts.push(plural(counts.contracts, "contract"), plural(counts.data, "data type"), counts.invariants === null ? "invariants not checked" : plural(counts.invariants, "invariant"));
     if (report.phase === "implementation") {
-      if (counts.implementations === null || counts.testDeclarations === null || counts.linkedInvariants === null) {
+      if (counts.invariants === null || counts.implementations === null || counts.testDeclarations === null || counts.linkedInvariants === null) {
         facts.push("implementations and tests not checked");
       } else {
         facts.push(plural(counts.implementations, "implementation"));

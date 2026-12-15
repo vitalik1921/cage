@@ -168,7 +168,8 @@ export function runCheck(options: ImplementationPhaseOptions, phase: Phase, { lo
   };
   const activeTestCount = (contract: string, id: string) => (linking ? testsLinkedTo(linking.tests, contract, id).filter((test) => test.status === "active").length : null);
   const families = new Set(index?.contracts.filter((contract) => contract.family).map((contract) => contract.name));
-  const invariants = index?.invariants.filter((invariant) => !families.has(invariant.contract)).map(({ contract, id, member }) => ({ contract, id, member, linkedTestCount: linkedTestCount(contract, id), activeTestCount: activeTestCount(contract, id), review: reviewOf(contract, id) })) ?? null;
+  // Invariants that a design error kept from being known are not counted: a part of them is not their number.
+  const invariants = result.invariantsIncomplete ? null : index?.invariants.filter((invariant) => !families.has(invariant.contract)).map(({ contract, id, member }) => ({ contract, id, member, linkedTestCount: linkedTestCount(contract, id), activeTestCount: activeTestCount(contract, id), review: reviewOf(contract, id) })) ?? null;
   const declarationKey = (test: { location: { file: string; line: number; column: number } }) => `${test.location.file}:${test.location.line}:${test.location.column}`;
   return {
     schemaVersion: 1,

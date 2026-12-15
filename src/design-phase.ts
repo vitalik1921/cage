@@ -70,6 +70,12 @@ export interface DesignPhaseResult {
   /** The compiler, the project's options and files, and the overlay that holds the generated modules; absent when the tsconfig could not be used. */
   compiler?: { ts: TypeScript; options: ts.CompilerOptions; fileNames: string[]; overlay: Overlay };
   diagnostics: Diagnostic[];
+  /**
+   * The designs were indexed, but an error stopped the phase before every invariant was known: a Gherkin rule adds its
+   * invariant to its contract, and a contract inherits its bases' invariants, only once the types are sound. The
+   * invariants of `index` are then a part of them, and their count is not checked.
+   */
+  invariantsIncomplete?: true;
 }
 
 /**
@@ -177,14 +183,30 @@ export function checkDesignPhase(options: DesignPhaseOptions): DesignPhaseResult
     if ("problem" in found) diagnostics.push({ code: "E_DESIGN_IMPORT", severity: "error", message: `"${written}" ${found.problem}`, ...designs.find((design) => design.sourceFile === from)!.locate(specifier.getStart(from)) });
     else entry.files = found.entry.files;
   } });
-  if (failed("E_DESIGN_IMPORT", "E_DESIGN_OUT_OF_SCOPE")) return done();
+  /**
+   * An error stopped the phase after the designs were indexed and before every invariant was known (`bound`: the Gherkin
+   * rules were bound). What was not examined is not reported: a contract that a Gherkin rule of its module names is not
+   * said to have no invariants before the rule was bound, and the invariants are not counted when some were still to come.
+   */
+  const stopped = (bound: boolean) => {
+    const named = new Set(modules.flatMap((module) => module.documents.flatMap((document) => (document.gherkin?.rules ?? []).flatMap((rule) => (!rule.assumption && rule.carrier ? [`${module.moduleId}\n${rule.carrier.contract}`] : [])))));
+    const moduleOf = (diagnostic: Diagnostic) => indexed.index.contracts.find((contract) => contract.name === diagnostic.contract && contract.location.file === diagnostic.file)?.module;
+    if (!bound) for (let i = diagnostics.length - 1; i >= 0; i--) {
+      if (diagnostics[i].code === "W_NO_INVARIANTS" && named.has(`${moduleOf(diagnostics[i])}\n${diagnostics[i].contract}`)) diagnostics.splice(i, 1);
+    }
+    // A contract that extends another has invariants of its bases only once inheritance is resolved.
+    const inherits = indexed.index.contracts.some((contract) => designs.some((design) => design.moduleId === contract.module && design.sourceFile.statements.some((node) => ts.isInterfaceDeclaration(node) && node.name.text === contract.name && node.heritageClauses !== undefined)));
+    if ((!bound && named.size > 0) || inherits) result.invariantsIncomplete = true;
+    return done();
+  };
+  if (failed("E_DESIGN_IMPORT", "E_DESIGN_OUT_OF_SCOPE")) return stopped(false);
 
   for (const sourceFile of origins.keys()) {
     const found = span("ts.design-diagnostics", () => [...overlay.program.getSyntacticDiagnostics(sourceFile), ...overlay.program.getSemanticDiagnostics(sourceFile)], sourceFile.fileName);
     diagnostics.push(...found.map((diagnostic) => convert("E_TYPESCRIPT", diagnostic)));
   }
   // What a contract inherits is known from the resolved types only, and only types without errors can be relied on.
-  if (failed()) return done();
+  if (failed()) return stopped(false);
   const bound = span("gherkin-bind", () => bindGherkinRules(modules, indexed.index, (contract, member) => {
     const design = designs.find(design => design.moduleId === contract.module)!;
     const node = design.sourceFile.statements.find((node): node is ts.InterfaceDeclaration => ts.isInterfaceDeclaration(node) && node.name.text === contract.name);
@@ -195,7 +217,7 @@ export function checkDesignPhase(options: DesignPhaseOptions): DesignPhaseResult
     if (diagnostics[i].code === "W_NO_INVARIANTS" && bound.carriers.has(diagnostics[i].contract!)) diagnostics.splice(i, 1);
   }
   diagnostics.push(...bound.diagnostics);
-  if (failed()) return done();
+  if (failed()) return stopped(true);
   diagnostics.push(...span("inheritance", () => resolveInheritance(ts, overlay.program.getTypeChecker(), designs, indexed.index, (file) => {
     const id = packages.idOf(file);
     const entry = indexed.index.packages.find((entry) => entry.files.some((selected) => selected.id === id));
