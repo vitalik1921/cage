@@ -1,9 +1,12 @@
+import type ts from "typescript";
 import fs from "node:fs";
 import path from "node:path";
 import type { TestDeclaration } from "./design-model.ts";
 import { compareText, type Diagnostic } from "./diagnostic.ts";
 import { checkImplementationPhase, type ImplementationPhaseOptions } from "./implementation-phase.ts";
+import { insideRoot } from "./location.ts";
 import { formatDiagnostic } from "./report.ts";
+import { loadTypeScript, type TypeScript } from "./typescript.ts";
 
 /**
  * `cage mutants <before> <after>`: what two recorded Stryker reports (the `mutation-testing-report-schema` JSON) say about
@@ -112,6 +115,8 @@ export interface MutantsReport {
   files: MutantFile[];
   /** `withoutResult`: matched mutants with the same indefinite status on both sides (Timeout → Timeout): no change, and no result. */
   counts: { matched: number; lost: number; gained: number; unchanged: number; withoutResult: number; unknown: number; onlyBefore: number; onlyAfter: number };
+  /** What limits every claim: a report that lists no tests, so that no change of the tests can be shown. */
+  notices: string[];
   lost: MutantComparison[];
   gained: MutantComparison[];
   unknown: MutantComparison[];
@@ -365,31 +370,166 @@ const namedAs = (test: TestDeclaration, name: string) => {
   return parts.join(" > ") === name || parts.join(" ") === name;
 };
 
-/**
- * Whether the tests that killed a mutant on one side changed on the other: each is gone from the other report, or the
- * source of its file differs between the reports. A test whose file is the same in both and that is still there killed
- * on one side and not on the other for a reason the reports do not hold. Null when every killer changed; else why not.
- */
-function killersChanged(killers: readonly string[], side: ReadReport, other: ReadReport, sideName: "before" | "after"): string | null {
-  if (killers.length === 0) return `the ${sideName} report names no test that killed it: whether the tests that detected it changed is not shown`;
-  for (const id of killers) {
-    const test = side.tests.get(id);
-    if (!test) return `the ${sideName} report does not list test ${JSON.stringify(id)}: whether it changed is not shown`;
-    if (!other.testNames.has(testKey(test.file, test.name))) continue;
-    const [mine, theirs] = [side.testSources.get(test.file) ?? null, other.testSources.get(test.file) ?? null];
-    if (mine === null || theirs === null) return `a report does not carry the source of ${test.file}: whether ${JSON.stringify(test.name)} changed is not shown`;
-    if (mine === theirs) return `tests unchanged: ${JSON.stringify(test.name)} and its file ${test.file} are the same in both reports; the change is outside the reports — code outside "mutate", dependencies or the environment`;
+/** The runner functions whose calls declare a suite, a test or a hook, by the name at the root of the callee (`it.skip`, `describe.each(…)`). */
+const SUITES = new Set(["describe", "suite", "context"]);
+const TESTS = new Set(["it", "test", "specify"]);
+const HOOKS = new Set(["beforeEach", "beforeAll", "afterEach", "afterAll", "before", "after"]);
+
+/** The name at the root of a callee: `it` of `it.skip.each(table)`. */
+function calleeRoot(ts: TypeScript, callee: ts.Expression): string | null {
+  let expression = callee;
+  for (;;) {
+    if (ts.isPropertyAccessExpression(expression) || ts.isCallExpression(expression)) expression = expression.expression;
+    else break;
   }
-  return null;
+  return ts.isIdentifier(expression) ? expression.text : null;
 }
 
-/** Reads a project file, null when it cannot be read or is not inside the root. */
+const callback = (ts: TypeScript, call: ts.CallExpression) => [...call.arguments].reverse().find((argument) => ts.isArrowFunction(argument) || ts.isFunctionExpression(argument));
+const title = (ts: TypeScript, call: ts.CallExpression) => {
+  const first = call.arguments[0];
+  return first !== undefined && ts.isStringLiteralLike(first) ? first.text : null;
+};
+/** Line endings are the only thing normalised: a test whose text differs otherwise changed. */
+const normalised = (text: string) => text.replace(/\r\n?|[\u2028\u2029]/g, "\n");
+
+/** A test as its file's text has it: its name parts, the text of its callback, and the hooks in effect for it. */
+interface LocatedTest { parts: string[]; body: string; hooks: string[] }
+
+/**
+ * The tests of a test file's source, read with the TypeScript parser without types: a call of `it`, `test` or `specify`
+ * with a literal title and a function, inside the calls of `describe`, `suite` or `context` with a literal title, and
+ * the hook calls (`beforeEach`, …) at the top level of the file or of a suite on its way. What a test's callback holds
+ * is not looked into; a suite or test whose title is not a literal is no test here.
+ */
+export function locateTests(ts: TypeScript, file: string, source: string): LocatedTest[] {
+  const kind = /\.[cm]?jsx?$/.test(file) ? ts.ScriptKind.JSX : file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
+  const sourceFile = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, kind);
+  const found: LocatedTest[] = [];
+  const hooksOf = (statements: readonly ts.Statement[]) => statements.flatMap((statement) => {
+    const call = ts.isExpressionStatement(statement) ? statement.expression : undefined;
+    return call && ts.isCallExpression(call) && HOOKS.has(calleeRoot(ts, call.expression) ?? "") ? [normalised(call.getText(sourceFile))] : [];
+  });
+  const visit = (node: ts.Node, suites: string[], hooks: string[]): void => {
+    if (ts.isCallExpression(node)) {
+      const name = calleeRoot(ts, node.expression);
+      const fn = callback(ts, node);
+      const text = title(ts, node);
+      if (name !== null && TESTS.has(name)) {
+        if (text !== null && fn) found.push({ parts: [...suites, text], body: normalised(fn.getText(sourceFile)), hooks });
+        return;
+      }
+      if (name !== null && SUITES.has(name) && text !== null && fn) {
+        const inner = ts.isBlock(fn.body) ? [...hooks, ...hooksOf(fn.body.statements)] : hooks;
+        ts.forEachChild(fn.body, (child) => visit(child, [...suites, text], inner));
+        return;
+      }
+    }
+    ts.forEachChild(node, (child) => visit(child, suites, hooks));
+  };
+  const top = hooksOf(sourceFile.statements);
+  ts.forEachChild(sourceFile, (child) => visit(child, [], top));
+  return found;
+}
+
+/** Whether a located test has the name a runner gives it: its suites and title joined by " > " (Vitest) or by spaces (Jest, Mocha). */
+const locatedAs = (test: LocatedTest, name: string) => test.parts.join(" > ") === name || test.parts.join(" ") === name;
+/** What makes a test the same test: its callback and its hooks, as written. */
+const identity = (test: LocatedTest) => JSON.stringify([test.body, test.hooks]);
+
+/** The tests of each test file of a report, located once. */
+class TestTexts {
+  private readonly files = new Map<string, LocatedTest[] | null>();
+  private readonly ts: () => TypeScript;
+  readonly report: ReadReport;
+  constructor(ts: () => TypeScript, report: ReadReport) {
+    this.ts = ts;
+    this.report = report;
+  }
+  /** The tests of a file as its source in the report has them; null when the report does not carry the source. */
+  tests(file: string): LocatedTest[] | null {
+    if (!this.files.has(file)) {
+      const source = this.report.testSources.get(file) ?? null;
+      this.files.set(file, source === null ? null : locateTests(this.ts(), file, source));
+    }
+    return this.files.get(file)!;
+  }
+  /** The one test of a file with the name: null when the source is not there, "none" or "several" otherwise. */
+  find(file: string, name: string): LocatedTest | null | "none" | "several" {
+    const tests = this.tests(file);
+    if (tests === null) return null;
+    const named = tests.filter((test) => locatedAs(test, name));
+    return named.length === 1 ? named[0] : named.length === 0 ? "none" : "several";
+  }
+}
+
+const OUTSIDE = "the reports cannot show a change made outside test files — helpers, fixtures, the runner's configuration —, nor code outside \"mutate\", dependencies or the environment";
+
+/**
+ * Whether the tests that killed a mutant on one side changed on the other, test by test: a test changed when the other
+ * report has a test of its file and name whose callback or hooks differ, or has none and no test anywhere with the same
+ * callback and hooks (a test moved or renamed as it was is the same test). A killer that is still there as it was would
+ * kill again: then no change is claimed. Null when every killer changed; else why not.
+ */
+function killersChanged(killers: readonly string[], side: TestTexts, other: TestTexts, sideName: "before" | "after"): string | null {
+  if (killers.length === 0) return `the ${sideName} report names no test that killed it: whether the tests that detected it changed is not shown`;
+  if (other.report.tests.size === 0) return `the ${sideName === "before" ? "after" : "before"} report lists no tests: whether the tests that detected it changed is not shown`;
+  let notShown: string | null = null;
+  for (const id of killers) {
+    const test = side.report.tests.get(id);
+    if (!test) return `the ${sideName} report does not list test ${JSON.stringify(id)}: whether it changed is not shown`;
+    const label = JSON.stringify(test.name);
+    if (test.name === test.file) {
+      // A runner that reports a whole file as one test (tap): the test is the file.
+      if (!other.report.testSources.has(test.file)) continue;
+      const [mine, theirs] = [side.report.testSources.get(test.file) ?? null, other.report.testSources.get(test.file) ?? null];
+      if (mine === null || theirs === null) notShown ??= `a report does not carry the source of ${test.file}: whether it changed is not shown`;
+      else if (normalised(mine) === normalised(theirs)) return `tests unchanged: the test file ${test.file}, which the runner reports as one test, is the same in both reports and would kill again; ${OUTSIDE}`;
+      continue;
+    }
+    const mine = side.find(test.file, test.name);
+    if (mine === null) {
+      notShown ??= `the ${sideName} report does not carry the source of ${test.file}: whether ${label} changed is not shown`;
+      continue;
+    }
+    if (typeof mine === "string") {
+      notShown ??= `${label} cannot be located in the ${sideName} report's source of ${test.file} (${mine === "none" ? "no test of a literal title has that name" : "several tests have that name"}): whether it changed is not shown`;
+      continue;
+    }
+    if (other.report.testNames.has(testKey(test.file, test.name))) {
+      const theirs = other.find(test.file, test.name);
+      if (theirs === null) {
+        notShown ??= `a report does not carry the source of ${test.file}: whether ${label} changed is not shown`;
+        continue;
+      }
+      if (typeof theirs === "string") {
+        notShown ??= `${label} cannot be located in the other report's source of ${test.file}: whether it changed is not shown`;
+        continue;
+      }
+      if (identity(theirs) === identity(mine)) return `tests unchanged: ${label} (${test.file}) has the same callback and hooks in both reports and would kill again; ${OUTSIDE}`;
+      continue;
+    }
+    // Not under its file and name on the other side: gone, unless it is there as it was under another file or name.
+    let unreadable: string | null = null;
+    for (const file of [...other.report.testSources.keys()].sort(compareText)) {
+      const tests = other.tests(file);
+      if (tests === null) {
+        unreadable ??= file;
+        continue;
+      }
+      const same = tests.find((candidate) => identity(candidate) === identity(mine));
+      if (same) return `tests unchanged: ${label} (${test.file}) is in the other report as ${JSON.stringify(same.parts.join(" > "))} (${file}) with the same callback and hooks, moved or renamed, and would kill again; ${OUTSIDE}`;
+    }
+    if (unreadable !== null) notShown ??= `${label} is not in the other report under its name, and the other report does not carry the source of ${unreadable}: whether it is there as it was is not shown`;
+  }
+  return notShown;
+}
+
+/** Reads a project file, null when it cannot be read or is not inside the root, links resolved. */
 function projectFile(root: string, file: string): string | null {
-  const absolute = path.resolve(root, file);
-  const relative = path.relative(root, absolute);
-  if (relative === "" || relative.startsWith("..") || path.isAbsolute(relative)) return null;
+  if (path.isAbsolute(file) || file.split("/").includes("..") || !insideRoot(root, file)) return null;
   try {
-    return fs.readFileSync(absolute, "utf8");
+    return fs.readFileSync(path.resolve(root, file), "utf8");
   } catch {
     return null;
   }
@@ -428,6 +568,7 @@ function emptyReport(): MutantsReport {
     schemaVersion: 1, command: "mutants", ok: false, comparable: false,
     reports: { before: null, after: null }, preconditions: [], files: [],
     counts: { matched: 0, lost: 0, gained: 0, unchanged: 0, withoutResult: 0, unknown: 0, onlyBefore: 0, onlyAfter: 0 },
+    notices: [],
     lost: [], gained: [], unknown: [], unmatched: [], diagnostics: [],
   };
 }
@@ -460,6 +601,13 @@ export function runMutants(options: MutantsOptions): MutantsReport {
     report.diagnostics.push({ code: "E_ENVIRONMENT", severity: "error", message: `the reports are not comparable: ${blocking.map((condition) => `${condition.check}: ${condition.detail}`).join("; ")}` });
   }
 
+  // The parser is loaded only when a test's text is to be compared.
+  let parser: TypeScript | undefined;
+  const typescript = () => (parser ??= loadTypeScript(options.root).ts);
+  const [textsBefore, textsAfter] = [new TestTexts(typescript, before), new TestTexts(typescript, after)];
+  for (const [side, read] of [["before", before], ["after", after]] as const) {
+    if (read.tests.size === 0) report.notices.push(`the ${side} report lists no tests ("testFiles"): no loss or gain can be shown`);
+  }
   let links: ProjectLinks | undefined;
   const readLinks = () => (links ??= projectLinks(options.project()));
   // A killer's attribution depends on the test alone: worked out once per test id.
@@ -528,7 +676,7 @@ export function runMutants(options: MutantsOptions): MutantsReport {
       }
       // A change of detection is claimed only when the reports are comparable, the file is the same in both, and the
       // tests that detected it on the detecting side changed.
-      const killers = db === "detected" ? killersChanged(m.killedBy, before, after, "before") : killersChanged(n.killedBy, after, before, "after");
+      const killers = db === "detected" ? killersChanged(m.killedBy, textsBefore, textsAfter, "before") : killersChanged(n.killedBy, textsAfter, textsBefore, "after");
       const reasons = [
         ...blocking.map((condition) => `${condition.check}: ${condition.detail}`),
         ...(source === "different" ? [`the source of ${file} differs between the reports`] : source === "missing" ? [`a report does not carry the source of ${file}`] : []),
@@ -580,6 +728,7 @@ export function formatMutants(report: MutantsReport): string {
   for (const file of report.files.filter((entry) => entry.source === "different" || entry.source === "missing")) {
     lines.push(`  ${"source".padEnd(width)}  ${file.source === "different" ? "fails" : "not-verifiable"}: ${file.file} ${file.source === "different" ? "differs between the reports" : "is not carried by a report"}`);
   }
+  for (const notice of report.notices) lines.push(`notice: ${notice}`);
   if (!report.comparable) lines.push("The reports are not comparable: no change of detection is claimed; changed statuses are listed as unknown.");
   lines.push(`lost detection (${report.lost.length}):`);
   for (const mutant of report.lost) {
