@@ -1,11 +1,12 @@
 import path from "node:path";
 import type { Heading, Nodes, Root } from "mdast";
+import remarkMdx from "remark-mdx";
 import remarkParse from "remark-parse";
 import { unified } from "unified";
 import type { DesignIndex, SourceLocation } from "./design-model.ts";
 import type { Diagnostic } from "./diagnostic.ts";
 import { readTextFile } from "./file-view.ts";
-import { lineStarts, positionAt, stripBom } from "./location.ts";
+import { insideRoot, lineStarts, positionAt, stripBom } from "./location.ts";
 
 /**
  * The navigation document: one opt-in Markdown file at this path under the project root. It is outside every design
@@ -74,7 +75,8 @@ export function parseNavigation(text: string, file = CONTEXT_FILE): NavigationDo
 
   const linksOf = (node: Nodes, into: ContextLink[]) => {
     const url = node.type === "link" ? node.url : node.type === "linkReference" ? definitions.get(node.identifier) : undefined;
-    if (url !== undefined && url.startsWith("cage:")) {
+    // A URI scheme is case-insensitive: `CAGE:Quota` is a `cage:` link too.
+    if (url !== undefined && url.slice(0, "cage:".length).toLowerCase() === "cage:") {
       into.push({ text: plainText(node).trim(), target: decoded(url.slice("cage:".length)), location: at(node.position!.start.offset!) });
     }
     if ("children" in node) for (const child of node.children as Nodes[]) linksOf(child, into);
@@ -129,6 +131,10 @@ function decoded(name: string): string {
  * `E_ENVIRONMENT`.
  */
 export function readNavigation(root: string): { navigation: NavigationDocument | null; diagnostics: Diagnostic[] } {
+  // The project's boundary is its real path, as for review material: a link out of the project is never read.
+  if (!insideRoot(root, CONTEXT_FILE)) {
+    return { navigation: null, diagnostics: [{ code: "W_OUTSIDE_ROOT", severity: "warning", message: `${CONTEXT_FILE}: symbolic link out of the project`, file: CONTEXT_FILE }] };
+  }
   let text: string;
   try {
     text = readTextFile(path.join(root, CONTEXT_FILE));
@@ -181,4 +187,49 @@ export function validateLinks(navigation: NavigationDocument, index: DesignIndex
     }
   }
   return diagnostics;
+}
+
+/** A term a module's design defines under its `## Glossary`: the bold term, its definition, where the item starts. */
+export interface ContextTerm {
+  term: string;
+  definition: string;
+  location: SourceLocation;
+  /** Where the term is defined: `module`, a module's own `## Glossary`. A glossary shared across modules does not exist yet. */
+  scope: "module";
+}
+
+const mdxProcessor = unified().use(remarkParse).use(remarkMdx);
+
+/**
+ * The terms of a design document's `## Glossary` (the heading matched case-insensitively, up to the next heading of level
+ * 1 or 2): each list item that starts with a bold term, its definition the rest of the item's first paragraph with a
+ * leading `:`, `—`, `–` or `-` taken off. A document that does not parse has none (`check` reports it).
+ */
+export function glossaryOf(file: string, text: string): ContextTerm[] {
+  const source = stripBom(text);
+  let tree: Root;
+  try {
+    tree = mdxProcessor.parse(source);
+  } catch {
+    return [];
+  }
+  const starts = lineStarts(source);
+  const terms: ContextTerm[] = [];
+  let inGlossary = false;
+  for (const node of tree.children) {
+    if (node.type === "heading" && node.depth <= 2) {
+      inGlossary = node.depth === 2 && plainText(node).trim().toLowerCase() === "glossary";
+      continue;
+    }
+    if (!inGlossary || node.type !== "list") continue;
+    for (const item of node.children) {
+      const paragraph = item.children[0];
+      if (paragraph?.type !== "paragraph" || paragraph.children[0]?.type !== "strong") continue;
+      const [strong, ...rest] = paragraph.children;
+      const term = plainText(strong).replace(/\s+/g, " ").trim();
+      const definition = rest.map(plainText).join("").replace(/\s+/g, " ").trim().replace(/^[:—–-]\s*/u, "");
+      if (term !== "") terms.push({ term, definition, location: { file, ...positionAt(starts, item.position!.start.offset!) }, scope: "module" });
+    }
+  }
+  return terms;
 }

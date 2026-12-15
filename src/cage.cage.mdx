@@ -271,14 +271,18 @@ Feature: Keeping TypeScript specs, code and tests in sync
       Then each format represents the same ordered edges deterministically
 
   @Cli
-  Rule: context-navigation — The opt-in navigation document is `.cage/context.md` under the project root, read as plain Markdown: a leading level-1 heading with its text is the overview, every other heading a section up to the next heading, and its links are the `[text](cage:Name)` links, autolinks and reference links of its syntax tree, so that an example in a code block, in inline code or in HTML is never a link.
+  Rule: context-navigation — The opt-in navigation document is `.cage/context.md` under the project root, read as plain Markdown: a leading level-1 heading with its text is the overview, every other heading a section up to the next heading, and its links are the `[text](cage:Name)` links (the scheme in any case), autolinks and reference links of its syntax tree, so that an example in a code block, in inline code or in HTML is never a link; a link's column counts UTF-16 units.
     Example: parses the overview and the sections by heading, takes links from lists, prose and references, and none from code
       Given a navigation document with text before its first heading, nested sections, links in lists, prose and references, and links in code and HTML
       When it is parsed
       Then the overview, each section's title, level, path and links are taken with their places, and nothing inside code becomes a link
+    Example: a link's scheme is case-insensitive, and its column counts UTF-16 units after non-ASCII text
+      Given links with an upper- and mixed-case scheme after Cyrillic text and an emoji
+      When the document is parsed
+      Then both are links and the column counts UTF-16 units
 
   @Cli
-  Rule: context-links — When the designs are sound, `check` and its design phase report every navigation link that is empty, is no identifier, names no contract, family or data type, or names several, as one `E_CONTEXT_LINK` at the link's start; the lint phase does not read the document, and a link error stops no later part of the check.
+  Rule: context-links — When the designs are sound, `check` and its design phase report every navigation link that is empty, is no identifier, names no contract, family or data type, or names several, as one `E_CONTEXT_LINK` at the link's start, in document order; the lint phase does not read the document, a link error stops no later part of the check, and a directory in the document's place is `E_ENVIRONMENT`.
     Example: check reports an unknown, an ambiguous and a malformed link at its place, and nothing for a sound one
       Given a navigation document with a sound, an unknown, an ambiguous, an empty and a dotted link, and one inside code
       When check and its design and lint phases run
@@ -287,9 +291,21 @@ Feature: Keeping TypeScript specs, code and tests in sync
       Given a project whose navigation document has a broken link
       When the full check runs
       Then the link is reported and implementations, test links and reviews are checked as without it
+    Example: E_CONTEXT_LINK diagnostics come in document order, several on one line too, in check and in context
+      Given broken links on one line and on the next
+      When check and context report them
+      Then they come in document order in both
+    Example: the lint phase prints what it prints without the navigation document, a broken one included
+      Given the same project with and without a broken navigation document
+      When the lint phase runs
+      Then its output and exit code are the same
+    Example: a directory in place of the navigation document is E_ENVIRONMENT for check, context and graph
+      Given a directory at .cage/context.md
+      When check, context and graph run
+      Then each reports E_ENVIRONMENT at the path and exits 2
 
   @Cli
-  Rule: context-command — `context <Name...>` and `context --files <path...>` print, read-only, in Markdown or JSON, the overview and every section that links a selected contract (each section once, with all its links), and for each selected contract once its declaration, sections, rules with examples and linked tests, direct dependencies and consumers, implementations and test files, each with its source, and the prose of its module once; `--files` selects what the files implement or test. An unknown name or file refuses the query with `E_REFERENCE_UNKNOWN` (exit 1), a malformed path is a usage error, and the output does not depend on the order in which files are created or discovered.
+  Rule: context-command — `context <Name...>` and `context --files <path...>` print, read-only, in Markdown or JSON, the overview and every section that links a selected contract (each section once, with all its links), and for each selected contract once its declaration, sections, rules with examples and linked tests, direct dependencies and consumers, implementations, test files and the terms of its module's Glossary, each with its source, and the prose of its module once, with its design blocks (Gherkin too) replaced by markers; with design errors it says so, carries them and gives rules, dependencies, consumers and tests as not checked; `--files` selects what the files implement or test, and a name beside `--files` is a usage error. An unknown name or file refuses the query with `E_REFERENCE_UNKNOWN` (exit 1), a malformed path is a usage error, and the output does not depend on the order in which files are created or discovered.
     Example: context <Name> gives the overview, the sections that link it, its rules, dependencies, consumers and tests, each with its source
       Given a project of two modules with a navigation document linking one contract from two sections
       When context is asked for that contract in JSON and in text
@@ -318,9 +334,25 @@ Feature: Keeping TypeScript specs, code and tests in sync
       Given a project without .cage/context.md
       When context runs
       Then the report has no navigation and the text says there is none
+    Example: with design errors the context says so: rules, dependencies and consumers are not checked, and the errors are carried
+      Given a contract whose design names an unknown contract in @uses
+      When context is asked for it
+      Then the report is incomplete, carries the error, and gives rules, dependencies, consumers and tests as not checked
+    Example: the terms are those of the module's Glossary, with their places, and the Gherkin rules are not repeated in the module's prose
+      Given a Gherkin module with a Glossary
+      When context is asked for its contract
+      Then the terms come with their places and the module's prose keeps the Feature's description without its rules
+    Example: dependencies and consumers hold the module's type imports, and test files are sorted whatever order they come in
+      Given a design that imports types from another and two test files handed over in reverse
+      When context is asked for both contracts
+      Then the type import is a dependency and a consumer, and the test files are sorted
+    Example: context writes nothing to the system temporary directory either
+      Given an empty temporary directory
+      When context and graph run
+      Then it stays empty
 
   @Cli
-  Rule: context-not-material — The navigation document is no material: it adds no implementation, inheritance, test requirement, review part or lock entry; with a sound document every command prints what it prints without one, but for `graph`, which adds only its `navigation` (the sections with the nodes their links name), and adding, editing or breaking it leaves review fingerprints and recorded reviews as they were — for 1.0.1 and 1.1.0, which do not read it, too.
+  Rule: context-not-material — The navigation document is no material: it adds no implementation, inheritance, test requirement, review part or lock entry; with a sound document every command prints what it prints without one, but for `graph`, which adds only its `navigation` (the sections with the nodes their links name), and adding, editing or breaking it leaves review fingerprints and recorded reviews as they were — for 1.0.1 and 1.1.0, which do not read it, too; a document that is a link out of the project is not read (`W_OUTSIDE_ROOT`).
     Example: with a sound navigation document every command prints what it prints without one, and graph adds only its navigation
       Given the same project with and without a sound navigation document
       When check, its design phase, review, lock, codes, the gate and graph run
@@ -329,6 +361,14 @@ Feature: Keeping TypeScript specs, code and tests in sync
       Given a project whose contracts were accepted
       When the navigation document is added, edited and broken
       Then the fingerprints and the review file stay as they were and check reports only the broken link
+    Example: a navigation document that is a link out of the project is not read: W_OUTSIDE_ROOT, as for review material
+      Given a navigation document that links to a file outside the project
+      When check, context and graph run
+      Then none reads it and each reports W_OUTSIDE_ROOT
+    Example: graph counts only links that name one declaration, and a named graph keeps only the sections that link its nodes
+      Given sections with sound, ambiguous and unknown links
+      When graph runs whole and for one contract
+      Then only sound links are targets and the named graph keeps only its sections
     Example: a navigation document .cage/context.md changes nothing for 1.0.1 and 1.1.0, and a review either records stays fresh in this build
       Given a project with a review recorded by 1.0.1
       When a sound and then a broken navigation document is added

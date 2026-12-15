@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
 import { describe, test, type TestContext } from "node:test";
 import { defaultConfig } from "../src/config.ts";
 import { runContext, type ContextReport } from "../src/context-command.ts";
 import { parseNavigation } from "../src/context.ts";
 import type { GraphReport } from "../src/graph-command.ts";
 import { discoverDesigns, discoverSources } from "../src/discovery.ts";
-import { cli, cliWithStdin, contract, copyFixture, data, designFile, designProject, find, mdx, readFile, snapshot, writeFile } from "./helpers.ts";
+import { cli, cliWithStdin, contract, copyFixture, data, designFile, designProject, editFile, find, mdx, readFile, scratchDirectory, snapshot, writeFile } from "./helpers.ts";
 
 const NAV = ".cage/context.md";
 
@@ -29,6 +32,12 @@ const NAVIGATION = [
   "```text",
   "[not a link](cage:Nowhere)",
   "```",
+  "",
+  "## Operations",
+  "",
+  "Runners retry at night.",
+  "",
+  "- [Runner](cage:Runner)",
   "",
 ].join("\n");
 
@@ -165,6 +174,7 @@ describe("cage context", () => {
       schemaVersion: 1,
       command: "context",
       ok: true,
+      complete: true,
       query: { names: ["Quota"] },
       navigation: {
         file: NAV,
@@ -249,7 +259,7 @@ describe("cage context", () => {
       "",
       "### Rules",
       "",
-      `- empty: An empty quota refuses. (${at(c.invariants[0].location)})`,
+      `- empty: An empty quota refuses. (${at(c.invariants![0].location)})`,
       `  - test "refuses an empty account" (${at(inFile(root, test1, 'it("refuses'))})`,
       "",
       "### Dependencies",
@@ -285,6 +295,8 @@ describe("cage context", () => {
       "```",
       "",
     ].join("\n"));
+    // The text is Markdown: `--format markdown` is the same, as for a review packet.
+    assert.deepEqual(cli(root, "context", "Quota", "--format", "markdown"), text);
     assert.deepEqual(snapshot(root), before, "context writes nothing");
   });
 
@@ -294,7 +306,7 @@ describe("cage context", () => {
     const design = "src/quota.cage.mdx", tests = "src/quota.test.ts";
     const report = json<ContextReport>(cli(root, "context", "Quota", "--format", "json"));
     const test = (title: string, needle: string) => ({ ...inFile(root, tests, needle), title, status: "active" });
-    assert.deepEqual(report.contracts[0].invariants.map(({ id, location, examples, tests: linked }) => ({ id, location, examples, tests: linked })), [
+    assert.deepEqual(report.contracts[0].invariants!.map(({ id, location, examples, tests: linked }) => ({ id, location, examples, tests: linked })), [
       {
         id: "empty", location: inFile(root, design, "Rule: empty"),
         examples: [{ title: "refuses when nothing is left", location: inFile(root, design, "Example: refuses"), tests: [test("refuses when nothing is left", 'it("refuses')] }],
@@ -318,7 +330,7 @@ describe("cage context", () => {
     assert.deepEqual(byImplementation.contracts.map(({ name, selectedBy }) => ({ name, selectedBy })), [{ name: "Runner", selectedBy: [{ file: "src/runner/runner.ts", as: "implementation" }] }]);
     assert.deepEqual(byImplementation.query, { files: ["src/runner/runner.ts"] });
     // Runner uses Quota: a dependency, named with its place, not a second contract's text.
-    assert.deepEqual(byImplementation.contracts[0].dependencies.map(({ kind, toLabel }) => `${kind} ${toLabel}`), ["uses contract Quota"]);
+    assert.deepEqual(byImplementation.contracts[0].dependencies!.map(({ kind, toLabel }) => `${kind} ${toLabel}`), ["uses contract Quota"]);
     assert.deepEqual(byImplementation.modules.map(({ module }) => module), ["src/runner"]);
     const byTest = json<ContextReport>(cli(root, "context", "--files", "./src/quota/quota.test.ts", "src/quota/memory-quota.ts", "--format", "json"));
     assert.deepEqual(byTest.contracts.map(({ name, selectedBy }) => ({ name, selectedBy })), [{ name: "Quota", selectedBy: [{ file: "src/quota/memory-quota.ts", as: "implementation" }, { file: "src/quota/quota.test.ts", as: "test" }] }]);
@@ -332,11 +344,11 @@ describe("cage context", () => {
     const both = cli(root, "context", "--files", "src/runner/runner.ts", "src/quota/quota.test.ts");
     const report = json<ContextReport>(cli(root, "context", "--files", "src/runner/runner.ts", "src/quota/quota.test.ts", "--format", "json"));
     assert.deepEqual(report.contracts.map(({ name }) => name), ["Quota", "Runner"]);
-    assert.deepEqual(report.navigation!.sections.map(({ title }) => title), ["Campaign execution", "Billing"]);
+    assert.deepEqual(report.navigation!.sections.map(({ title }) => title), ["Campaign execution", "Billing", "Operations"]);
     assert.deepEqual(report.navigation!.sections[0].links.map(({ target }) => target), ["Quota", "Runner"]);
     assert.deepEqual(report.contracts[0].sections.map(({ title }) => title), ["Campaign execution", "Billing"]);
-    assert.deepEqual(report.contracts[1].sections.map(({ title }) => title), ["Campaign execution"]);
-    assert.deepEqual(report.contracts[1].dependencies.map(({ to }) => to), ["contract:Quota"]);
+    assert.deepEqual(report.contracts[1].sections.map(({ title }) => title), ["Campaign execution", "Operations"]);
+    assert.deepEqual(report.contracts[1].dependencies!.map(({ to }) => to), ["contract:Quota"]);
     assert.deepEqual(report.modules.map(({ module }) => module), ["src/quota", "src/runner"]);
     const occurrences = (text: string, needle: string) => text.split(needle).length - 1;
     assert.equal(occurrences(both.stdout, "export interface Quota {"), 1);
@@ -363,7 +375,9 @@ describe("cage context", () => {
     refused(["Quota", "Missing"], "context: no contract or family named Missing");
     refused(["--files", "src/nowhere.ts"], "context: no file src/nowhere.ts");
     refused(["--files", "package.json"], "context: package.json implements no contract and tests none");
-    for (const args of [[], ["--files", "../outside.ts"], ["--files", "/abs/file.ts"], ["--files", "."], ["Quota", "--format", "mermaid"]]) {
+    refused(["--files", "src/quota"], "context: src/quota is a directory; name files");
+    refused(["--files", designFile("quota")], `context: ${designFile("quota")} is a design document; name its contracts: Quota`);
+    for (const args of [[], ["--files", "../outside.ts"], ["--files", "/abs/file.ts"], ["--files", "."], ["Quota", "--format", "mermaid"], ["Quota", "--files", "src/runner/runner.ts"], ["Quota", "--files", "x.ts", "y.ts"]]) {
       const run = cli(root, "context", ...args);
       assert.equal(run.code, 2, `${args.join(" ")}: ${run.stdout}`);
       assert.equal(run.stdout, "");
@@ -425,6 +439,7 @@ describe("navigation is not material", () => {
       sections: [
         { title: "Campaign execution", level: 2, path: [], location: navAt(withNavigation, "## Campaign execution"), targets: ["contract:Quota", "contract:Runner"] },
         { title: "Billing", level: 2, path: [], location: navAt(withNavigation, "## Billing"), targets: ["contract:Quota"] },
+        { title: "Operations", level: 2, path: [], location: navAt(withNavigation, "## Operations"), targets: ["contract:Runner"] },
       ],
       nodes: [{ id: "contract:Quota", kind: "contract", name: "Quota", module: "src/quota" }, { id: "contract:Runner", kind: "contract", name: "Runner", module: "src/runner" }],
     });
@@ -445,5 +460,161 @@ describe("navigation is not material", () => {
       assert.deepEqual(report.diagnostics.map(({ code }) => code), navigation.includes("cage:Gone") ? ["E_CONTEXT_LINK"] : []);
     }
     assert.equal(readFile(root, ".cage/review.json"), reviews);
+  });
+});
+
+/** @tests Cli */
+describe("the navigation document, its edges", () => {
+  /** @covers context-navigation */
+  test("a link's scheme is case-insensitive, and its column counts UTF-16 units after non-ASCII text", () => {
+    const text = "# Map\n\nКвота 🚀 [Upper](CAGE:Quota) and <Cage:Sender> and [x](cage: Quota)\n";
+    const navigation = parseNavigation(text);
+    assert.deepEqual(navigation.overview!.links, [
+      { text: "Upper", target: "Quota", location: { file: NAV, ...find(text, "[Upper]") } },
+      { text: "Cage:Sender", target: "Sender", location: { file: NAV, ...find(text, "<Cage:Sender>") } },
+    ]);
+    // `Квота 🚀 ` is 9 UTF-16 units (the rocket is two), so the link starts in column 10; in code points it would be 9.
+    assert.equal(navigation.overview!.links[0].location.column, 10);
+  });
+
+  /** @covers context-links */
+  test("E_CONTEXT_LINK diagnostics come in document order, several on one line too, in check and in context", (t) => {
+    const root = project(t, "# Map\n\n## Order\n\n[c](cage:Zeta) [b](cage:) [a](cage:Alpha)\n[d](cage:Beta.x) [Quota](cage:Quota)\n");
+    const expected = [["`cage:Zeta`: no such contract or data type", "[c]"], ["`cage:` names no declaration", "[b]"], ["`cage:Alpha`: no such contract or data type", "[a]"], ["`cage:Beta.x`: not a contract or data type name", "[d]"]]
+      .map(([message, needle]) => ({ message, ...navAt(root, needle) }));
+    const of = (diagnostics: { code: string; message: string; file?: string; line?: number; column?: number }[]) => diagnostics.filter(({ code }) => code === "E_CONTEXT_LINK").map(({ message, file, line, column }) => ({ message, file, line, column }));
+    assert.deepEqual(of(json<{ diagnostics: [] }>(cli(root, "check", "--format", "json")).diagnostics), expected);
+    const context = json<ContextReport>(cli(root, "context", "Quota", "--format", "json"));
+    assert.deepEqual(of(context.diagnostics), expected);
+    assert.equal(context.diagnostics.length, expected.length);
+  });
+
+  /** @covers context-links */
+  test("the lint phase prints what it prints without the navigation document, a broken one included", (t) => {
+    const without = project(t, null), broken = project(t, "# Map\n\n[Gone](cage:Gone)\n");
+    assert.deepEqual(cli(broken, "check", "--phase", "lint"), cli(without, "check", "--phase", "lint"));
+    assert.deepEqual(cli(broken, "check", "--phase", "lint", "--format", "json"), cli(without, "check", "--phase", "lint", "--format", "json"));
+    assert.equal(cli(broken, "check", "--phase", "lint").code, 0);
+  });
+
+  /** @covers context-not-material */
+  test("a navigation document that is a link out of the project is not read: W_OUTSIDE_ROOT, as for review material", (t) => {
+    const root = project(t, null);
+    const outside = scratchDirectory(t, "outside");
+    writeFile(outside, "context.md", "# Elsewhere\n\n## Secret\n\n- [Gone](cage:Gone)\n");
+    fs.mkdirSync(path.join(root, ".cage"), { recursive: true });
+    fs.symlinkSync(path.join(outside, "context.md"), path.join(root, NAV));
+    const warning = { code: "W_OUTSIDE_ROOT", severity: "warning", message: `${NAV}: symbolic link out of the project`, file: NAV };
+    const check = json<{ diagnostics: unknown[] }>(cli(root, "check", "--format", "json"));
+    assert.deepEqual(check.diagnostics.filter((diagnostic) => (diagnostic as { file?: string }).file === NAV), [warning]);
+    const context = cli(root, "context", "Quota", "--format", "json");
+    assert.equal(context.code, 0);
+    const report = json<ContextReport>(context);
+    assert.equal(report.navigation, null);
+    assert.deepEqual(report.diagnostics, [warning]);
+    assert.ok(!cli(root, "context", "Quota").stdout.includes("Secret"));
+    const graph = json<GraphReport>(cli(root, "graph", "--format", "json"));
+    assert.equal(graph.navigation, undefined);
+    assert.deepEqual(graph.diagnostics, [warning]);
+  });
+
+  /** @covers context-links */
+  test("a directory in place of the navigation document is E_ENVIRONMENT for check, context and graph", (t) => {
+    const root = project(t, null);
+    fs.mkdirSync(path.join(root, NAV), { recursive: true });
+    for (const args of [["check"], ["context", "Quota"], ["graph"]]) {
+      const run = json<{ diagnostics: { code: string; file?: string }[] }>(cli(root, ...args, "--format", "json"));
+      assert.equal(cli(root, ...args).code, 2, args.join(" "));
+      assert.ok(run.diagnostics.some(({ code, file }) => code === "E_ENVIRONMENT" && file === NAV), args.join(" "));
+    }
+  });
+});
+
+/** @tests Cli */
+describe("cage context, its edges", () => {
+  /** @covers context-command */
+  test("with design errors the context says so: rules, dependencies and consumers are not checked, and the errors are carried", (t) => {
+    const root = copyFixture(t, "quota-gherkin");
+    editFile(root, "src/quota.cage.mdx", (text) => text.replace(" * @description Keeps the remaining sends of each account.", " * @description Keeps the remaining sends of each account.\n * @uses Nope"));
+    const run = cli(root, "context", "Quota", "--format", "json");
+    assert.equal(run.code, 0);
+    const report = json<ContextReport>(run);
+    assert.equal(report.ok, true);
+    assert.equal(report.complete, false);
+    const [quota] = report.contracts;
+    assert.deepEqual([quota.invariants, quota.dependencies, quota.consumers, quota.implementations, quota.testFiles], [null, null, null, null, null]);
+    assert.deepEqual(report.diagnostics.map(({ code, file, line }) => ({ code, file, line })), [{ code: "E_REFERENCE_UNKNOWN", file: "src/quota.cage.mdx", line: find(readFile(root, "src/quota.cage.mdx"), "@uses Nope").line }]);
+    const text = cli(root, "context", "Quota").stdout;
+    assert.ok(text.startsWith("# Context: Quota\n\nE_REFERENCE_UNKNOWN: `@uses Nope`"), text);
+    assert.ok(text.includes("The designs have errors: rules, dependencies, consumers, implementations and tests are not checked; `cage check` lists the errors."));
+    assert.ok(text.includes("### Rules\n\nnot checked\n"));
+    assert.ok(text.includes("### Dependencies\n\nnot checked\n"));
+    // Sound designs: complete.
+    assert.equal(json<ContextReport>(cli(copyFixture(t, "quota-gherkin"), "context", "Quota", "--format", "json")).complete, true);
+  });
+
+  /** @covers context-command */
+  test("the terms are those of the module's Glossary, with their places, and the Gherkin rules are not repeated in the module's prose", (t) => {
+    const root = copyFixture(t, "quota-gherkin");
+    const design = "src/quota.cage.mdx";
+    const report = json<ContextReport>(cli(root, "context", "Quota", "--format", "json"));
+    assert.deepEqual(report.contracts[0].terms, [{ term: "Send", definition: "one unit consumed by an accepted request.", location: inFile(root, design, "- **Send**"), scope: "module" }]);
+    const prose = report.modules[0].designs[0].prose;
+    assert.ok(prose.includes("[gherkin design block: Feature: Sending quota\nEach account has a limited number of sends.\nNot: replenishing the quota.\n"), prose);
+    for (const rule of ["Rule: empty", "Rule: consume", "Example: takes"]) assert.ok(!prose.includes(rule), rule);
+    const text = cli(root, "context", "Quota").stdout;
+    assert.ok(text.includes(`### Terms\n\n- Send: one unit consumed by an accepted request. (${design}:${find(readFile(root, design), "- **Send**").line}:1)\n`), text);
+    assert.equal(text.split("each successful request consumes exactly one send").length - 1, 1);
+    // A review's prose of the same document still holds the rules: the fingerprint is not this.
+    const packet = json<{ files: { path: string; text: string }[] }>(cli(root, "review", "Quota", "--format", "json"));
+    assert.ok(packet.files.find((file) => file.path === design)!.text.includes("Rule: consume"));
+  });
+
+  /** @covers context-command */
+  test("dependencies and consumers hold the module's type imports, and test files are sorted whatever order they come in", (t) => {
+    const root = designProject(t, {
+      quota: mdx(data("AccountId"), contract("Quota", "take(account: AccountId): boolean;")),
+      runner: mdx('import type { AccountId } from "../quota/quota.cage.mdx";', contract("Runner", "run(account: AccountId): boolean;")),
+    }, {
+      "src/quota/b.test.ts": FILES["src/quota/quota.test.ts"].replace("/** @covers empty */\n", ""),
+      "src/quota/a.test.ts": FILES["src/quota/quota.test.ts"].replace("/** @covers empty */\n", "").replace("refuses an empty account", "refuses again"),
+      "src/quota/memory-quota.ts": FILES["src/quota/memory-quota.ts"],
+    });
+    const quota = json<ContextReport>(cli(root, "context", "Quota", "--format", "json")).contracts[0];
+    const importEdge = { kind: "type-import", from: "module:src/runner", to: "module:src/quota", location: inFile(root, designFile("runner"), "import type"), fromLabel: 'module "src/runner"', toLabel: 'module "src/quota"' };
+    assert.deepEqual(quota.consumers, [importEdge]);
+    assert.deepEqual(json<ContextReport>(cli(root, "context", "Runner", "--format", "json")).contracts[0].dependencies, [importEdge]);
+    const designs = discoverDesigns(root, defaultConfig);
+    const sources = discoverSources(root, defaultConfig);
+    const reversed = runContext({ root, tsconfig: defaultConfig.tsconfig, testAdapter: defaultConfig.testAdapter, designs, sources: { implementations: sources.implementations, tests: [...sources.tests].reverse() } }, { names: ["Quota"] });
+    assert.deepEqual(reversed.contracts[0].testFiles, ["src/quota/a.test.ts", "src/quota/b.test.ts"]);
+    assert.deepEqual(quota.testFiles, ["src/quota/a.test.ts", "src/quota/b.test.ts"]);
+  });
+
+  /** @covers context-command */
+  test("context writes nothing to the system temporary directory either", (t) => {
+    const root = project(t);
+    const tmp = scratchDirectory(t, "context-tmp");
+    for (const args of [["context", "Quota"], ["context", "--files", "src/runner/runner.ts", "--format", "json"], ["graph"]]) {
+      const run = spawnSync(process.execPath, [path.join(import.meta.dirname, "..", "src", "cli.ts"), ...args, "--root", root], { cwd: root, env: { ...process.env, TMPDIR: tmp, TMP: tmp, TEMP: tmp }, encoding: "utf8" });
+      assert.equal(run.status, 0, run.stderr);
+    }
+    assert.deepEqual(fs.readdirSync(tmp), []);
+  });
+
+  /** @covers context-not-material */
+  test("graph counts only links that name one declaration, and a named graph keeps only the sections that link its nodes", (t) => {
+    const root = designProject(t, {
+      quota: mdx(contract("Quota", "take(account: string): boolean;"), data("Payload")),
+      mail: mdx(data("Payload"), contract("Sender")),
+      leaf: mdx(contract("Leaf")),
+    }, { [NAV]: "# Map\n\n## Mixed\n\n[p](cage:Payload) [q](cage:Quota) [g](cage:Gone)\n\n## Mail\n\n[s](cage:Sender)\n\n## Leaves\n\n[l](cage:Leaf)\n" });
+    const whole = json<GraphReport>(cli(root, "graph", "--format", "json")).navigation!;
+    assert.deepEqual(whole.sections.map(({ title, targets }) => [title, targets]), [["Mixed", ["contract:Quota"]], ["Mail", ["contract:Sender"]], ["Leaves", ["contract:Leaf"]]]);
+    const named = json<GraphReport>(cli(root, "graph", "Sender", "--format", "json")).navigation!;
+    assert.deepEqual(named.sections.map(({ title }) => title), ["Mail"]);
+    assert.deepEqual(named.nodes.map(({ id }) => id), ["contract:Sender"]);
+    assert.ok(cli(root, "graph", "Sender").stdout.includes('  section "Mail" (.cage/context.md:7:1) --navigates--> contract Sender\n'));
+    assert.ok(!cli(root, "graph", "Sender").stdout.includes('section "Leaves"'));
   });
 });

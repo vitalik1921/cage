@@ -1,8 +1,10 @@
 import path from "node:path";
-import { CONTEXT_FILE, readNavigation, validateLinks, type ContextLink, type ContextSection, type NavigationDocument } from "./context.ts";
+import { CONTEXT_FILE, glossaryOf, readNavigation, validateLinks, type ContextLink, type ContextSection, type ContextTerm, type NavigationDocument } from "./context.ts";
 import type { Contract, SourceLocation, TestStatus } from "./design-model.ts";
 import { compareText, isError, type Diagnostic } from "./diagnostic.ts";
-import { pathExists } from "./file-view.ts";
+import { lstatKind, pathExists } from "./file-view.ts";
+import { DESIGN_SUFFIX } from "./discovery.ts";
+import type { DesignDocument } from "./design-phase.ts";
 import { rulePacket } from "./gherkin-review.ts";
 import { designGraph, type GraphEdge, type GraphNode } from "./graph-command.ts";
 import { checkImplementationPhase, testsLinkedTo, type ImplementationPhaseOptions } from "./implementation-phase.ts";
@@ -32,8 +34,10 @@ export interface ContextEdge extends GraphEdge {
  * One selected contract or family: its declaration and description, the navigation sections that link it, its rules
  * with their examples and linked tests, its direct dependencies and consumers (graph edges of depth one, from the
  * contract and from its module), its implementations and test files. The prose of its module is in `modules`, once per
- * module. `selectedBy`: for `--files`, the given files that implement or test it. `terms`: always null — there is no
- * glossary of explicit terms yet; the field is where it will go.
+ * module. `selectedBy`: for `--files`, the given files that implement or test it. `terms`: the terms of its module's
+ * `## Glossary`, in document order, each with `scope: "module"`; null when its module has none (a glossary shared across
+ * modules does not exist yet). `invariants`, `dependencies` and `consumers` are null when the designs have errors:
+ * a Gherkin rule is bound and a dependency resolved only once they are sound, so what there is would be a part.
  */
 export interface ContextContract {
   name: string;
@@ -44,7 +48,7 @@ export interface ContextContract {
   selectedBy?: { file: string; as: "implementation" | "test" }[];
   declaration: string;
   sections: { title: string; location: SourceLocation }[];
-  invariants: {
+  invariants: null | {
     id: string;
     text: string;
     member: string | null;
@@ -53,11 +57,11 @@ export interface ContextContract {
     examples?: { title: string; location: SourceLocation; tests: ContextTest[] }[];
     tests: ContextTest[] | null;
   }[];
-  dependencies: ContextEdge[];
-  consumers: ContextEdge[];
+  dependencies: ContextEdge[] | null;
+  consumers: ContextEdge[] | null;
   implementations: { name: string; kind: "class" | "function" | "const"; location: SourceLocation }[] | null;
   testFiles: string[] | null;
-  terms: null;
+  terms: ContextTerm[] | null;
 }
 
 /**
@@ -65,12 +69,15 @@ export interface ContextContract {
  * indexed. `navigation`: null without `.cage/context.md`; with it, the overview and the sections that link a selected
  * contract, in document order, each once and with all its links. `modules`: the prose of the selected contracts'
  * modules, `ts design` blocks replaced by markers, sorted by module. `contracts`: sorted by name, each once.
- * `diagnostics`: what kept the context from being made, and the navigation document's link problems. Writes nothing.
+ * `complete`: false when the designs have errors; they are then in `diagnostics`, and rules, dependencies, consumers,
+ * implementations and tests are null ("not checked"). `diagnostics`: what kept the context from being made, the design
+ * errors of an incomplete context, and the navigation document's problems. Writes nothing.
  */
 export interface ContextReport {
   schemaVersion: 1;
   command: "context";
   ok: boolean;
+  complete: boolean;
   query: { names: string[] } | { files: string[] };
   navigation: { file: string; overview: NavigationDocument["overview"]; sections: ContextSection[] } | null;
   modules: { module: string; designs: { file: string; prose: string }[] }[];
@@ -85,7 +92,7 @@ export interface ContextReport {
 export function runContext(options: ImplementationPhaseOptions, query: ContextQuery): ContextReport {
   const root = path.resolve(options.root);
   const report: ContextReport = {
-    schemaVersion: 1, command: "context", ok: false,
+    schemaVersion: 1, command: "context", ok: false, complete: false,
     query: "names" in query ? { names: [...query.names] } : { files: [...query.files] },
     navigation: null, modules: [], contracts: [], diagnostics: [],
   };
@@ -121,7 +128,12 @@ export function runContext(options: ImplementationPhaseOptions, query: ContextQu
         ...linking.tests.filter((test) => test.location.file === file).map((test) => ({ contract: test.contract, as: "test" as const })),
       ];
       if (by.length === 0) {
-        unknown(pathExists(path.join(root, file)) ? `context: ${file} implements no contract and tests none` : `context: no file ${file}`);
+        const absolute = path.join(root, file);
+        const declared = index.contracts.filter((contract) => contract.location.file === file).map((contract) => contract.name).sort(compareText);
+        unknown(!pathExists(absolute) ? `context: no file ${file}`
+          : lstatKind(absolute).isDirectory() ? `context: ${file} is a directory; name files`
+          : file.endsWith(DESIGN_SUFFIX) ? `context: ${file} is a design document; name its contracts${declared.length > 0 ? `: ${declared.join(", ")}` : ""}`
+          : `context: ${file} implements no contract and tests none`);
         continue;
       }
       for (const { contract: name, as } of by) {
@@ -136,10 +148,13 @@ export function runContext(options: ImplementationPhaseOptions, query: ContextQu
   }
   if (report.diagnostics.some(isError)) return report;
 
+  // An incomplete context says why: the design errors, which `cage check` lists too.
+  const sound = result.designSound;
+  if (!sound) report.diagnostics.push(...result.diagnostics.filter(isError));
   const { navigation, diagnostics: unreadable } = readNavigation(root);
   report.diagnostics.push(...unreadable);
-  if (unreadable.length > 0) return report;
-  if (navigation && result.designSound) report.diagnostics.push(...validateLinks(navigation, index));
+  if (unreadable.some(isError)) return report;
+  if (navigation && sound) report.diagnostics.push(...validateLinks(navigation, index));
 
   const names = new Set(selected.keys());
   const linksTo = (links: readonly ContextLink[], name: string) => links.some((link) => link.target === name);
@@ -166,7 +181,7 @@ export function runContext(options: ImplementationPhaseOptions, query: ContextQu
       // The first declaration of a module carries the virtual module's header line in its leading trivia; it is no text of the design.
       declaration: contract.source.startsWith(HEADER) ? contract.source.slice(contract.source.indexOf("\n") + 1).trimStart() : contract.source,
       sections: navigation ? navigation.sections.filter((section) => linksTo(section.links, contract.name)).map(({ title, location }) => ({ title, location })) : [],
-      invariants: index.invariants.filter((invariant) => invariant.contract === contract.name).map((invariant) => {
+      invariants: !sound ? null : index.invariants.filter((invariant) => invariant.contract === contract.name).map((invariant) => {
         const { id, text, member, location, inheritedFrom } = invariant;
         const design = invariant.gherkin ? documents.find((document) => document.file === location.file)?.gherkin : undefined;
         const examples = design && declarations ? rulePacket(invariant, declarations, design).examples.map((example) => ({ title: example.title, location: example.location, tests: example.tests.map(({ file, line, column, title, status }) => ({ file, line, column, title, status })) })) : undefined;
@@ -177,20 +192,39 @@ export function runContext(options: ImplementationPhaseOptions, query: ContextQu
           tests: declarations ? testsLinkedTo(declarations, contract.name, id).map(testRef) : null,
         };
       }),
-      dependencies: graph.edges.filter((edge) => ids.includes(edge.from)).map(withLabels),
-      consumers: graph.edges.filter((edge) => ids.includes(edge.to)).map(withLabels),
+      dependencies: sound ? graph.edges.filter((edge) => ids.includes(edge.from)).map(withLabels) : null,
+      consumers: sound ? graph.edges.filter((edge) => ids.includes(edge.to)).map(withLabels) : null,
       implementations: linking ? linking.implementations.filter((implementation) => implementation.contract === contract.name).map(({ name, kind, location }) => ({ name, kind, location })) : null,
       testFiles: declarations ? [...new Set(declarations.map((test) => test.location.file))].sort(compareText) : null,
-      terms: null,
+      terms: (() => {
+        const terms = modules.find((module) => module.moduleId === contract.module)!.documents.flatMap((document) => glossaryOf(document.file, document.source));
+        return terms.length > 0 ? terms : null;
+      })(),
     });
   }
   const moduleIds = [...new Set(report.contracts.map((contract) => contract.module))].sort(compareText);
   report.modules = moduleIds.map((id) => ({
     module: id,
-    designs: modules.find((module) => module.moduleId === id)!.documents.map((document) => ({ file: document.file, prose: proseOf(document.source, document.blocks) })),
+    designs: modules.find((module) => module.moduleId === id)!.documents.map((document) => ({ file: document.file, prose: contextProse(document) })),
   }));
   report.ok = true;
+  report.complete = sound;
   return report;
+}
+
+/**
+ * A module document's prose for a reader: as a review's `design` part has it (`ts design` blocks replaced by markers),
+ * and the `gherkin design` block replaced too, by its Feature's name and description: its rules are the contracts', and
+ * a selected contract's are under its Rules. Not review material: the fingerprint keeps `proseOf` as it is.
+ */
+function contextProse(document: DesignDocument): string {
+  const prose = proseOf(document.source, document.blocks);
+  const gherkin = document.gherkin;
+  if (!gherkin) return prose;
+  const block = gherkin.source.replace(/\r\n?/g, "\n");
+  const description = gherkin.feature.description.split("\n").map((line) => line.trim()).filter((line) => line !== "");
+  const marker = [`[gherkin design block: Feature: ${gherkin.feature.name.trim()}`, ...description, "rules of the selected contracts are under their Rules]"].join("\n");
+  return prose.includes(block) ? prose.replace(block, () => marker) : prose;
 }
 
 /** The start of the line `moduleHeader` writes at the top of a virtual design module. */
@@ -223,7 +257,8 @@ export function formatContext(report: ContextReport): string {
     return lines.join("\n");
   }
   lines.unshift(`# Context: ${query}`, "");
-  if (report.diagnostics.length > 0) lines.push("");
+  if (!report.complete) lines.push("The designs have errors: rules, dependencies, consumers, implementations and tests are not checked; `cage check` lists the errors.");
+  if (report.diagnostics.length > 0 || !report.complete) lines.push("");
   const linkList = (links: readonly ContextLink[]) => links.map((link) => `cage:${link.target} (${at(link.location)})`).join(", ");
   if (report.navigation) {
     const { overview, sections } = report.navigation;
@@ -245,8 +280,9 @@ export function formatContext(report: ContextReport): string {
     lines.push(`Sections: ${contract.sections.length > 0 ? contract.sections.map((section) => `${section.title} (${at(section.location)})`).join(", ") : "none"}`, "");
     lines.push(...fenced(contract.declaration, "ts"), "");
     lines.push("### Rules", "");
-    if (contract.invariants.length === 0) lines.push("none", "");
-    for (const invariant of contract.invariants) {
+    if (contract.invariants === null) lines.push("not checked", "");
+    else if (contract.invariants.length === 0) lines.push("none", "");
+    for (const invariant of contract.invariants ?? []) {
       lines.push(`- ${invariant.id}${invariant.member ? ` (${invariant.member})` : ""}: ${invariant.text} (${at(invariant.location)})${invariant.inheritedFrom ? `, from ${invariant.inheritedFrom.contract}` : ""}`);
       for (const example of invariant.examples ?? []) {
         lines.push(`  - example "${example.title}" (${at(example.location)})`);
@@ -259,15 +295,15 @@ export function formatContext(report: ContextReport): string {
       else if (invariant.tests!.length === 0) lines.push("  - tests: none");
       else for (const test of rest) lines.push(`  - test "${test.title}" (${test.file}:${test.line}:${test.column})${test.status === "active" ? "" : ` ${test.status}`}`);
     }
-    if (contract.invariants.length > 0) lines.push("");
-    const edges = (title: string, list: readonly ContextEdge[]) => {
-      lines.push(`### ${title}`, "", ...(list.length > 0 ? list.map((edge) => `- ${edge.fromLabel} --${edge.kind}--> ${edge.toLabel} (${at(edge.location)})`) : ["none"]), "");
+    if ((contract.invariants?.length ?? 0) > 0) lines.push("");
+    const edges = (title: string, list: readonly ContextEdge[] | null) => {
+      lines.push(`### ${title}`, "", ...(list === null ? ["not checked"] : list.length > 0 ? list.map((edge) => `- ${edge.fromLabel} --${edge.kind}--> ${edge.toLabel} (${at(edge.location)})`) : ["none"]), "");
     };
     edges("Dependencies", contract.dependencies);
     edges("Consumers", contract.consumers);
     lines.push("### Implementations", "", ...(contract.implementations === null ? ["not checked"] : contract.implementations.length > 0 ? contract.implementations.map((implementation) => `- ${implementation.kind} ${implementation.name} (${at(implementation.location)})`) : ["none"]), "");
     lines.push("### Test files", "", ...(contract.testFiles === null ? ["not checked"] : contract.testFiles.length > 0 ? contract.testFiles.map((file) => `- ${file}`) : ["none"]), "");
-    lines.push("### Terms", "", "no glossary", "");
+    lines.push("### Terms", "", ...(contract.terms === null ? ["no glossary"] : contract.terms.map((term) => `- ${term.term}: ${term.definition} (${at(term.location)})`)), "");
   }
   for (const module of report.modules) {
     lines.push(`## Module ${module.module}`, "");

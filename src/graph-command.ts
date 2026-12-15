@@ -42,7 +42,7 @@ export function runGraph(options: DesignPhaseOptions, query: GraphQuery): GraphR
   const graph = designGraph(result.index, options.designs.map(design => design.moduleId));
   const { navigation, diagnostics: unreadable } = readNavigation(options.root);
   report.diagnostics.push(...unreadable);
-  if (unreadable.length > 0) return report;
+  if (hasErrors(unreadable)) return report;
   if (focus) {
     const selected = reachable(graph.edges, [contractId(focus.name), moduleId(focus.module)], query.usedBy ?? false, query.depth ?? Infinity);
     report.nodes = graph.nodes.filter(node => selected.nodes.has(node.id));

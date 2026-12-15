@@ -145,6 +145,7 @@ function run(argv: readonly string[], io: CliIo): number {
     parsed = parseArgs({
       args: [...argv],
       allowPositionals: true,
+      tokens: true,
       options: {
         root: { type: "string" },
         config: { type: "string" },
@@ -170,7 +171,7 @@ function run(argv: readonly string[], io: CliIo): number {
   } catch (cause) {
     throw new UsageError((cause as Error).message);
   }
-  const { values, positionals } = parsed;
+  const { values, positionals, tokens } = parsed;
 
   if (values.help) {
     io.stdout(USAGE);
@@ -209,6 +210,9 @@ function run(argv: readonly string[], io: CliIo): number {
   if (values.record !== undefined && (values.all || extra.length > 0)) throw new UsageError("--record takes the verdicts file only; the contracts are those in it.");
   if (values.record !== undefined && values.record.trim() === "") throw new UsageError("--record needs the path of a verdicts file.");
   if (command !== "review" && values.accept) throw new UsageError("--accept is an option of the review command.");
+  // With --files every argument is a file; a name written before it would be read as one, so a mix is refused.
+  const filesAt = tokens.find((token) => token.kind === "option" && token.name === "files")?.index;
+  if (command === "context" && filesAt !== undefined && tokens.filter((token) => token.kind === "positional").slice(1).some((token) => token.index < filesAt)) throw new UsageError("context takes names or --files <path...>, not both; with --files every argument is a file.");
   const contextFiles = command === "context" && values.files !== undefined ? parseContextFiles([values.files, ...extra]) : undefined;
   if (command === "context" && contextFiles === undefined && (extra.length === 0 || extra.some((name) => !name.trim()))) throw new UsageError("context needs the names of contracts or families, or --files with project files.");
   if (values.files !== undefined && command !== "context" && (command !== "review" || values.record !== undefined || values.accept || extra.length === 0)) throw new UsageError("--files is an option of review with the names of contracts.");
@@ -239,7 +243,7 @@ function run(argv: readonly string[], io: CliIo): number {
     io.stdout(formatCodes());
     return 0;
   }
-  const formats = command === "graph" ? ["text", "json", "mermaid"] : command === "review" && values.record === undefined && !values.accept ? ["markdown", "json"] : ["text", "json"];
+  const formats = command === "graph" ? ["text", "json", "mermaid"] : command === "context" ? ["text", "markdown", "json"] : command === "review" && values.record === undefined && !values.accept ? ["markdown", "json"] : ["text", "json"];
   const format = values.format ?? formats[0];
   if (!formats.includes(format)) {
     const what = command === "review" ? (values.accept ? "review --accept" : values.record === undefined ? "the review packet" : "review --record") : command;
