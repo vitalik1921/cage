@@ -5,7 +5,7 @@ import { runContext, type ContextReport } from "../src/context-command.ts";
 import { parseNavigation } from "../src/context.ts";
 import type { GraphReport } from "../src/graph-command.ts";
 import { discoverDesigns, discoverSources } from "../src/discovery.ts";
-import { cli, cliWithStdin, contract, data, designFile, designProject, find, mdx, readFile, snapshot, writeFile } from "./helpers.ts";
+import { cli, cliWithStdin, contract, copyFixture, data, designFile, designProject, find, mdx, readFile, snapshot, writeFile } from "./helpers.ts";
 
 const NAV = ".cage/context.md";
 
@@ -286,6 +286,29 @@ describe("cage context", () => {
       "",
     ].join("\n"));
     assert.deepEqual(snapshot(root), before, "context writes nothing");
+  });
+
+  /** @covers context-command */
+  test("a Gherkin rule comes with its Examples and the tests linked to each, and a test shown under its Example is not listed again", (t) => {
+    const root = copyFixture(t, "quota-gherkin");
+    const design = "src/quota.cage.mdx", tests = "src/quota.test.ts";
+    const report = json<ContextReport>(cli(root, "context", "Quota", "--format", "json"));
+    const test = (title: string, needle: string) => ({ ...inFile(root, tests, needle), title, status: "active" });
+    assert.deepEqual(report.contracts[0].invariants.map(({ id, location, examples, tests: linked }) => ({ id, location, examples, tests: linked })), [
+      {
+        id: "empty", location: inFile(root, design, "Rule: empty"),
+        examples: [{ title: "refuses when nothing is left", location: inFile(root, design, "Example: refuses"), tests: [test("refuses when nothing is left", 'it("refuses')] }],
+        tests: [test("refuses when nothing is left", 'it("refuses')],
+      },
+      {
+        id: "consume", location: inFile(root, design, "Rule: consume"),
+        examples: [{ title: "takes exactly one send", location: inFile(root, design, "Example: takes"), tests: [test("takes exactly one send", 'it("takes')] }],
+        tests: [test("takes exactly one send", 'it("takes')],
+      },
+    ]);
+    const text = cli(root, "context", "Quota").stdout;
+    assert.equal(text.split('test "takes exactly one send"').length - 1, 1);
+    assert.ok(text.includes(`  - example "takes exactly one send" (${design}:${find(readFile(root, design), "Example: takes").line}:`));
   });
 
   /** @covers context-command */

@@ -252,9 +252,12 @@ export function formatContext(report: ContextReport): string {
         lines.push(`  - example "${example.title}" (${at(example.location)})`);
         for (const test of example.tests) lines.push(`    - test "${test.title}" (${test.file}:${test.line}:${test.column})${test.status === "active" ? "" : ` ${test.status}`}`);
       }
-      if (invariant.tests === null) lines.push("  - tests: not checked");
-      else if (invariant.tests.length === 0) lines.push("  - tests: none");
-      else for (const test of invariant.tests) lines.push(`  - test "${test.title}" (${test.file}:${test.line}:${test.column})${test.status === "active" ? "" : ` ${test.status}`}`);
+      // A test shown under its Example is not shown again.
+      const underExamples = new Set((invariant.examples ?? []).flatMap((example) => example.tests.map((test) => `${test.file}:${test.line}:${test.column}`)));
+      const rest = invariant.tests?.filter((test) => !underExamples.has(`${test.file}:${test.line}:${test.column}`)) ?? null;
+      if (rest === null) lines.push("  - tests: not checked");
+      else if (invariant.tests!.length === 0) lines.push("  - tests: none");
+      else for (const test of rest) lines.push(`  - test "${test.title}" (${test.file}:${test.line}:${test.column})${test.status === "active" ? "" : ` ${test.status}`}`);
     }
     if (contract.invariants.length > 0) lines.push("");
     const edges = (title: string, list: readonly ContextEdge[]) => {

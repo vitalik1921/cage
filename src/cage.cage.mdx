@@ -294,6 +294,10 @@ Feature: Keeping TypeScript specs, code and tests in sync
       Given a project of two modules with a navigation document linking one contract from two sections
       When context is asked for that contract in JSON and in text
       Then both carry exactly the overview, the two sections, the contract's text, rules, tests, consumer, implementation and module prose with their places, and nothing is written
+    Example: a Gherkin rule comes with its Examples and the tests linked to each, and a test shown under its Example is not listed again
+      Given a contract whose rules are Gherkin rules with linked Examples
+      When context is asked for it
+      Then each rule carries its Examples with their places and linked tests, and the text names each test once
     Example: context --files takes the contracts an implementation file implements and a test file tests
       Given an implementation file and a test file of contracts
       When context is asked for the files
