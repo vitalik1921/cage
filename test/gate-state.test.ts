@@ -9,7 +9,7 @@ import { fileClock } from "../src/gate-snapshot.ts";
 import { readCompilerOptions, type TypeScript } from "../src/typescript.ts";
 import { runCli, useVersion } from "../src/main.ts";
 import { DEFAULT_WAIT_MS, DEFAULT_WORKERS, findState, MAX_DELAY_MS, MAX_WAIT_MS, MAX_WORKER_MS, onInputContent, settledInputs, startSession, storeState, usableRecord, workerFile, workerLimit } from "../src/gate-session.ts";
-import { commit, delayed, files, gate, gateAsync, git, ranCheck, reason, recordOf, repository, start, stop, storedStates, temporary, waitFor } from "./gate-helpers.ts";
+import { commit, delayed, files, forgetStates, gate, gateAsync, git, holdWorker, lookedForRecord, ranCheck, reason, recordOf, release, repository, start, stop, storedStates, temporary, waitFor } from "./gate-helpers.ts";
 import { cli, contract, designFile, designProject, editFile, fixturesDir, mdx, scratchDirectory, writeFile } from "./helpers.ts";
 
 const repositoryRoot = path.join(import.meta.dirname, "..");
@@ -198,10 +198,12 @@ describe("the gate takes a project as unchanged only when nothing that could cha
       // The worker: the change happens while it waits after its check.
       const session = `worker-${index}`;
       const marks = files(tmp, "cage-gate-delay-");
-      assert.equal(start(app, tmp, session, { CAGE_GATE_WORKER_DELAY_MS: "1500" }).code, 0);
+      assert.equal(start(app, tmp, session, { CAGE_GATE_WORKER_DELAY_MS: String(MAX_DELAY_MS) }).code, 0);
       const cached = states();
       await delayed(tmp, marks);
       change();
+      // The worker goes on when the change is made, not after a time that a loaded machine might outrun.
+      release(tmp, marks);
       const record = recordOf(tmp, session);
       waitFor(record.replace(/\.json$/, ".baseline.json"));
       assert.equal(JSON.parse(fs.readFileSync(record.replace(/\.json$/, ".baseline.json"), "utf8")).status, read ? "tainted" : "complete", what);
@@ -213,9 +215,10 @@ describe("the gate takes a project as unchanged only when nothing that could cha
       fs.appendFileSync(path.join(app, "src/modules/quota/memory-quota.ts"), `// stop ${index}\n`);
       const before = states();
       const stopMarks = files(tmp, "cage-gate-delay-");
-      const running = gateAsync(app, tmp, { session_id: stopping, hook_event_name: "Stop", stop_hook_active: false }, { CAGE_GATE_STOP_DELAY_MS: "1500" });
+      const running = gateAsync(app, tmp, { session_id: stopping, hook_event_name: "Stop", stop_hook_active: false }, { CAGE_GATE_STOP_DELAY_MS: String(MAX_DELAY_MS) });
       await delayed(tmp, stopMarks);
       change();
+      release(tmp, stopMarks);
       assert.equal((await running).code, 0);
       assert.equal(states(), before + (read ? 0 : 1), `${what}: a state stored by the Stop only when it saw one`);
     }
@@ -392,40 +395,49 @@ describe("the gate takes a project as unchanged only when nothing that could cha
   test("a Stop that finds the baseline still being computed checks first: a clean check passes at once, errors wait for the baseline within the budget", async (t) => {
     const tmp = temporary(t);
     const profile = path.join(tmp, "profile.json");
-    /** Starts a session whose worker holds its baseline back for `ms`, and waits until it does. */
-    const slow = async (root: string, session: string, ms: number) => {
-      const marks = files(tmp, "cage-gate-delay-");
-      assert.equal(start(root, tmp, session, { CAGE_GATE_WORKER_DELAY_MS: String(ms) }).code, 0);
-      await delayed(tmp, marks);
-      return recordOf(tmp, session).replace(/\.json$/, ".baseline.json");
+    /**
+     * Starts a session whose worker is still computing as far as any Stop can tell (held: this process stands for it,
+     * its baseline set aside), with no checked state to answer from, so that the Stop runs its check.
+     */
+    const busy = (root: string, session: string) => {
+      assert.equal(start(root, tmp, session).code, 0);
+      forgetStates(tmp);
+      return holdWorker(tmp, session);
     };
-    // Clean: the Stop's own check finds nothing that blocks, and it passes without waiting for the baseline.
+    // Clean: the Stop's own check finds nothing that blocks, and it passes without waiting for the baseline — it does
+    // not look for it a second time.
     const clean = repository(t, { version: 1, review: "off" });
-    const cleanBaseline = await slow(clean, "clean", 8000);
-    let began = Date.now();
+    busy(clean, "clean");
     const passed = stop(clean, tmp, "clean", { CAGE_PROFILE: profile });
-    const took = Date.now() - began;
     assert.deepEqual(passed, { code: 0, stdout: "", stderr: "" });
     assert.equal(ranCheck(profile), true);
-    assert.ok(!fs.existsSync(cleanBaseline), "the Stop did not wait for the baseline");
-    assert.ok(took < 8000, `took ${took} ms`);
+    assert.equal(lookedForRecord(profile).calls, 1, "the Stop did not wait for the baseline");
 
     // Errors that were there at the start: the Stop waits for the baseline and excuses them when it arrives in time.
+    // The Stop holds after its check until the test lets the baseline appear and the Stop go on.
     const errors = repository(t, { version: 1, review: "require" });
-    await slow(errors, "errors", 2000);
-    const excused = stop(errors, tmp, "errors");
+    const held = busy(errors, "errors");
+    const marks = files(tmp, "cage-gate-delay-");
+    const waiting = gateAsync(errors, tmp, { session_id: "errors", hook_event_name: "Stop", stop_hook_active: false }, { CAGE_GATE_STOP_DELAY_MS: String(MAX_DELAY_MS), CAGE_PROFILE: profile });
+    await delayed(tmp, marks);
+    held.restore();
+    release(tmp, marks);
+    const excused = await waiting;
     assert.equal(excused.code, 0, excused.stderr);
     assert.equal(excused.stderr, "cage gate: nothing changed since the session started; 3 errors (3 E_REVIEW_MISSING) that were there at its start do not block; `cage check` lists them.\n");
+    assert.equal(lookedForRecord(profile).calls, 2, "the Stop looked for the baseline again after its check");
 
     // Not in time: strict, with the reason, after the check and what was left of the budget, not more.
     const late = repository(t, { version: 1, review: "require" });
-    await slow(late, "late", MAX_DELAY_MS);
-    began = Date.now();
-    const strict = stop(late, tmp, "late", { CAGE_GATE_WAIT_MS: "2000" });
+    busy(late, "late");
+    const began = Date.now();
+    const strict = stop(late, tmp, "late", { CAGE_GATE_WAIT_MS: "2000", CAGE_PROFILE: profile });
     const waited = Date.now() - began;
     assert.equal(strict.code, 2);
     assert.equal(reason(strict), "the baseline of the session start was not ready in time");
-    assert.ok(waited >= 2000 && waited < MAX_DELAY_MS, `waited ${waited} ms`);
+    // At least the budget passed; the looks for the baseline, waits included, took no more than the budget.
+    assert.ok(waited >= 2000, `waited ${waited} ms`);
+    assert.ok(lookedForRecord(profile).ms < 2000 + 1500, `looked ${lookedForRecord(profile).ms} ms`);
   });
 
   /** @tests Cli
@@ -480,9 +492,8 @@ describe("the gate takes a project as unchanged only when nothing that could cha
     for (const [pid, age] of [[1, MAX_WORKER_MS + 60_000], [process.pid, MAX_WORKER_MS + 60_000], [2 ** 22 + 12345, 0]] as const) {
       const project = repository(t, { version: 1, review: "off" });
       lock(pid, Date.now() - age);
-      const taken = Date.now();
       assert.equal(start(project, tmp, `stale-${pid}`, { ...one, CAGE_GATE_SYNC_WORKER: "1", CAGE_GATE_SLOT_WAIT_MS: "3000" }).code, 0);
-      assert.ok(Date.now() - taken < 30_000, "not queued");
+      // Not queued: a slot not taken over would have failed the worker after its 3 s wait, with no complete baseline.
       assert.equal(JSON.parse(fs.readFileSync(recordOf(tmp, `stale-${pid}`).replace(/\.json$/, ".baseline.json"), "utf8")).status, "complete");
       assert.deepEqual(slots(), []);
     }

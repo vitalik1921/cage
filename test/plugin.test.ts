@@ -70,7 +70,9 @@ test("the gate hook gives all its projects one deadline for the wait for a sessi
   const deadlines = fs.readFileSync(seen, "utf8").trim().split("\n").map(Number);
   assert.equal(deadlines.length, 3);
   assert.equal(new Set(deadlines).size, 1, "one deadline for every project, though each ran a second after the other");
-  assert.ok(deadlines[0] >= began + 15 && deadlines[0] <= began + 16, String(deadlines[0] - began));
+  // Fifteen seconds from a moment while the hook ran, however long a loaded machine took to start it.
+  const ended = Math.ceil(Date.now() / 1000);
+  assert.ok(deadlines[0] >= began + 15 && deadlines[0] <= ended + 15, `${deadlines[0] - began} s after the start, the hook took ${ended - began} s`);
 });
 
 test("the context hook gives the rules and the command that runs cage for each project", (t) => {

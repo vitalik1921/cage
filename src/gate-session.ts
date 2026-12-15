@@ -557,13 +557,15 @@ const sleep = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(
 
 /**
  * Internal, for tests: waits `ms` with a marker file of this process in the temporary directory for as long, so that
- * a test can act while a run is between its check and its second look at the inputs.
+ * a test can act while a run is between its check and its second look at the inputs. A test that removes the marker
+ * ends the wait: it then acts at a point it chose, however slowly a loaded machine runs either process.
  */
 export function delay(ms: number): void {
   const marker = path.join(directory(), `cage-gate-delay-${process.pid}`);
   fs.writeFileSync(marker, "", { mode: 0o600 });
+  const until = Date.now() + ms;
   try {
-    sleep(ms);
+    while (fs.existsSync(marker) && Date.now() < until) sleep(Math.min(20, Math.max(1, until - Date.now())));
   } finally {
     fs.rmSync(marker, { force: true });
   }

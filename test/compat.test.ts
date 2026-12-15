@@ -500,6 +500,11 @@ test("the hooks 1.0.1's init wrote run this build's gate with the same exit code
   const startTmp = scratchDirectory(t, "compat-start-tmp");
   for (const cli of [OLD, NEW]) {
     install(byNew, cli);
+    // What starting the installed CLI and parsing its arguments costs on this machine now: the same command, asking
+    // only for the version. A refusal at once costs about as much, a check much more, however loaded the machine is.
+    const reference = Date.now();
+    assert.equal((await exec("/bin/sh", ["-c", sessionStart.replace(/ --session-start$/, " --version")], { cwd: byNew, env: { CLAUDE_PROJECT_DIR: byNew, TMPDIR: startTmp } })).status, 0);
+    const startup = Date.now() - reference;
     const began = Date.now();
     const run = await exec("/bin/sh", ["-c", sessionStart], { cwd: byNew, env: { CLAUDE_PROJECT_DIR: byNew, TMPDIR: startTmp }, stdin: startInput });
     const took = Date.now() - began;
@@ -508,7 +513,7 @@ test("the hooks 1.0.1's init wrote run this build's gate with the same exit code
       assert.equal(run.stdout, "");
       assert.match(run.stderr, /^cage: Unknown option '--session-start'/);
       assert.deepEqual(fs.readdirSync(startTmp).filter((name) => name.startsWith("cage-")), []);
-      assert.ok(took < 5_000, `refused in ${took} ms`);
+      assert.ok(took < 2 * startup + 2_000, `refused in ${took} ms, the CLI starts in ${startup} ms`);
     } else {
       assert.deepEqual([run.status, run.stdout, run.stderr], [0, "", ""]);
       assert.ok(fs.readdirSync(startTmp).some((name) => /^cage-session-[0-9a-f]+-[0-9a-f]+\.json$/.test(name)));

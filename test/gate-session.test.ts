@@ -3,10 +3,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, test } from "node:test";
 import { diagnosticIdentity, messageSubject, type Diagnostic } from "../src/diagnostic.ts";
-import { contextKey, NO_RECORD } from "../src/gate-session.ts";
+import { contextKey, MAX_DELAY_MS, NO_RECORD } from "../src/gate-session.ts";
 import { MAX_BLOCKS } from "../src/gate.ts";
 import { cli, editFile, scratchDirectory, writeFile } from "./helpers.ts";
-import { commit, files, gate, git, ranCheck, reason, recordOf, repository, start, stop, storedStates, temporary, waitFor } from "./gate-helpers.ts";
+import { commit, delayed, files, gate, git, holdWorker, lookedForRecord, ranCheck, reason, recordOf, release, repository, start, stop, storedStates, temporary, waitFor } from "./gate-helpers.ts";
 
 const SEND_TEST = "src/modules/campaigns/send.test.ts";
 /** Unlinks the test of Send's sender-error: E_TEST_MISSING. */
@@ -409,7 +409,7 @@ describe("the gate remembers where a session started", () => {
 
   /** @tests Cli
    * @covers gate-session-record */
-  test("a baseline computed while the project changed, or not ready in time, makes the gate strict", (t) => {
+  test("a baseline computed while the project changed, or not ready in time, makes the gate strict", async (t) => {
     const tmp = temporary(t);
     // The real detached worker: the start returns at once, the Stop waits for its baseline and leans on it.
     const root = repository(t, { version: 1, review: "require" });
@@ -419,24 +419,29 @@ describe("the gate remembers where a session started", () => {
     assert.match(stop(root, tmp, "s1").stderr, /^cage gate: nothing changed since the session started; 3 errors/);
 
     // The project changes while the worker computes: the baseline is tainted and the gate strict.
+    // The worker holds after its check until the test has changed the project and lets it go on.
     const changing = repository(t, { version: 1, review: "require" });
-    assert.equal(start(changing, tmp, "s2", { CAGE_GATE_WORKER_DELAY_MS: "1500" }).code, 0);
+    const marks = files(tmp, "cage-gate-delay-");
+    assert.equal(start(changing, tmp, "s2", { CAGE_GATE_WORKER_DELAY_MS: String(MAX_DELAY_MS) }).code, 0);
+    await delayed(tmp, marks);
     unlinkSenderError(changing);
+    release(tmp, marks);
     const blocked = stop(changing, tmp, "s2");
     assert.equal(reason(blocked), "the project changed while the baseline of the session start was computed");
     assert.match(blocked.stderr, /^E_REVIEW_MISSING/m);
 
-    // A worker that is not done within the bound, or within a deadline shared with other projects: strict at once.
+    // A worker that is not done within the bound, or within a deadline shared with other projects: strict. The worker
+    // is held busy (this process stands for it) until the test lets its baseline appear.
     const slow = repository(t, { version: 1, review: "require" });
-    assert.equal(start(slow, tmp, "s3", { CAGE_GATE_WORKER_DELAY_MS: "4000" }).code, 0);
+    assert.equal(start(slow, tmp, "s3").code, 0);
+    const held = holdWorker(tmp, "s3");
+    const profile = path.join(tmp, "profile.json");
     assert.equal(reason(stop(slow, tmp, "s3", { CAGE_GATE_WAIT_MS: "200" })), "the baseline of the session start was not ready in time");
-    const shared = Date.now();
-    const late = stop(slow, tmp, "s3", { CAGE_GATE_WAIT_UNTIL: String(Math.floor(Date.now() / 1000)) });
+    const late = stop(slow, tmp, "s3", { CAGE_GATE_WAIT_UNTIL: String(Math.floor(Date.now() / 1000)), CAGE_PROFILE: profile });
     assert.equal(reason(late), "the baseline of the session start was not ready in time");
-    assert.ok(Date.now() - shared < 3500, "the shared deadline bounds the wait");
-    const slowRecord = files(tmp, "cage-session-").filter((name) => /^cage-session-[0-9a-f]+-[0-9a-f]+\.json$/.test(name)).map((name) => path.join(tmp, name)).find((file) => JSON.parse(fs.readFileSync(file, "utf8")).session === "s3");
-    assert.ok(slowRecord);
-    waitFor(slowRecord.replace(/\.json$/, ".baseline.json"));
+    // The shared deadline, passed already, bounds the wait: the looks for the baseline took no part of a wait.
+    assert.ok(lookedForRecord(profile).ms < 3500, `the shared deadline bounds the wait (${lookedForRecord(profile).ms} ms)`);
+    held.restore();
     // Once it is there, the same session leans on it.
     assert.equal(stop(slow, tmp, "s3").code, 0);
 

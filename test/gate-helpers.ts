@@ -85,6 +85,46 @@ export const recordOf = (tmp: string, session?: string) => {
   return path.join(tmp, name);
 };
 
+/** Ends the delays of the runs that began theirs since `before` (`files(tmp, "cage-gate-delay-")`): each ends when its marker is gone. */
+export const release = (tmp: string, before: readonly string[]) => {
+  for (const name of files(tmp, "cage-gate-delay-")) if (!before.includes(name)) fs.rmSync(path.join(tmp, name), { force: true });
+};
+
+/**
+ * Makes the session's worker look busy for as long as the test likes: its baseline set aside, and the note and claim
+ * naming this process (alive) as the worker computing it. `restore` puts the baseline back. A held worker never
+ * finishes early or late, whatever the machine's load.
+ */
+export function holdWorker(tmp: string, session: string): { restore: () => void } {
+  const record = recordOf(tmp, session);
+  const [note, claim, baseline] = [".worker.json", ".claim.json", ".baseline.json"].map((suffix) => record.replace(/\.json$/, suffix));
+  const { token } = JSON.parse(fs.readFileSync(note, "utf8")) as { token: string };
+  const aside = `${baseline}.held`;
+  fs.renameSync(baseline, aside);
+  for (const [file, value] of [[note, { token, pid: process.pid }], [claim, { pid: process.pid, state: "running", since: Date.now() }]] as const) {
+    fs.rmSync(file, { force: true });
+    fs.writeFileSync(file, JSON.stringify(value), { mode: 0o600 });
+  }
+  return { restore: () => fs.renameSync(aside, baseline) };
+}
+
+/** Removes the checked states the gate keeps, so that the next run checks. */
+export const forgetStates = (tmp: string) => {
+  for (const name of files(tmp, "cage-states-")) fs.rmSync(path.join(tmp, name));
+};
+
+/** How many times a profiled run looked for its record and baseline, and how long that took (ms), waits included. */
+export function lookedForRecord(profile: string): { calls: number; ms: number } {
+  let calls = 0;
+  let ms = 0;
+  const walk = (span: { name: string; calls: number; inclusiveSeconds: number; children: unknown[] }) => {
+    if (span.name === "gate-record") [calls, ms] = [calls + span.calls, ms + span.inclusiveSeconds * 1000];
+    else for (const child of span.children) walk(child as typeof span);
+  };
+  walk(JSON.parse(fs.readFileSync(profile, "utf8")).spans);
+  return { calls, ms };
+}
+
 /** Waits until a delayed run of the gate is in its delay: it marks that with a file of its process. */
 export async function delayed(tmp: string, before: readonly string[]): Promise<void> {
   const deadline = Date.now() + 60_000;
