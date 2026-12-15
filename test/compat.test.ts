@@ -230,6 +230,11 @@ test("a navigation document .cage/context.md changes nothing for 1.0.1 and 1.1.0
   // The packet and its fingerprint are 1.0.1's: the document is no part of the material.
   const [oldPacket, newPacket] = await both(root, ["review", "Quota", "--format", "json"], tmp);
   assert.equal(newPacket.stdout, oldPacket.stdout);
+  // `cage context` is a command 1.0.1 does not know: a usage error, nothing on stdout.
+  const [oldContext, newContext] = await both(root, ["context", "Quota"], tmp);
+  assert.deepEqual([oldContext.status, oldContext.stdout], [2, ""]);
+  assert.match(oldContext.stderr, /^cage: Unknown command "context"\.\nRun `cage --help` for usage\.\n$/);
+  assert.equal(newContext.status, 0, newContext.stderr);
 });
 
 const ACCOUNT_ID = data("AccountId").replace(" * @data", " * @data\n * @final");

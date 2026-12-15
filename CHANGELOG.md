@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `.cage/context.md`, an optional navigation document a person writes: plain Markdown with a `#` overview of the project and a section per business process linking the contracts that take part in it (`[Quota](cage:Quota)`). No configuration key; without the file every command prints what it printed before. `check` (and `--phase design`) reports a link that is empty, not a name, unknown or ambiguous as `E_CONTEXT_LINK` at the link; links inside code are no links. The document is no material: no implementation, test or review requirement, no lock entry, and no review goes stale when it changes. 1.0.1, 1.1.0 and 1.2.0 ignore the file.
+- `cage context <Name…>` and `cage context --files <path…>`: what to read before changing a contract — the overview and the sections that link it, its declaration, rules with Examples and linked tests, direct dependencies and consumers, implementations and test files, each with its place, and its module's prose once. Markdown or `--format json` (stable order); writes nothing. An unknown name or file is `E_REFERENCE_UNKNOWN`, exit 1.
+- `cage graph` shows the overview and sections of `.cage/context.md` with what they link (`navigation` in JSON, one line per section in text, dotted edges in Mermaid) when the file exists.
+
+### Changed against 1.2.0
+
+- `cage codes` has one line more (`E_CONTEXT_LINK`), and `--help` four lines more for `context`.
+
 ## 1.2.0 (2026-12-15)
 
 ### Added
