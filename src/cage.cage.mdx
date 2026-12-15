@@ -602,7 +602,7 @@ Feature: Keeping TypeScript specs, code and tests in sync
       Then two workers compute one after the other, a queued worker's Stop is strict at once and its worker computes once the slot is free, stale slots are taken over at once, and the sweep removes them
 
   @Cli
-  Rule: gate-new-errors — With a usable record and a project that changed since it, the errors that block are those of the current check whose identities are not among the recorded ones, counted as a multiset; the others are one line of counts that does not block; errors of the start that now have a current error of the same code, file, contract and invariant — for an error with neither contract nor invariant, of the same code, file and TypeScript code — under another identity changed with the session's edits, and those fixed since the start are gone, each a line of its own, no error of the start counted in both. The block counter and the release after three blocks count only the errors that block.
+  Rule: gate-new-errors — With a usable record and a project that changed since it, the errors that block are those of the current check whose identities are not among the recorded ones, counted as a multiset; the others are one line of counts that does not block; errors of the start that now have a current error of the same code, file, contract and invariant — for an error with neither contract nor invariant, of the same code, file and TypeScript code — under another identity that blocks changed with the session's edits — an error there at the start is never such an error, and each current error pairs with at most one error of the start —, and those fixed since the start are gone, each a line of its own, no error of the start counted in both. The block counter and the release after three blocks count only the errors that block.
     Example: only errors the session brought in block; those there at its start are counted, and fixed ones too
       Given an error at the session start
       When lines move it, a new error is added, and both are fixed
@@ -623,6 +623,18 @@ Feature: Keeping TypeScript specs, code and tests in sync
       Given a type error at the session start
       When the session fixes it and brings in a type error of another TypeScript code in the same file, then one of the same code
       Then the first is gone and the new error blocks, and the second is counted as changed and blocks
+    Example: an error of a contract pairs with a current one only in the same file: one that follows its class into another file is gone, and the new one blocks
+      Given a public member no contract describes in a contract's implementation at the session start
+      When the session moves the implementation, the member with it, to another file
+      Then the error in the new file blocks, the one of the start is gone, and nothing is counted as changed
+    Example: a fixed error of the start never pairs with a current error that was there at the start: it is gone
+      Given two equal type errors in one file at the session start
+      When the session fixes one of them
+      Then nothing blocks, the other is counted as there at the start, the fixed one is gone, and nothing is counted as changed
+    Example: a current error pairs with at most one error of the start: of two that could claim it, one changed and the other is gone
+      Given two equal type errors in one file at the session start
+      When the session fixes both and brings in one type error of the same TypeScript code in that file
+      Then the new error blocks, one error of the start is counted as changed and the other as gone
     Example: a stale review blocks once the session touches its contract's material
       Given two outdated reviews at the session start under review require
       When the session changes the material of one contract

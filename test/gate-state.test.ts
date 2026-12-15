@@ -808,31 +808,43 @@ describe("what a checked state keeps", () => {
   test("plain check and a gate without a usable record never look at checked states", (t) => {
     const tmp = temporary(t);
     const root = repository(t, { version: 1, review: "require" });
-    const profile = path.join(tmp, "profile.json");
-    const spans = () => {
+    // Each run writes a profile of its own: a run that wrote none is never judged by an earlier run's file.
+    const profileOf = (run: string) => {
+      const file = path.join(tmp, `profile-${run}.json`);
+      assert.ok(!fs.existsSync(file), file);
+      return file;
+    };
+    const written = (profile: string) => {
+      assert.ok(fs.existsSync(profile), `no profile at ${profile}`);
+      return profile;
+    };
+    const spans = (profile: string) => {
       const names: string[] = [];
       const walk = (span: { name: string; children: unknown[] }) => {
         names.push(span.name);
         for (const child of span.children) walk(child as typeof span);
       };
-      walk(JSON.parse(fs.readFileSync(profile, "utf8")).spans);
+      walk(JSON.parse(fs.readFileSync(written(profile), "utf8")).spans);
       return names;
     };
     assert.equal(start(root, tmp, "s1").code, 0);
     assert.equal(storedStates(tmp), 1);
     // The control: a state that answers a start in this state without a check.
-    assert.equal(start(root, tmp, "s2", { CAGE_GATE_SYNC_WORKER: "1", CAGE_PROFILE: profile }).code, 0);
-    assert.equal(ranCheck(profile), false);
+    const control = profileOf("control");
+    assert.equal(start(root, tmp, "s2", { CAGE_GATE_SYNC_WORKER: "1", CAGE_PROFILE: control }).code, 0);
+    assert.equal(ranCheck(written(control)), false);
     // A Stop of a session that has no record is strict: it checks, and never looks for a checked state.
-    const strict = stop(root, tmp, "no-record", { CAGE_PROFILE: profile });
+    const strictProfile = profileOf("strict");
+    const strict = stop(root, tmp, "no-record", { CAGE_PROFILE: strictProfile });
     assert.equal(strict.code, 2);
-    assert.equal(ranCheck(profile), true);
-    assert.ok(!spans().includes("gate-states"), spans().join(", "));
+    assert.equal(ranCheck(written(strictProfile)), true);
+    assert.ok(!spans(strictProfile).includes("gate-states"), spans(strictProfile).join(", "));
     // Plain check: the same.
-    const run = spawnSync(process.execPath, [path.join(repositoryRoot, "src/cli.ts"), "check", "--root", root], { encoding: "utf8", env: { ...process.env, TMPDIR: tmp, CAGE_PROFILE: profile } });
+    const plainProfile = profileOf("plain");
+    const run = spawnSync(process.execPath, [path.join(repositoryRoot, "src/cli.ts"), "check", "--root", root], { encoding: "utf8", env: { ...process.env, TMPDIR: tmp, CAGE_PROFILE: plainProfile } });
     assert.equal(run.status, 1, run.stderr);
-    assert.equal(ranCheck(profile), true);
-    assert.ok(!spans().includes("gate-states"), spans().join(", "));
+    assert.equal(ranCheck(written(plainProfile)), true);
+    assert.ok(!spans(plainProfile).includes("gate-states"), spans(plainProfile).join(", "));
   });
 
   /** @tests Cli

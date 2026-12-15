@@ -196,6 +196,73 @@ describe("the gate remembers where a session started", () => {
   });
 
   /** @tests Cli
+   * @covers gate-new-errors */
+  test("an error of a contract pairs with a current one only in the same file: one that follows its class into another file is gone, and the new one blocks", (t) => {
+    const tmp = temporary(t);
+    const lines = (run: { stderr: string }) => run.stderr.split("\n").filter((line) => line.startsWith("cage gate: ") && !line.startsWith("cage gate: blocked"));
+    const SERVICE = "src/modules/campaigns/send-service.ts";
+    const MOVED = "src/modules/campaigns/send-runner.ts";
+    const extraMember = () =>
+      (JSON.parse(cli(root, "check", "--format", "json").stdout) as { diagnostics: Diagnostic[] }).diagnostics.filter((diagnostic) => diagnostic.severity === "error").map(({ code, file, contract, invariant }) => [code, file, contract ?? null, invariant ?? null]);
+    const root = repository(t);
+    // A public member no contract describes.
+    editFile(root, SERVICE, (text) => text.replace("  async run(", "  extra(): void {}\n\n  async run("));
+    commit(root, "a member without a contract");
+    assert.deepEqual(extraMember(), [["E_CONTRACT_EXTRA_MEMBER", SERVICE, "Send", null]]);
+    assert.equal(start(root, tmp, "s1").code, 0);
+    // The implementation moves to another file, the member with it: the same code, contract and invariant, another file.
+    writeFile(root, MOVED, fs.readFileSync(path.join(root, SERVICE), "utf8"));
+    fs.rmSync(path.join(root, SERVICE));
+    editFile(root, SEND_TEST, (text) => text.replace('"./send-service.ts"', '"./send-runner.ts"'));
+    assert.deepEqual(extraMember(), [["E_CONTRACT_EXTRA_MEMBER", MOVED, "Send", null]]);
+    const run = stop(root, tmp, "s1");
+    assert.equal(run.code, 2);
+    assert.match(run.stderr, /^E_CONTRACT_EXTRA_MEMBER: .*extra/m);
+    assert.deepEqual(lines(run), ["cage gate: 1 error that was there when the session started is gone."]);
+  });
+
+  /** @tests Cli
+   * @covers gate-new-errors */
+  test("a fixed error of the start never pairs with a current error that was there at the start: it is gone", (t) => {
+    const tmp = temporary(t);
+    const lines = (run: { stderr: string }) => run.stderr.split("\n").filter((line) => line.startsWith("cage gate: ") && !line.startsWith("cage gate: blocked"));
+    const file = "src/modules/quota/memory-quota.ts";
+    const root = repository(t);
+    // Two equal type errors: the same code, file and TypeScript code.
+    fs.appendFileSync(path.join(root, file), 'export const one: number = "a";\nexport const two: number = "b";\n');
+    commit(root, "two type errors");
+    assert.equal(start(root, tmp, "s1").code, 0);
+    editFile(root, file, (text) => text.replace('export const two: number = "b";\n', ""));
+    const run = stop(root, tmp, "s1");
+    assert.equal(run.code, 0, run.stderr);
+    assert.deepEqual(lines(run), [
+      "cage gate: 1 error (1 E_TYPESCRIPT) that was there when the session started does not block; `cage check` lists it.",
+      "cage gate: 1 error that was there when the session started is gone.",
+    ]);
+  });
+
+  /** @tests Cli
+   * @covers gate-new-errors */
+  test("a current error pairs with at most one error of the start: of two that could claim it, one changed and the other is gone", (t) => {
+    const tmp = temporary(t);
+    const lines = (run: { stderr: string }) => run.stderr.split("\n").filter((line) => line.startsWith("cage gate: ") && !line.startsWith("cage gate: blocked"));
+    const file = "src/modules/quota/memory-quota.ts";
+    const root = repository(t);
+    fs.appendFileSync(path.join(root, file), 'export const one: number = "a";\nexport const two: number = "b";\n');
+    commit(root, "two type errors");
+    assert.equal(start(root, tmp, "s1").code, 0);
+    // Both fixed, and one type error of the same TypeScript code in the same file under another identity.
+    editFile(root, file, (text) => text.replace('export const one: number = "a";\nexport const two: number = "b";\n', "export const other: string = 1;\n"));
+    const run = stop(root, tmp, "s1");
+    assert.equal(run.code, 2);
+    assert.equal(run.stderr.match(/^E_TYPESCRIPT: /gm)?.length, 1);
+    assert.deepEqual(lines(run), [
+      "cage gate: 1 error that was there when the session started changed with the session's edits and now blocks.",
+      "cage gate: 1 error that was there when the session started is gone.",
+    ]);
+  });
+
+  /** @tests Cli
    * @covers diagnostic-identity */
   test("a diagnostic keeps its identity when lines move; equal diagnostics count apart; a review's identity is its material", (t) => {
     const tmp = temporary(t);
