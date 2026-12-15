@@ -132,6 +132,8 @@ interface Evaluation {
   strict?: string;
 }
 
+const NO_DESIGNS = "cage gate: no *.cage.mdx design yet, nothing to check.";
+
 const onlyNoDesigns = (diagnostics: readonly Diagnostic[]) => diagnostics.length > 0 && diagnostics.every((diagnostic) => diagnostic.code === "E_NO_DESIGNS");
 
 /**
@@ -171,7 +173,10 @@ export function runGate(current: GateRun, input: HookInput, maxDiagnostics: numb
   const trace = gateTrace;
   // The start's configuration blocks on what is new since the start under it; a project with no design under it
   // blocks nothing there, as everywhere.
-  const startBlocking = atStart ? ((at) => ("pass" in at || onlyNoDesigns(at.blocking) ? [] : at.blocking))(evaluate(atStart, input, root)) : [];
+  const started = atStart ? evaluate(atStart, input, root) : undefined;
+  const startBlocking = started === undefined || "pass" in started || onlyNoDesigns(started.blocking) ? [] : started.blocking;
+  /** Whether the start's configuration finds designs: then a current one that finds none still had something to check. */
+  const startHasDesigns = started !== undefined && ("pass" in started ? !started.pass.startsWith(NO_DESIGNS) : !onlyNoDesigns(started.blocking));
   gateTrace = trace;
   if ("pass" in evaluated && startBlocking.length === 0) {
     fs.rmSync(counter, { force: true });
@@ -187,10 +192,18 @@ export function runGate(current: GateRun, input: HookInput, maxDiagnostics: numb
   // What `hooks.gate` left out is said where the gate blocks or lets the agent go with errors; a passing gate stays silent.
   const excluded = report?.scope.excluded;
   const codes = onlyAtStart.map((diagnostic) => diagnostic.code);
+  // What the start's run says of itself where its errors block: why it was strict, and what it left out that the current
+  // run did not.
+  const startRun = started === undefined || "pass" in started ? undefined : started;
+  const startExcluded = startRun?.report.scope.excluded;
+  const startSituation = [
+    ...(startRun?.strict !== undefined ? [`; every error blocks under it: ${startRun.strict}`] : []),
+    ...(startExcluded !== undefined && startExcluded.groups.join() !== (excluded?.groups.join() ?? "") ? [`; not run under it (excluded by ${startExcluded.by}): ${startExcluded.groups.join(", ")}`] : []),
+  ].join("");
   const tail = (released: boolean) => [
     ...notes,
     ...(excluded !== undefined && (released || blocking.length > 0) ? [`cage gate: not run (excluded by ${excluded.by}): ${excluded.groups.join(", ")}; \`cage check\` runs ${excluded.groups.length === 1 ? "it" : "them"}.`] : []),
-    ...(onlyAtStart.length > 0 ? [`cage gate: the configuration changed during the session, and under the one it started with ${countByCode(codes)} block${codes.length === 1 ? "s" : ""} as well, listed above; a configuration changed on purpose takes effect in a new session or after /clear.`] : []),
+    ...(onlyAtStart.length > 0 ? [`cage gate: the configuration changed during the session, and under the one it started with ${countByCode(codes)} block${codes.length === 1 ? "s" : ""} as well, listed above${startSituation}; a configuration changed on purpose takes effect in a new session or after /clear.`] : []),
     ...(strict !== undefined && (released || blocking.length > 0) ? [`cage gate: every error blocks: ${strict}.`] : []),
   ].map((line) => `${line}\n`).join("");
 
@@ -201,7 +214,9 @@ export function runGate(current: GateRun, input: HookInput, maxDiagnostics: numb
   // A project right after `cage init` has no design yet: there is nothing to hold the agent to.
   if (onlyNoDesigns(blocking)) {
     fs.rmSync(counter, { force: true });
-    return { exitCode: 0, feedback: "cage gate: no *.cage.mdx design yet, nothing to check.\n" };
+    // The current configuration finds no design, the start's finds some and was checked: there was something to check.
+    if (startHasDesigns) return { exitCode: 0, feedback: "cage gate: the configuration changed during the session and finds no *.cage.mdx design; under the one it started with, which finds designs, nothing the session brought in blocks; a configuration changed on purpose takes effect in a new session or after /clear.\n" };
+    return { exitCode: 0, feedback: `${NO_DESIGNS}\n` };
   }
 
   const blockers = { ...(report ?? ({} as CheckReport)), diagnostics: blocking };

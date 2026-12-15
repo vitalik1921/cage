@@ -979,31 +979,47 @@ Feature: Keeping TypeScript specs, code and tests in sync
       Then the Stop blocks on the stale review, or on the undesigned export with review still left out, the control session's Stop passes silently and names the excluded group when another error blocks, and the session without a record leaves review out
 
   @Cli
-  Rule: gate-config-minimum — A change of `.cage/config.json` during a session never lets a Stop pass what the configuration the session started with would block: the session-start record keeps what reading the configuration gave then, and a Stop whose configuration is another checks under the current one, strict as before, and under the start's one with the start's `hooks.gate` exclusions and its record, blocking when either blocks; the errors only the start's configuration reports are added to the feedback with one line saying the configuration changed during the session and that a configuration changed on purpose takes effect in a new session or after `/clear`. An unchanged configuration, or one restored to the start's bytes, gives the feedback of before, byte for byte; a configuration only tightened adds nothing to the strict gate's feedback; without a record the configuration as it is decides, and a record that cannot be read makes the gate strict, as before.
-    Example: review turned off during the session still blocks on the review the session made stale
+  Rule: gate-config-minimum — A change of `.cage/config.json` during a session never lets a Stop pass what the configuration the session started with would block: the session-start record keeps what reading the configuration gave then, and a Stop whose configuration is another checks under the current one, strict as before, and under the start's one with the start's `hooks.gate` exclusions and its record, blocking when either blocks; the errors only the start's configuration reports are added to the feedback with one line saying the configuration changed during the session and that a configuration changed on purpose takes effect in a new session or after `/clear`. An unchanged configuration, or one restored to the start's bytes, gives the feedback of before, byte for byte; a configuration only tightened adds nothing to the strict gate's feedback; the start's configuration is held only through the session-start record: without a record, or with one that cannot be read, the configuration as it is decides, strict when a record is there and cannot be read, as before. When the start's run is strict the line says why, and it names what the start's `hooks.gate` left out where the current run left out other groups; a configuration that finds no design while the start's does passes with that line in place of the line that there is no design yet, and the current run's missing designs are no error of a report the start's run blocks.
+    Example: review turned off during the session: the start's configuration still blocks on the review the session made stale
       Given a reviewed project with review required and examples excluded from the gate, whose session makes a review stale
       When the session sets review off, stops, the configuration is restored to its start's bytes, and a session cleared after loosening it stops
       Then the Stop blocks on the stale review with the line, is let go after three blocks with it, the restored configuration gives the lenient gate's feedback of before, and the cleared session passes
-    Example: coverage turned off during the session still blocks on the export the session added
+    Example: coverage turned off during the session: the undesigned export the session added blocks
       Given a reviewed project with coverage required whose session adds an undesigned export
       When the session turns coverage off and stops
       Then the Stop blocks on the export, with the line and the strict gate's reason
-    Example: a designs pattern narrowed past a broken design still blocks on it
+    Example: the designs pattern narrowed during the session so that a broken design falls outside it: the design still blocks
       Given a session that adds a design whose contract nothing implements
       When the session narrows the designs pattern so that the design falls outside it and stops
       Then the Stop blocks on the missing implementation, with the line
-    Example: a tightened configuration blocks as the strict gate did, without the line
+    Example: a configuration tightened during the session blocks on what the current one reports, as before, without the line
       Given a session that starts with review as a warning and makes a review stale
       When the session requires reviews and stops
       Then the Stop blocks on the stale review exactly as a strict gate of before, and adds no line
-    Example: the start's exclusions apply under the start's configuration
+    Example: under the start's configuration the start's exclusions apply, not the current ones
       Given a session that starts with review excluded from the gate, and another that starts with coverage required
       When the first turns review off after making a review stale, and the second adds an undesigned export and turns coverage off and excludes it
       Then the first Stop passes silently and the second blocks on the export
-    Example: an error both configurations report is shown once and the start's own errors stay excused
+    Example: an error both configurations report is shown once, and the start's errors of its own start do not block
       Given a session that starts with an undesigned export under coverage required
       When the session removes a test link and turns coverage off
       Then the Stop blocks on the missing test once, not on the export, and adds no line
+    Example: an unchanged configuration runs one check; a changed one two
+      Given a session whose Stop is profiled
+      When the configuration stays as it started, and when it changes
+      Then the first Stop looks at its record once and runs one check, the second looks at it twice
+    Example: a session start whose configuration as read does not give its digest writes no record
+      Given a session start with a configuration that does not give the run's digest, or without one
+      When it starts
+      Then it writes no record, and with the configuration that gives the digest it does
+    Example: designs narrowed to nothing: the start's errors block without a line of no design, and a pass says the start's configuration was checked
+      Given a session that narrows the designs pattern to nothing
+      When it stops with nothing new, and after adding a design nothing implements
+      Then the first Stop passes with the line saying the start's configuration was checked, the second blocks on the missing implementation without a line of missing designs
+    Example: the line says why the start's run blocks every error, and what it left out that the current run did not
+      Given a session that starts with examples excluded from the gate, its baseline not ready in time, and drops the exclusion and turns review off after making a review stale
+      When it stops
+      Then the line says every error blocks under the start's configuration because its baseline was not ready, and that examples was not run under it
 
   @Cli
   Rule: codes — `codes` prints one line per diagnostic code the harness can emit, with what it means and what to do about it.
