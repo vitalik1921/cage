@@ -4,10 +4,10 @@
     {
       "module": "src",
       "contract": "Cli",
-      "fingerprint": "sha256:code-v2:dd3e24ee7cee987a3fb69a877a5021474ed62a12292dfe551000659ca81805c9",
+      "fingerprint": "sha256:code-v2:395ccf9e1c751809771907eef6adcda1bd44eea8dad1c85eb16b977c9cdba1bf",
       "material": {
         "contract": "sha256:f218cf15d8ca04bab475710d44b936d99dbdac799564bff475a365a080d3ed6a",
-        "design src/cage.cage.mdx": "sha256:52a076afc582ba51eaa8e17dd84db9f867b181b98bfebff66df8cd510a4b0afb",
+        "design src/cage.cage.mdx": "sha256:10b6eb68a464425c5e1bc1b24bd4a2d19acfb13514bd55eb8e7f6342f97bdcd4",
         "implementation src/main.ts#runCli": "sha256:9a1e8bd54da8d18e7ad0a1ca195c714228e75cdbd0e06da0a8a23ceb446d38b5",
         "test test/accept.test.ts:review --accept records every contract in need of a review as accepted without a verdict, and check asks for none": "sha256:d5efcc289a48a38a8431f800255b2839e43e44cad1041dc8410490c9975add47",
         "test test/accept.test.ts:a change makes an acceptance outdated like a review; --accept without names renews only those, and keeps a verdict": "sha256:16309df019d309b72cecd5c2b5d576a7d4370a6c3da2630ca5fcd08524eec94c",
@@ -224,6 +224,9 @@
         "test test/gate-session.test.ts:an error of the start fixed while one of its code appears on another contract is gone, and the new one blocks": "sha256:62e71ec7e4c403676a826711b80c2dd34b6984cd3dff6375f4f84ece7c11c863",
         "test test/gate-session.test.ts:an error of the start fixed while one of its code appears in the same file, for another invariant or another contract, is gone, and the new one blocks": "sha256:5d1a77ef11884df32c64340b1f9a60075e3d0c5b9b157623c3acd1b80f31aae6",
         "test test/gate-session.test.ts:an error of no contract pairs with a current one only of the same TypeScript code in the same file": "sha256:966afdd76871c4c33d052bed38cdf87e23cfd52b688819ca2045d002f42f8e61",
+        "test test/gate-session.test.ts:an error of a contract pairs with a current one only in the same file: one that follows its class into another file is gone, and the new one blocks": "sha256:3a044e1c8adfe82856da8faa0a5b8ef4094aaa1014ee557f48528906d46cc93e",
+        "test test/gate-session.test.ts:a fixed error of the start never pairs with a current error that was there at the start: it is gone": "sha256:4116ebc6904c5951e603933ef899fcfffadb9d4389f4796a7f2c2844ef2cc134",
+        "test test/gate-session.test.ts:a current error pairs with at most one error of the start: of two that could claim it, one changed and the other is gone": "sha256:cb4dbde7b2c46fefccc9f84286d4bbe9b2b3b9d8e6a778ad84dc0fd663a4d075",
         "test test/gate-session.test.ts:a diagnostic keeps its identity when lines move; equal diagnostics count apart; a review's identity is its material": "sha256:dcc4d974115312f693d033d7a3956f0075a4bb5620f453db6696c2c54453ba64",
         "test test/gate-session.test.ts:a stale review blocks once the session touches its contract's material": "sha256:49a2dc56fed43469e51c5c6cb0e74f1d808de3198c6763eef4cbb7f977f77bad",
         "test test/gate-session.test.ts:a violation a merge brings in blocks, and the counter releases after three blocks of new errors": "sha256:ec31ba6d115143b6ea1d7aa8c80083ddaae1d426e728203cbfd8a83416b4f910",
@@ -247,7 +250,7 @@
         "test test/gate-state.test.ts:a run saw one state only when no input changed after it first read it and none was written after the run began": "sha256:631979f775fd30bdb5fe80bca55061244cbfed0b360f795f3f834f7d1d806342",
         "test test/gate-state.test.ts:what an input holds is kept only when it did not move while it was read, and a result with an environment error is not kept": "sha256:5d02f5054f13830439f4f4dd5b1dec5ac86e1e7e501f0f3f96882357c85ac18c",
         "test test/gate-state.test.ts:bytes inside node_modules are never matched, a file a link leads there from outside is; the states kept are the most recently used": "sha256:3b93f06e7f0e0c480894d3c7522766a68e73ea5640d3835eccb09ddb27c0ae63",
-        "test test/gate-state.test.ts:plain check and a gate without a usable record never look at checked states": "sha256:ccf17f88e54da931d944d60ba9ee326b24ae9010b8783dc94d413989482f9aeb",
+        "test test/gate-state.test.ts:plain check and a gate without a usable record never look at checked states": "sha256:447b7c39a4152afe3095d64fc6b451e42a4eedddce49ef75184c6878fdf0fb4c",
         "test test/gate-state.test.ts:two versions of cage never share a states file or a state": "sha256:a73cd9a22e69dd5a45782eb133f1f8c524d5d77f56e272ccc2465cec9778b3c7",
         "test test/gate-states-property.test.ts:on random edits of a monorepo, every answer from a checked state or an unchanged start is what a full check gives, and the gate answers as without checked states": "sha256:3a9157314ccc630177ec4caae389b266462a6fc98bc38846e31c844c87bdd2da",
         "test test/gate.test.ts:gate feedback contains only blockers, even with bounded scope, coverage and weak-review warnings": "sha256:e0dd624376e647a221c9857d4bb61038989358bf451795727706d604bdf08d7a",
@@ -620,7 +623,7 @@
             "Cli.gate": "sha256:6d7b9e3f9116cb9f465486acddc0709818304e05a4473d51622d361033bf9908",
             "Cli.compatible-1-0": "sha256:4cbf0ccba4b108ba0e3b419c9b43c5a3a4ea4f983b32d3235165aabcb8aa83f4",
             "Cli.gate-session-record": "sha256:0c1b823ba5eec8f5d7b54c6aa502fa97f3ec187efaf412087344e21c24b6f783",
-            "Cli.gate-new-errors": "sha256:e2951bdf940625d7b48fa7481b6a04d0dd74a111c89b4dccc9b23de3e2134174",
+            "Cli.gate-new-errors": "sha256:9a745c2ac81e27c4635899ed67126166dea4903785810578e7cd8af98c3cd650",
             "Cli.gate-unchanged": "sha256:44a7d10ac666de346d78744dc9069fa79c6a900418cc5b548457c81b9aba173f",
             "Cli.gate-checked-states": "sha256:209b7f89c3f1fe2a6ce12ffb7736ac8ea1dace3a0db8f7b97b71d54541f14802",
             "Cli.diagnostic-identity": "sha256:a8f61aacdc6fb72bc4a3468edae47a39281fec2b9b58d504528fc469ce4c3c07",
@@ -646,565 +649,565 @@
         {
           "invariant": "exact-surface",
           "assessment": "adequate",
-          "reason": "Confirmed at cea6125: 48772ea..cea6125 changed only gate tests, the compatibility test's bound on concurrent processes, and two Examples of the gate rules in the shared design prose; no source file changed. Previous finding still holds: The abstract-base Example independently adds concrete, abstract and static public members and requires each to fail on TS5/TS6, while protected helpers pass.",
+          "reason": "Confirmed at 3818ccb: cea6125..3818ccb added three gate-new-errors tests and Examples, reworded that rule, gave each run of one gate-state test its own profile file, and moved the self-check install to 1.1.0; no source file changed. Previous finding still holds: The abstract-base Example independently adds concrete, abstract and static public members and requires each to fail on TS5/TS6, while protected helpers pass.",
           "evidence": "test/contract-boundaries.test.ts:52; test/contract-conformance.test.ts:10; test/contract-single-binding.test.ts:31",
           "suggestedChange": null
         },
         {
           "invariant": "design-coverage",
           "assessment": "adequate",
-          "reason": "Confirmed at cea6125: 48772ea..cea6125 changed only gate tests, the compatibility test's bound on concurrent processes, and two Examples of the gate rules in the shared design prose; no source file changed. Previous finding still holds: The Example compares exact coverage diagnostics for local export aliases on both compilers and exempts the scalar.",
+          "reason": "Confirmed at 3818ccb: cea6125..3818ccb added three gate-new-errors tests and Examples, reworded that rule, gave each run of one gate-state test its own profile file, and moved the self-check install to 1.1.0; no source file changed. Previous finding still holds: The Example compares exact coverage diagnostics for local export aliases on both compilers and exempts the scalar.",
           "evidence": "test/coverage-local-exports.test.ts:48; test/coverage.test.ts:26",
           "suggestedChange": null
         },
         {
           "invariant": "exact-signatures",
           "assessment": "adequate",
-          "reason": "Confirmed at cea6125: 48772ea..cea6125 changed only gate tests, the compatibility test's bound on concurrent processes, and two Examples of the gate rules in the shared design prose; no source file changed. Previous finding still holds: The Example changes a required parameter to optional and requires both a signature diagnostic and a blocking gate.",
+          "reason": "Confirmed at 3818ccb: cea6125..3818ccb added three gate-new-errors tests and Examples, reworded that rule, gave each run of one gate-state test its own profile file, and moved the self-check install to 1.1.0; no source file changed. Previous finding still holds: The Example changes a required parameter to optional and requires both a signature diagnostic and a blocking gate.",
           "evidence": "test/contract-boundaries.test.ts:33; test/contract-conformance.test.ts:10; test/compiler-cache.test.ts:12",
           "suggestedChange": null
         },
         {
           "invariant": "contract-inheritance",
           "assessment": "adequate",
-          "reason": "Confirmed at cea6125: 48772ea..cea6125 changed only gate tests, the compatibility test's bound on concurrent processes, and two Examples of the gate rules in the shared design prose; no source file changed. Previous finding still holds: The Example removes only the second concrete child test and requires its inherited promise to become unlinked.",
+          "reason": "Confirmed at 3818ccb: cea6125..3818ccb added three gate-new-errors tests and Examples, reworded that rule, gave each run of one gate-state test its own profile file, and moved the self-check install to 1.1.0; no source file changed. Previous finding still holds: The Example removes only the second concrete child test and requires its inherited promise to become unlinked.",
           "evidence": "test/contract-boundaries.test.ts:33; test/contract-inheritance.test.ts:66; test/contract-inherited-locks.test.ts:35",
           "suggestedChange": null
         },
         {
           "invariant": "contract-families",
           "assessment": "adequate",
-          "reason": "Confirmed at cea6125: 48772ea..cea6125 changed only gate tests, the compatibility test's bound on concurrent processes, and two Examples of the gate rules in the shared design prose; no source file changed. Previous finding still holds: The Example admits two different call arities under a memberless family and then rejects an optional-parameter mismatch and missing child evidence.",
+          "reason": "Confirmed at 3818ccb: cea6125..3818ccb added three gate-new-errors tests and Examples, reworded that rule, gave each run of one gate-state test its own profile file, and moved the self-check install to 1.1.0; no source file changed. Previous finding still holds: The Example admits two different call arities under a memberless family and then rejects an optional-parameter mismatch and missing child evidence.",
           "evidence": "test/contract-boundaries.test.ts:33; test/contract-boundaries.test.ts:152; test/project-vocabulary-family.test.ts:106",
           "suggestedChange": null
         },
         {
           "invariant": "gherkin-format",
           "assessment": "adequate",
-          "reason": "Confirmed at cea6125: 48772ea..cea6125 changed only gate tests, the compatibility test's bound on concurrent processes, and two Examples of the gate rules in the shared design prose; no source file changed. Previous finding still holds: The localized CRLF Example asserts authored tags, backgrounds, steps, tables, doc strings and mapped MDX positions.",
+          "reason": "Confirmed at 3818ccb: cea6125..3818ccb added three gate-new-errors tests and Examples, reworded that rule, gave each run of one gate-state test its own profile file, and moved the self-check install to 1.1.0; no source file changed. Previous finding still holds: The localized CRLF Example asserts authored tags, backgrounds, steps, tables, doc strings and mapped MDX positions.",
           "evidence": "test/gherkin.test.ts:36; test/gherkin.test.ts:73; src/mdx.ts:48",
           "suggestedChange": null
         },
         {
           "invariant": "gherkin-carriers",
           "assessment": "adequate",
-          "reason": "Confirmed at cea6125: 48772ea..cea6125 changed only gate tests, the compatibility test's bound on concurrent processes, and two Examples of the gate rules in the shared design prose; no source file changed. Previous finding still holds: The Example asserts specific failures for invalid ids, empty sentences, absent or competing carriers and duplicate normalized Example titles.",
+          "reason": "Confirmed at 3818ccb: cea6125..3818ccb added three gate-new-errors tests and Examples, reworded that rule, gave each run of one gate-state test its own profile file, and moved the self-check install to 1.1.0; no source file changed. Previous finding still holds: The Example asserts specific failures for invalid ids, empty sentences, absent or competing carriers and duplicate normalized Example titles.",
           "evidence": "test/gherkin.test.ts:95; test/gherkin.test.ts:118; src/gherkin-index.ts:6",
           "suggestedChange": null
         },
         {
           "invariant": "gherkin-flags",
           "assessment": "adequate",
-          "reason": "Confirmed at cea6125: 48772ea..cea6125 changed only gate tests, the compatibility test's bound on concurrent processes, and two Examples of the gate rules in the shared design prose; no source file changed. Previous finding still holds: The Example checks the inherited Feature carrier, a property override and an unbound assumption.",
+          "reason": "Confirmed at 3818ccb: cea6125..3818ccb added three gate-new-errors tests and Examples, reworded that rule, gave each run of one gate-state test its own profile file, and moved the self-check install to 1.1.0; no source file changed. Previous finding still holds: The Example checks the inherited Feature carrier, a property override and an unbound assumption.",
           "evidence": "test/gherkin.test.ts:108",
           "suggestedChange": null
         },
         {
           "invariant": "gherkin-inheritance",
           "assessment": "adequate",
-          "reason": "Confirmed at cea6125: 48772ea..cea6125 changed only gate tests, the compatibility test's bound on concurrent processes, and two Examples of the gate rules in the shared design prose; no source file changed. Previous finding still holds: The diamond Example asserts one inherited rule and Example on the concrete child and separate assumption indexing.",
+          "reason": "Confirmed at 3818ccb: cea6125..3818ccb added three gate-new-errors tests and Examples, reworded that rule, gave each run of one gate-state test its own profile file, and moved the self-check install to 1.1.0; no source file changed. Previous finding still holds: The diamond Example asserts one inherited rule and Example on the concrete child and separate assumption indexing.",
           "evidence": "test/gherkin.test.ts:157; test/gherkin.test.ts:176",
           "suggestedChange": null
         },
         {
           "invariant": "gherkin-compatibility",
           "assessment": "adequate",
-          "reason": "Confirmed at cea6125: 48772ea..cea6125 changed only gate tests, the compatibility test's bound on concurrent processes, and two Examples of the gate rules in the shared design prose; no source file changed. Previous finding still holds: The pinned legacy comparison checks equal JSON diagnostics and unchanged recorded review bytes.",
+          "reason": "Confirmed at 3818ccb: cea6125..3818ccb added three gate-new-errors tests and Examples, reworded that rule, gave each run of one gate-state test its own profile file, and moved the self-check install to 1.1.0; no source file changed. Previous finding still holds: The pinned legacy comparison checks equal JSON diagnostics and unchanged recorded review bytes.",
           "evidence": "test/gherkin.test.ts:223",
           "suggestedChange": null
         },
         {
           "invariant": "example-links",
           "assessment": "adequate",
-          "reason": "Confirmed at cea6125: 48772ea..cea6125 changed only gate tests, the compatibility test's bound on concurrent processes, and two Examples of the gate rules in the shared design prose; no source file changed. Previous finding still holds: The Example starts with a valid title link and independently makes the test skipped, todo, empty, import-broken or tagged only for another rule; each loses its Example link.",
+          "reason": "Confirmed at 3818ccb: cea6125..3818ccb added three gate-new-errors tests and Examples, reworded that rule, gave each run of one gate-state test its own profile file, and moved the self-check install to 1.1.0; no source file changed. Previous finding still holds: The Example starts with a valid title link and independently makes the test skipped, todo, empty, import-broken or tagged only for another rule; each loses its Example link.",
           "evidence": "test/gherkin-review.test.ts:86",
           "suggestedChange": null
         },
         {
           "invariant": "example-templates",
           "assessment": "adequate",
-          "reason": "Confirmed at cea6125: 48772ea..cea6125 changed only gate tests, the compatibility test's bound on concurrent processes, and two Examples of the gate rules in the shared design prose; no source file changed. Previous finding still holds: The Example compares outline placeholders with table-test templates and literal titles, including percent and dollar placeholders and ordinary punctuation.",
+          "reason": "Confirmed at 3818ccb: cea6125..3818ccb added three gate-new-errors tests and Examples, reworded that rule, gave each run of one gate-state test its own profile file, and moved the self-check install to 1.1.0; no source file changed. Previous finding still holds: The Example compares outline placeholders with table-test templates and literal titles, including percent and dollar placeholders and ordinary punctuation.",
           "evidence": "test/gherkin-review.test.ts:60",
           "suggestedChange": null
         },
         {
           "invariant": "example-policy",
           "assessment": "adequate",
-          "reason": "Confirmed at cea6125: 48772ea..cea6125 changed only gate tests, the compatibility test's bound on concurrent processes, and two Examples of the gate rules in the shared design prose; no source file changed. Previous finding still holds: The Example checks the same missing inherited Example link under require, warn and off.",
+          "reason": "Confirmed at 3818ccb: cea6125..3818ccb added three gate-new-errors tests and Examples, reworded that rule, gave each run of one gate-state test its own profile file, and moved the self-check install to 1.1.0; no source file changed. Previous finding still holds: The Example checks the same missing inherited Example link under require, warn and off.",
           "evidence": "test/gherkin-review.test.ts:38",
           "suggestedChange": null
         },
         {
           "invariant": "gherkin-review-material",
           "assessment": "adequate",
-          "reason": "Confirmed at cea6125: 48772ea..cea6125 changed only gate tests, the compatibility test's bound on concurrent processes, and two Examples of the gate rules in the shared design prose; no source file changed. Previous finding still holds: The Example records current reviews and separately edits Feature context, Background, assumptions, glossary and other prose.",
+          "reason": "Confirmed at 3818ccb: cea6125..3818ccb added three gate-new-errors tests and Examples, reworded that rule, gave each run of one gate-state test its own profile file, and moved the self-check install to 1.1.0; no source file changed. Previous finding still holds: The Example records current reviews and separately edits Feature context, Background, assumptions, glossary and other prose.",
           "evidence": "test/gherkin-review.test.ts:141",
           "suggestedChange": null
         },
         {
           "invariant": "gherkin-review-touched",
           "assessment": "adequate",
-          "reason": "Confirmed at cea6125: 48772ea..cea6125 changed only gate tests, the compatibility test's bound on concurrent processes, and two Examples of the gate rules in the shared design prose; no source file changed. Previous finding still holds: The Example edits only one Example step and asserts exact touched sets: its carrier marks that rule, while other contracts sharing the file have empty sets.",
+          "reason": "Confirmed at 3818ccb: cea6125..3818ccb added three gate-new-errors tests and Examples, reworded that rule, gave each run of one gate-state test its own profile file, and moved the self-check install to 1.1.0; no source file changed. Previous finding still holds: The Example edits only one Example step and asserts exact touched sets: its carrier marks that rule, while other contracts sharing the file have empty sets.",
           "evidence": "test/gherkin-review.test.ts:122; test/gherkin-review.test.ts:141; src/review.ts:503",
           "suggestedChange": null
         },
         {
           "invariant": "gherkin-review-packet",
           "assessment": "adequate",
-          "reason": "Confirmed at cea6125: 48772ea..cea6125 changed only gate tests, the compatibility test's bound on concurrent processes, and two Examples of the gate rules in the shared design prose; no source file changed. Previous finding still holds: The Example compares verbatim authored Example content, linked test identities, unlinked Examples and unmatched tests after a test rename.",
+          "reason": "Confirmed at 3818ccb: cea6125..3818ccb added three gate-new-errors tests and Examples, reworded that rule, gave each run of one gate-state test its own profile file, and moved the self-check install to 1.1.0; no source file changed. Previous finding still holds: The Example compares verbatim authored Example content, linked test identities, unlinked Examples and unmatched tests after a test rename.",
           "evidence": "test/gherkin-review.test.ts:177",
           "suggestedChange": null
         },
         {
           "invariant": "lint-history",
           "assessment": "adequate",
-          "reason": "Confirmed at cea6125: 48772ea..cea6125 changed only gate tests, the compatibility test's bound on concurrent processes, and two Examples of the gate rules in the shared design prose; no source file changed. Previous finding still holds: The Example explicitly excludes business dates and historical text inside cases, tables and doc strings.",
+          "reason": "Confirmed at 3818ccb: cea6125..3818ccb added three gate-new-errors tests and Examples, reworded that rule, gave each run of one gate-state test its own profile file, and moved the self-check install to 1.1.0; no source file changed. Previous finding still holds: The Example explicitly excludes business dates and historical text inside cases, tables and doc strings.",
           "evidence": "test/lint.test.ts:32",
           "suggestedChange": null
         },
         {
           "invariant": "lint-questions",
           "assessment": "adequate",
-          "reason": "Confirmed at cea6125: 48772ea..cea6125 changed only gate tests, the compatibility test's bound on concurrent processes, and two Examples of the gate rules in the shared design prose; no source file changed. Previous finding still holds: The Example configures a matching history pattern, suppresses or disables the settled-question diagnostic and asserts the status never reappears as history.",
+          "reason": "Confirmed at 3818ccb: cea6125..3818ccb added three gate-new-errors tests and Examples, reworded that rule, gave each run of one gate-state test its own profile file, and moved the self-check install to 1.1.0; no source file changed. Previous finding still holds: The Example configures a matching history pattern, suppresses or disables the settled-question diagnostic and asserts the status never reappears as history.",
           "evidence": "test/lint.test.ts:107",
           "suggestedChange": null
         },
         {
           "invariant": "lint-numbering",
           "assessment": "adequate",
-          "reason": "Confirmed at cea6125: 48772ea..cea6125 changed only gate tests, the compatibility test's bound on concurrent processes, and two Examples of the gate rules in the shared design prose; no source file changed. Previous finding still holds: The Example exercises skipped, zero and suffixed item numbers and checks authored locations, then verifies consecutive Business rules and Open questions pass.",
+          "reason": "Confirmed at 3818ccb: cea6125..3818ccb added three gate-new-errors tests and Examples, reworded that rule, gave each run of one gate-state test its own profile file, and moved the self-check install to 1.1.0; no source file changed. Previous finding still holds: The Example exercises skipped, zero and suffixed item numbers and checks authored locations, then verifies consecutive Business rules and Open questions pass.",
           "evidence": "test/lint.test.ts:44",
           "suggestedChange": null
         },
         {
           "invariant": "lint-size",
           "assessment": "adequate",
-          "reason": "Confirmed at cea6125: 48772ea..cea6125 changed only gate tests, the compatibility test's bound on concurrent processes, and two Examples of the gate rules in the shared design prose; no source file changed. Previous finding still holds: The Example sets explicit limits around a family and concrete child containing both authored formats, asserting only exceeded contract/member/rule limits.",
+          "reason": "Confirmed at 3818ccb: cea6125..3818ccb added three gate-new-errors tests and Examples, reworded that rule, gave each run of one gate-state test its own profile file, and moved the self-check install to 1.1.0; no source file changed. Previous finding still holds: The Example sets explicit limits around a family and concrete child containing both authored formats, asserting only exceeded contract/member/rule limits.",
           "evidence": "test/lint.test.ts:72",
           "suggestedChange": null
         },
         {
           "invariant": "lint-references",
           "assessment": "adequate",
-          "reason": "Confirmed at cea6125: 48772ea..cea6125 changed only gate tests, the compatibility test's bound on concurrent processes, and two Examples of the gate rules in the shared design prose; no source file changed. Previous finding still holds: The Example checks every number in singular and plural citations, including lists with unrelated trailing parenthetical text.",
+          "reason": "Confirmed at 3818ccb: cea6125..3818ccb added three gate-new-errors tests and Examples, reworded that rule, gave each run of one gate-state test its own profile file, and moved the self-check install to 1.1.0; no source file changed. Previous finding still holds: The Example checks every number in singular and plural citations, including lists with unrelated trailing parenthetical text.",
           "evidence": "test/lint.test.ts:120",
           "suggestedChange": null
         },
         {
           "invariant": "lint-types",
           "assessment": "adequate",
-          "reason": "Confirmed at cea6125: 48772ea..cea6125 changed only gate tests, the compatibility test's bound on concurrent processes, and two Examples of the gate rules in the shared design prose; no source file changed. Previous finding still holds: The Example requires one duplicate-type finding with all three cross-module locations, then verifies same-module repeats and distinct names do not warn.",
+          "reason": "Confirmed at 3818ccb: cea6125..3818ccb added three gate-new-errors tests and Examples, reworded that rule, gave each run of one gate-state test its own profile file, and moved the self-check install to 1.1.0; no source file changed. Previous finding still holds: The Example requires one duplicate-type finding with all three cross-module locations, then verifies same-module repeats and distinct names do not warn.",
           "evidence": "test/lint.test.ts:135",
           "suggestedChange": null
         },
         {
           "invariant": "lint-suppressions",
           "assessment": "adequate",
-          "reason": "Confirmed at cea6125: 48772ea..cea6125 changed only gate tests, the compatibility test's bound on concurrent processes, and two Examples of the gate rules in the shared design prose; no source file changed. Previous finding still holds: The Example puts a reasoned directive before one historical prose block and asserts that only its named code in that block disappears.",
+          "reason": "Confirmed at 3818ccb: cea6125..3818ccb added three gate-new-errors tests and Examples, reworded that rule, gave each run of one gate-state test its own profile file, and moved the self-check install to 1.1.0; no source file changed. Previous finding still holds: The Example puts a reasoned directive before one historical prose block and asserts that only its named code in that block disappears.",
           "evidence": "test/lint.test.ts:149",
           "suggestedChange": null
         },
         {
           "invariant": "lint-suppression-audit",
           "assessment": "adequate",
-          "reason": "Confirmed at cea6125: 48772ea..cea6125 changed only gate tests, the compatibility test's bound on concurrent processes, and two Examples of the gate rules in the shared design prose; no source file changed. Previous finding still holds: The Example checks unused directives, whitespace-only reasons and attempts to suppress structural diagnostics.",
+          "reason": "Confirmed at 3818ccb: cea6125..3818ccb added three gate-new-errors tests and Examples, reworded that rule, gave each run of one gate-state test its own profile file, and moved the self-check install to 1.1.0; no source file changed. Previous finding still holds: The Example checks unused directives, whitespace-only reasons and attempts to suppress structural diagnostics.",
           "evidence": "test/lint.test.ts:149",
           "suggestedChange": null
         },
         {
           "invariant": "lint-policy",
           "assessment": "adequate",
-          "reason": "Confirmed at cea6125: 48772ea..cea6125 changed only gate tests, the compatibility test's bound on concurrent processes, and two Examples of the gate rules in the shared design prose; no source file changed. Previous finding still holds: The Example combines structural findings with lint warnings and checks full-check ordering, diagnostic limits and the default gate.",
+          "reason": "Confirmed at 3818ccb: cea6125..3818ccb added three gate-new-errors tests and Examples, reworded that rule, gave each run of one gate-state test its own profile file, and moved the self-check install to 1.1.0; no source file changed. Previous finding still holds: The Example combines structural findings with lint warnings and checks full-check ordering, diagnostic limits and the default gate.",
           "evidence": "test/lint.test.ts:204; test/lint.test.ts:230",
           "suggestedChange": null
         },
         {
           "invariant": "lint-phase",
           "assessment": "adequate",
-          "reason": "Confirmed at cea6125: 48772ea..cea6125 changed only gate tests, the compatibility test's bound on concurrent processes, and two Examples of the gate rules in the shared design prose; no source file changed. Previous finding still holds: The Example supplies broken tsconfig, implementations, tests, locks and review records while retaining a valid design.",
+          "reason": "Confirmed at 3818ccb: cea6125..3818ccb added three gate-new-errors tests and Examples, reworded that rule, gave each run of one gate-state test its own profile file, and moved the self-check install to 1.1.0; no source file changed. Previous finding still holds: The Example supplies broken tsconfig, implementations, tests, locks and review records while retaining a valid design.",
           "evidence": "test/lint.test.ts:186",
           "suggestedChange": null
         },
         {
           "invariant": "migrate-preserves",
           "assessment": "adequate",
-          "reason": "Confirmed at cea6125: 48772ea..cea6125 changed only gate tests, the compatibility test's bound on concurrent processes, and two Examples of the gate rules in the shared design prose; no source file changed. Previous finding still holds: The Example compares parsed carrier/id/sentence tuples for multiple contracts, methods and multiline promises.",
+          "reason": "Confirmed at 3818ccb: cea6125..3818ccb added three gate-new-errors tests and Examples, reworded that rule, gave each run of one gate-state test its own profile file, and moved the self-check install to 1.1.0; no source file changed. Previous finding still holds: The Example compares parsed carrier/id/sentence tuples for multiple contracts, methods and multiline promises.",
           "evidence": "test/migrate.test.ts:23; test/migrate.test.ts:213",
           "suggestedChange": null
         },
         {
           "invariant": "migrate-layout",
           "assessment": "adequate",
-          "reason": "Confirmed at cea6125: 48772ea..cea6125 changed only gate tests, the compatibility test's bound on concurrent processes, and two Examples of the gate rules in the shared design prose; no source file changed. Previous finding still holds: The Example independently checks H1/Feature placement, one retained copy of prose, CRLF/BOM handling and a title-only Feature.",
+          "reason": "Confirmed at 3818ccb: cea6125..3818ccb added three gate-new-errors tests and Examples, reworded that rule, gave each run of one gate-state test its own profile file, and moved the self-check install to 1.1.0; no source file changed. Previous finding still holds: The Example independently checks H1/Feature placement, one retained copy of prose, CRLF/BOM handling and a title-only Feature.",
           "evidence": "test/migrate.test.ts:81",
           "suggestedChange": null
         },
         {
           "invariant": "migrate-mixed",
           "assessment": "adequate",
-          "reason": "Confirmed at cea6125: 48772ea..cea6125 changed only gate tests, the compatibility test's bound on concurrent processes, and two Examples of the gate rules in the shared design prose; no source file changed. Previous finding still holds: The Example compares the original Gherkin prefix and retained descriptions, unrelated tags and Open questions, while checking converted rule tuples.",
+          "reason": "Confirmed at 3818ccb: cea6125..3818ccb added three gate-new-errors tests and Examples, reworded that rule, gave each run of one gate-state test its own profile file, and moved the self-check install to 1.1.0; no source file changed. Previous finding still holds: The Example compares the original Gherkin prefix and retained descriptions, unrelated tags and Open questions, while checking converted rule tuples.",
           "evidence": "test/migrate.test.ts:23",
           "suggestedChange": null
         },
         {
           "invariant": "migrate-drafts",
           "assessment": "adequate",
-          "reason": "Confirmed at cea6125: 48772ea..cea6125 changed only gate tests, the compatibility test's bound on concurrent processes, and two Examples of the gate rules in the shared design prose; no source file changed. Previous finding still holds: The Example snapshots active designs, code, tests, locks and reviews before migration and activation.",
+          "reason": "Confirmed at 3818ccb: cea6125..3818ccb added three gate-new-errors tests and Examples, reworded that rule, gave each run of one gate-state test its own profile file, and moved the self-check install to 1.1.0; no source file changed. Previous finding still holds: The Example snapshots active designs, code, tests, locks and reviews before migration and activation.",
           "evidence": "test/migrate.test.ts:186",
           "suggestedChange": null
         },
         {
           "invariant": "migrate-conflict",
           "assessment": "adequate",
-          "reason": "Confirmed at cea6125: 48772ea..cea6125 changed only gate tests, the compatibility test's bound on concurrent processes, and two Examples of the gate rules in the shared design prose; no source file changed. Previous finding still holds: The linked fixtures pre-create or edit migration destinations, introduce incompatible source content and simulate a source change during preparation.",
+          "reason": "Confirmed at 3818ccb: cea6125..3818ccb added three gate-new-errors tests and Examples, reworded that rule, gave each run of one gate-state test its own profile file, and moved the self-check install to 1.1.0; no source file changed. Previous finding still holds: The linked fixtures pre-create or edit migration destinations, introduce incompatible source content and simulate a source change during preparation.",
           "evidence": "test/migrate.test.ts:118; test/migrate.test.ts:226",
           "suggestedChange": null
         },
         {
           "invariant": "migrate-repeat",
           "assessment": "adequate",
-          "reason": "Confirmed at cea6125: 48772ea..cea6125 changed only gate tests, the compatibility test's bound on concurrent processes, and two Examples of the gate rules in the shared design prose; no source file changed. Previous finding still holds: After generating a multi-contract draft, the Example reruns migration on the same source and requires unchanged status and an identical filesystem snapshot.",
+          "reason": "Confirmed at 3818ccb: cea6125..3818ccb added three gate-new-errors tests and Examples, reworded that rule, gave each run of one gate-state test its own profile file, and moved the self-check install to 1.1.0; no source file changed. Previous finding still holds: After generating a multi-contract draft, the Example reruns migration on the same source and requires unchanged status and an identical filesystem snapshot.",
           "evidence": "test/migrate.test.ts:23",
           "suggestedChange": null
         },
         {
           "invariant": "migrate-preview",
           "assessment": "adequate",
-          "reason": "Confirmed at cea6125: 48772ea..cea6125 changed only gate tests, the compatibility test's bound on concurrent processes, and two Examples of the gate rules in the shared design prose; no source file changed. Previous finding still holds: The Example runs dry-run twice, compares identical previews and checks the entire project snapshot remains unchanged.",
+          "reason": "Confirmed at 3818ccb: cea6125..3818ccb added three gate-new-errors tests and Examples, reworded that rule, gave each run of one gate-state test its own profile file, and moved the self-check install to 1.1.0; no source file changed. Previous finding still holds: The Example runs dry-run twice, compares identical previews and checks the entire project snapshot remains unchanged.",
           "evidence": "test/migrate.test.ts:81",
           "suggestedChange": null
         },
         {
           "invariant": "graph-relations",
           "assessment": "adequate",
-          "reason": "Confirmed at cea6125: 48772ea..cea6125 changed only gate tests, the compatibility test's bound on concurrent processes, and two Examples of the gate rules in the shared design prose; no source file changed. Previous finding still holds: The Example asserts the complete independent set of uses, inheritance and module-import edges, node kinds and source locations.",
+          "reason": "Confirmed at 3818ccb: cea6125..3818ccb added three gate-new-errors tests and Examples, reworded that rule, gave each run of one gate-state test its own profile file, and moved the self-check install to 1.1.0; no source file changed. Previous finding still holds: The Example asserts the complete independent set of uses, inheritance and module-import edges, node kinds and source locations.",
           "evidence": "test/graph-command.test.ts:20",
           "suggestedChange": null
         },
         {
           "invariant": "graph-traversal",
           "assessment": "adequate",
-          "reason": "Confirmed at cea6125: 48772ea..cea6125 changed only gate tests, the compatibility test's bound on concurrent processes, and two Examples of the gate rules in the shared design prose; no source file changed. Previous finding still holds: The Example asserts exact edge sets for depth zero, forward depth one and reverse depths one and two, plus unbounded equivalence.",
+          "reason": "Confirmed at 3818ccb: cea6125..3818ccb added three gate-new-errors tests and Examples, reworded that rule, gave each run of one gate-state test its own profile file, and moved the self-check install to 1.1.0; no source file changed. Previous finding still holds: The Example asserts exact edge sets for depth zero, forward depth one and reverse depths one and two, plus unbounded equivalence.",
           "evidence": "test/graph-command.test.ts:34",
           "suggestedChange": null
         },
         {
           "invariant": "graph-output",
           "assessment": "adequate",
-          "reason": "Confirmed at cea6125: 48772ea..cea6125 changed only gate tests, the compatibility test's bound on concurrent processes, and two Examples of the gate rules in the shared design prose; no source file changed. Previous finding still holds: The Example compares JSON across both compilers and repeated calls, checks text edge counts and exact Mermaid edges derived from node identities.",
+          "reason": "Confirmed at 3818ccb: cea6125..3818ccb added three gate-new-errors tests and Examples, reworded that rule, gave each run of one gate-state test its own profile file, and moved the self-check install to 1.1.0; no source file changed. Previous finding still holds: The Example compares JSON across both compilers and repeated calls, checks text edge counts and exact Mermaid edges derived from node identities.",
           "evidence": "test/graph-command.test.ts:47; test/graph-command.test.ts:20",
           "suggestedChange": null
         },
         {
           "invariant": "package-instances",
           "assessment": "adequate",
-          "reason": "Confirmed at cea6125: 48772ea..cea6125 changed only gate tests, the compatibility test's bound on concurrent processes, and two Examples of the gate rules in the shared design prose; no source file changed. Previous finding still holds: The Example admits an explicit installed generic class and independently rejects changed class arguments, added or overridden project members and authored signature drift on both compilers.",
+          "reason": "Confirmed at 3818ccb: cea6125..3818ccb added three gate-new-errors tests and Examples, reworded that rule, gave each run of one gate-state test its own profile file, and moved the self-check install to 1.1.0; no source file changed. Previous finding still holds: The Example admits an explicit installed generic class and independently rejects changed class arguments, added or overridden project members and authored signature drift on both compilers.",
           "evidence": "test/contract-boundaries.test.ts:96",
           "suggestedChange": null
         },
         {
           "invariant": "project-vocabulary",
           "assessment": "adequate",
-          "reason": "Confirmed at cea6125: 48772ea..cea6125 changed only gate tests, the compatibility test's bound on concurrent processes, and two Examples of the gate rules in the shared design prose; no source file changed. Previous finding still holds: this change does not alter vocabulary selection; designated project vocabulary is selected in source-value mode, which the shared walk keys separately, and its value-initializer dependencies reach the review material as before. The Example inspects the designated project alias in the review packet; the resolver and design-phase tests of test/package-traversal.test.ts (line numbers moved by the new tests) still compare shared and unshared selections of `Shape` (inferred from src/schema.ts) and `Plain` and assert src/schema.ts among the accepted files, and the new constructs corpus adds destructured project exports whose types come from value initializers (src/destr.ts) compared…",
+          "reason": "Confirmed at 3818ccb: cea6125..3818ccb added three gate-new-errors tests and Examples, reworded that rule, gave each run of one gate-state test its own profile file, and moved the self-check install to 1.1.0; no source file changed. Previous finding still holds: this change does not alter vocabulary selection; designated project vocabulary is selected in source-value mode, which the shared walk keys separately, and its value-initializer dependencies reach the review material as before. The Example inspects the designated project alias in the review packet; the resolver and design-phase tests of test/package-traversal.test.ts (line numbers moved by the new tests) still compare shared and unshared selections of `Shape` (inferred from src/schema.ts) and `Plain` and assert src/schema.ts among the accepted files, and the new constructs corpus adds destructured project exports whose types come from value initializers (src/destr.ts) compared…",
           "evidence": "test/contract-boundaries.test.ts:152; test/project-vocabulary-family.test.ts:38; test/project-vocabulary-family.test.ts:59; test/compiler-cache.test.ts:88; test/package-traversal.test.ts:363-387; test/package-traversal.test.ts:406-434; test/package-traversal.test.ts:299-328",
           "suggestedChange": null
         },
         {
           "invariant": "package-types",
           "assessment": "adequate",
-          "reason": "Confirmed at cea6125: 48772ea..cea6125 changed only gate tests, the compatibility test's bound on concurrent processes, and two Examples of the gate rules in the shared design prose; no source file changed. Previous finding still holds: Judged afresh: the previous finding's suggestion is now carried out — the shared walk is compared with an oracle that runs every selection on a fresh program of its own (own overlay, source files, resolution caches and checker; nothing shared with the shared run), over every ordered pair of selections and over a second corpus of constructs, so a dependence on the order of earlier queries or on a branch the first corpus missed would show. The first test compares every field of every selection (declarations with order and positions, files, global files, routes, unresolved names) on TS 6 and TS 5 in forward, reverse and repeated orders and now asserts, through maps that observe the lists…",
+          "reason": "Confirmed at 3818ccb: cea6125..3818ccb added three gate-new-errors tests and Examples, reworded that rule, gave each run of one gate-state test its own profile file, and moved the self-check install to 1.1.0; no source file changed. Previous finding still holds: Judged afresh: the previous finding's suggestion is now carried out — the shared walk is compared with an oracle that runs every selection on a fresh program of its own (own overlay, source files, resolution caches and checker; nothing shared with the shared run), over every ordered pair of selections and over a second corpus of constructs, so a dependence on the order of earlier queries or on a branch the first corpus missed would show. The first test compares every field of every selection (declarations with order and positions, files, global files, routes, unresolved names) on TS 6 and TS 5 in forward, reverse and repeated orders and now asserts, through maps that observe the lists…",
           "evidence": "test/package-traversal.test.ts:273-295; test/package-traversal.test.ts:299-328; test/package-traversal.test.ts:332-359; test/package-traversal.test.ts:363-387; test/package-traversal.test.ts:406-434; test/package-traversal.test.ts:438-460; test/contract-boundaries.test.ts:152; test/package-skip-libcheck.test.ts:39; test/package-skip-libcheck.test.ts:106; test/package-project-globals.test.ts:28",
           "suggestedChange": "The admitted stack-depth limit (a straight chain of several hundred declarations overflows the recursive walk and the CLI exits 2 with an internal error, docs/reference.md Implementation notes) still has no diagnostic of its own and no test at the failing depth; the chain test pins 150 links only. In the pairs test the checker is shared by all pairs (only the traversal maps are per pair), which the fresh-program oracle compensates for; a comment saying so would help the next reader."
         },
         {
           "invariant": "test-linkage",
           "assessment": "adequate",
-          "reason": "Confirmed at cea6125: 48772ea..cea6125 changed only gate tests, the compatibility test's bound on concurrent processes, and two Examples of the gate rules in the shared design prose; no source file changed. Previous finding still holds: The Example asserts explicit skip/todo and suite-level skips retain linkage with inactive statuses and no inactive-test warning.",
+          "reason": "Confirmed at 3818ccb: cea6125..3818ccb added three gate-new-errors tests and Examples, reworded that rule, gave each run of one gate-state test its own profile file, and moved the self-check install to 1.1.0; no source file changed. Previous finding still holds: The Example asserts explicit skip/todo and suite-level skips retain linkage with inactive statuses and no inactive-test warning.",
           "evidence": "test/node-test.test.ts:187; test/test-imports.test.ts:22; test/vitest.test.ts:24",
           "suggestedChange": null
         },
         {
           "invariant": "exit-codes",
           "assessment": "adequate",
-          "reason": "Confirmed at cea6125: 48772ea..cea6125 changed only gate tests, the compatibility test's bound on concurrent processes, and two Examples of the gate rules in the shared design prose; no source file changed. Previous finding still holds: the linked tests in test/check.test.ts changed only in the file's imports (assertSameOutput for the new not-examined tests); their bodies are as reviewed and still assert exit 1 with ok false for a design error, 0 with warnings only, and 2 for configuration and environment problems. Neither the report order nor the narrowed null count touches the exit code: the new cells assert code 1 for E_DESIGN_CYCLE and E_RULE_UNBOUND (check.test.ts:463, 480) and equal status with 1.0.1 under the reorder (max-diagnostics.test.ts:233, compat sameButReviewOrder).",
+          "reason": "Confirmed at 3818ccb: cea6125..3818ccb added three gate-new-errors tests and Examples, reworded that rule, gave each run of one gate-state test its own profile file, and moved the self-check install to 1.1.0; no source file changed. Previous finding still holds: the linked tests in test/check.test.ts changed only in the file's imports (assertSameOutput for the new not-examined tests); their bodies are as reviewed and still assert exit 1 with ok false for a design error, 0 with warnings only, and 2 for configuration and environment problems. Neither the report order nor the narrowed null count touches the exit code: the new cells assert code 1 for E_DESIGN_CYCLE and E_RULE_UNBOUND (check.test.ts:463, 480) and equal status with 1.0.1 under the reorder (max-diagnostics.test.ts:233, compat sameButReviewOrder).",
           "evidence": "test/check.test.ts:119-143; test/check.test.ts:147-162; test/check.test.ts:286; test/cli.test.ts:30",
           "suggestedChange": null
         },
         {
           "invariant": "diagnostic-line",
           "assessment": "adequate",
-          "reason": "Confirmed at cea6125: 48772ea..cea6125 changed only gate tests, the compatibility test's bound on concurrent processes, and two Examples of the gate rules in the shared design prose; no source file changed. Previous finding still holds: the format of a diagnostic line did not change; only its place in the list did. test/check.test.ts:119 still asserts the exact `CODE: what (file:line:column)` line with its indented related line, and the new text-order assertions (max-diagnostics.test.ts:133, 185, 233) compare whole lines, so a format change would also fail them.",
+          "reason": "Confirmed at 3818ccb: cea6125..3818ccb added three gate-new-errors tests and Examples, reworded that rule, gave each run of one gate-state test its own profile file, and moved the self-check install to 1.1.0; no source file changed. Previous finding still holds: the format of a diagnostic line did not change; only its place in the list did. test/check.test.ts:119 still asserts the exact `CODE: what (file:line:column)` line with its indented related line, and the new text-order assertions (max-diagnostics.test.ts:133, 185, 233) compare whole lines, so a format change would also fail them.",
           "evidence": "test/check.test.ts:135-141; test/diagnostic-groups.test.ts:202-230; test/draft.test.ts:297",
           "suggestedChange": null
         },
         {
           "invariant": "diagnostic-groups",
           "assessment": "adequate",
-          "reason": "Confirmed at cea6125: 48772ea..cea6125 changed only gate tests, the compatibility test's bound on concurrent processes, and two Examples of the gate rules in the shared design prose; no source file changed. Previous finding still holds: grouping (src/report.ts groupDiagnostics) is unchanged; the two linked tests that changed did so only through the shared rank model (review errors now rank after other errors), and still assert one head line per proven-cause group with every member's subject and contract place, separate review blockers with their own blocks, JSON keeping individual diagnostics, and groups only of one code, severity and cause id (test/diagnostic-groups.test.ts:303). A group therefore has one code and its rank is its code's.",
+          "reason": "Confirmed at 3818ccb: cea6125..3818ccb added three gate-new-errors tests and Examples, reworded that rule, gave each run of one gate-state test its own profile file, and moved the self-check install to 1.1.0; no source file changed. Previous finding still holds: grouping (src/report.ts groupDiagnostics) is unchanged; the two linked tests that changed did so only through the shared rank model (review errors now rank after other errors), and still assert one head line per proven-cause group with every member's subject and contract place, separate review blockers with their own blocks, JSON keeping individual diagnostics, and groups only of one code, severity and cause id (test/diagnostic-groups.test.ts:303). A group therefore has one code and its rank is its code's.",
           "evidence": "test/diagnostic-groups.test.ts:202-245; test/diagnostic-groups.test.ts:256-292; test/diagnostic-groups.test.ts:303-315",
           "suggestedChange": null
         },
         {
           "invariant": "check-limit",
           "assessment": "adequate",
-          "reason": "Confirmed at cea6125: 48772ea..cea6125 changed only gate tests, the compatibility test's bound on concurrent processes, and two Examples of the gate rules in the shared design prose; no source file changed. Previous finding still holds: Judged afresh: the order and every limit are pinned and the comparisons with 1.0.1 are now bytes. test/max-diagnostics.test.ts:133 and :185 assert the full order and each limit as its prefix in text, JSON and the gate; :203 the weak finding under a limit of one; :233 compares with jsonWithReviewErrorsAfterOthers (re-serialisation of 1.0.1 proven byte-exact first) and asserts something moved; :250 a synthetic report with warnings among and after the reviews at every limit. Mutations moving a warning, moving the reviews to the very end, keeping the old order, or changing JSON key order or indentation each fail.",
+          "reason": "Confirmed at 3818ccb: cea6125..3818ccb added three gate-new-errors tests and Examples, reworded that rule, gave each run of one gate-state test its own profile file, and moved the self-check install to 1.1.0; no source file changed. Previous finding still holds: Judged afresh: the order and every limit are pinned and the comparisons with 1.0.1 are now bytes. test/max-diagnostics.test.ts:133 and :185 assert the full order and each limit as its prefix in text, JSON and the gate; :203 the weak finding under a limit of one; :233 compares with jsonWithReviewErrorsAfterOthers (re-serialisation of 1.0.1 proven byte-exact first) and asserts something moved; :250 a synthetic report with warnings among and after the reviews at every limit. Mutations moving a warning, moving the reviews to the very end, keeping the old order, or changing JSON key order or indentation each fail.",
           "evidence": "test/max-diagnostics.test.ts:133-166; test/max-diagnostics.test.ts:185-201; test/max-diagnostics.test.ts:203-231; test/max-diagnostics.test.ts:233-248; test/max-diagnostics.test.ts:250-275",
           "suggestedChange": null
         },
         {
           "invariant": "not-examined",
           "assessment": "adequate",
-          "reason": "Confirmed at cea6125: 48772ea..cea6125 changed only gate tests, the compatibility test's bound on concurrent processes, and two Examples of the gate rules in the shared design prose; no source file changed. Previous finding still holds: Judged afresh, the previous weak clause is closed: test/check.test.ts:504 puts a class with an invariant, a declared class and an enum a Gherkin rule names, a declared function with an invariant and a declared variable a rule names beside a contract with one invariant, asserts the count null and `invariants not checked` in text and JSON and the design phase, and 2 once each is an interface; reverting the declarations to interfaces and aliases only fails it. The earlier clauses stay pinned by :469 (no marker, two markers, a rule naming an unmarked interface, invariants of its own, the plain unmarked case equal to 1.0.1) and :539 (the @data chain, the unresolvable base), each with a mutation that fails. The rule now carries the qualification for an invariant rejected with its own diagnostic. Left out on purpose and documented: `export default` and `export =`; an anonymous `export default class` with @contract and an @invariant still prints 1 where naming it as an interface gives 2.",
+          "reason": "Confirmed at 3818ccb: cea6125..3818ccb added three gate-new-errors tests and Examples, reworded that rule, gave each run of one gate-state test its own profile file, and moved the self-check install to 1.1.0; no source file changed. Previous finding still holds: Judged afresh, the previous weak clause is closed: test/check.test.ts:504 puts a class with an invariant, a declared class and an enum a Gherkin rule names, a declared function with an invariant and a declared variable a rule names beside a contract with one invariant, asserts the count null and `invariants not checked` in text and JSON and the design phase, and 2 once each is an interface; reverting the declarations to interfaces and aliases only fails it. The earlier clauses stay pinned by :469 (no marker, two markers, a rule naming an unmarked interface, invariants of its own, the plain unmarked case equal to 1.0.1) and :539 (the @data chain, the unresolvable base), each with a mutation that fails. The rule now carries the qualification for an invariant rejected with its own diagnostic. Left out on purpose and documented: `export default` and `export =`; an anonymous `export default class` with @contract and an @invariant still prints 1 where naming it as an interface gives 2.",
           "evidence": "test/check.test.ts:469-500; test/check.test.ts:504-537; src/design-phase.ts:211-232",
           "suggestedChange": "Optionally treat `@invariant` in the text of an anonymous default-exported declaration as open too."
         },
         {
           "invariant": "review-index",
           "assessment": "adequate",
-          "reason": "Confirmed at cea6125: 48772ea..cea6125 changed only gate tests, the compatibility test's bound on concurrent processes, and two Examples of the gate rules in the shared design prose; no source file changed. Previous finding still holds: The Example connects overlapping changed parts into one deterministic group, preserves private changes and checks executable command arrays.",
+          "reason": "Confirmed at 3818ccb: cea6125..3818ccb added three gate-new-errors tests and Examples, reworded that rule, gave each run of one gate-state test its own profile file, and moved the self-check install to 1.1.0; no source file changed. Previous finding still holds: The Example connects overlapping changed parts into one deterministic group, preserves private changes and checks executable command arrays.",
           "evidence": "test/review-groups.test.ts:11; test/review-index.test.ts:49",
           "suggestedChange": null
         },
         {
           "invariant": "review-packet",
           "assessment": "adequate",
-          "reason": "Confirmed at cea6125: 48772ea..cea6125 changed only gate tests, the compatibility test's bound on concurrent processes, and two Examples of the gate rules in the shared design prose; no source file changed. Previous finding still holds: Judged afresh for the changed sharing tests; confirmed otherwise. Test 103 now also asserts:\n- that the sharing switch really turns sharing off (fewer module-format lookups with it, the same distinct set);\n- that a conditional `imports` specifier asked from an ES module and from a .cts file of the same directory gives each contract its own target, in both orders, with equal dependencies and fingerprints.\nA packet's material therefore still does not depend on what was resolved before. Test 90 compares shared and unshared runs for every contract of the fixtures. 211 bounds reads per input. The other linked tests keep the previous finding: changed and context output without changing fingerprints or touched sets, and complete requirements, selected implementation, affected tests and helpers.",
+          "reason": "Confirmed at 3818ccb: cea6125..3818ccb added three gate-new-errors tests and Examples, reworded that rule, gave each run of one gate-state test its own profile file, and moved the self-check install to 1.1.0; no source file changed. Previous finding still holds: Judged afresh for the changed sharing tests; confirmed otherwise. Test 103 now also asserts:\n- that the sharing switch really turns sharing off (fewer module-format lookups with it, the same distinct set);\n- that a conditional `imports` specifier asked from an ES module and from a .cts file of the same directory gives each contract its own target, in both orders, with equal dependencies and fingerprints.\nA packet's material therefore still does not depend on what was resolved before. Test 90 compares shared and unshared runs for every contract of the fixtures. 211 bounds reads per input. The other linked tests keep the previous finding: changed and context output without changing fingerprints or touched sets, and complete requirements, selected implementation, affected tests and helpers.",
           "evidence": "test/review-resolution-sharing.test.ts:90-101; test/review-resolution-sharing.test.ts:103-147; test/review-resolution-sharing.test.ts:211-285; test/review-context.test.ts:16; test/review-compact.test.ts:9; test/review-scope.test.ts:127; test/review-snapshot.test.ts:11",
           "suggestedChange": null
         },
         {
           "invariant": "review-touched",
           "assessment": "adequate",
-          "reason": "Confirmed at cea6125: 48772ea..cea6125 changed only gate tests, the compatibility test's bound on concurrent processes, and two Examples of the gate rules in the shared design prose; no source file changed. Previous finding still holds: The Example changes only one linked test and asserts affected tests, imports and complete prior findings remain in context.",
+          "reason": "Confirmed at 3818ccb: cea6125..3818ccb added three gate-new-errors tests and Examples, reworded that rule, gave each run of one gate-state test its own profile file, and moved the self-check install to 1.1.0; no source file changed. Previous finding still holds: The Example changes only one linked test and asserts affected tests, imports and complete prior findings remain in context.",
           "evidence": "test/review-context.test.ts:37; test/review-index.test.ts:140",
           "suggestedChange": null
         },
         {
           "invariant": "review-scope-silent",
           "assessment": "adequate",
-          "reason": "Confirmed at cea6125: 48772ea..cea6125 changed only gate tests, the compatibility test's bound on concurrent processes, and two Examples of the gate rules in the shared design prose; no source file changed. Previous finding still holds: The Example follows a dependency symlink outside the root under both review policies and asserts its sentinel never enters packets, fingerprints or records, with no scope-limit diagnostic.",
+          "reason": "Confirmed at 3818ccb: cea6125..3818ccb added three gate-new-errors tests and Examples, reworded that rule, gave each run of one gate-state test its own profile file, and moved the self-check install to 1.1.0; no source file changed. Previous finding still holds: The Example follows a dependency symlink outside the root under both review policies and asserts its sentinel never enters packets, fingerprints or records, with no scope-limit diagnostic.",
           "evidence": "test/review-boundaries.test.ts:42; test/review-boundaries.test.ts:178",
           "suggestedChange": null
         },
         {
           "invariant": "record-refuses",
           "assessment": "adequate",
-          "reason": "Confirmed at cea6125: 48772ea..cea6125 changed only gate tests, the compatibility test's bound on concurrent processes, and two Examples of the gate rules in the shared design prose; no source file changed. Previous finding still holds: The Example makes an in-scope dependency unreadable and requires an incomplete packet, recording refusal and byte-identical existing records.",
+          "reason": "Confirmed at 3818ccb: cea6125..3818ccb added three gate-new-errors tests and Examples, reworded that rule, gave each run of one gate-state test its own profile file, and moved the self-check install to 1.1.0; no source file changed. Previous finding still holds: The Example makes an in-scope dependency unreadable and requires an incomplete packet, recording refusal and byte-identical existing records.",
           "evidence": "test/review-boundaries.test.ts:178; test/review.test.ts:295; src/review-record.ts:311",
           "suggestedChange": null
         },
         {
           "invariant": "review-stale",
           "assessment": "adequate",
-          "reason": "Confirmed at cea6125: the only change to its material is the compatibility test's bound on concurrent processes, which moves the package-types cell (now test/compat.test.ts:646) and leaves its assertions as they were. Test 103 pins Zeta's dependencies and fingerprints in either order with Alpha. The changedWording tests assert the exact packet lines for a project source file, a project declaration file and a package declaration file, beside the check, gate and index lines.",
+          "reason": "Confirmed at 3818ccb: cea6125..3818ccb added three gate-new-errors tests and Examples, reworded that rule, gave each run of one gate-state test its own profile file, and moved the self-check install to 1.1.0; no source file changed. the only change to its material is the compatibility test's bound on concurrent processes, which moves the package-types cell (now test/compat.test.ts:646) and leaves its assertions as they were. Test 103 pins Zeta's dependencies and fingerprints in either order with Alpha. The changedWording tests assert the exact packet lines for a project source file, a project declaration file and a package declaration file, beside the check, gate and index lines.",
           "evidence": "test/review-resolution-sharing.test.ts:103-147; test/package-project-globals.test.ts:139-161; test/package-project-globals.test.ts:165-197; test/compat.test.ts:646; test/review.test.ts:295",
           "suggestedChange": null
         },
         {
           "invariant": "review-code-trivia",
           "assessment": "adequate",
-          "reason": "Confirmed at cea6125: 48772ea..cea6125 changed only gate tests, the compatibility test's bound on concurrent processes, and two Examples of the gate rules in the shared design prose; no source file changed. Previous finding still holds: The Example compares declaration digests after ordinary spacing and significant compiler directives.",
+          "reason": "Confirmed at 3818ccb: cea6125..3818ccb added three gate-new-errors tests and Examples, reworded that rule, gave each run of one gate-state test its own profile file, and moved the self-check install to 1.1.0; no source file changed. Previous finding still holds: The Example compares declaration digests after ordinary spacing and significant compiler directives.",
           "evidence": "test/package-fingerprint-integrity.test.ts:251; test/review-fingerprint.test.ts:12; test/review-fingerprint.test.ts:28; test/review-fingerprint.test.ts:45; test/review-snapshot.test.ts:11",
           "suggestedChange": null
         },
         {
           "invariant": "review-fingerprint-legacy",
           "assessment": "adequate",
-          "reason": "Confirmed at cea6125: 48772ea..cea6125 changed only gate tests, the compatibility test's bound on concurrent processes, and two Examples of the gate rules in the shared design prose; no source file changed. Previous finding still holds: The Example constructs legacy reviews and acceptances and checks current status and unchanged record bytes.",
+          "reason": "Confirmed at 3818ccb: cea6125..3818ccb added three gate-new-errors tests and Examples, reworded that rule, gave each run of one gate-state test its own profile file, and moved the self-check install to 1.1.0; no source file changed. Previous finding still holds: The Example constructs legacy reviews and acceptances and checks current status and unchanged record bytes.",
           "evidence": "test/review-scope.test.ts:193; test/review-snapshot.test.ts:11",
           "suggestedChange": null
         },
         {
           "invariant": "review-dependency-relevant",
           "assessment": "adequate",
-          "reason": "Confirmed at cea6125: 48772ea..cea6125 changed only gate tests, the compatibility test's bound on concurrent processes, and two Examples of the gate rules in the shared design prose; no source file changed. Previous finding still holds: Judged afresh for the changed sharing test; confirmed otherwise. Test 103 asserts the dependency lists of each contract against an oracle of separate runs:\n- Alpha's now includes the esm target of '#internal';\n- Zeta's includes the cjs target.\nThe previous evidence still stands: the selected object field and a referenced initializer change fingerprints on TS5 and TS6.",
+          "reason": "Confirmed at 3818ccb: cea6125..3818ccb added three gate-new-errors tests and Examples, reworded that rule, gave each run of one gate-state test its own profile file, and moved the self-check install to 1.1.0; no source file changed. Previous finding still holds: Judged afresh for the changed sharing test; confirmed otherwise. Test 103 asserts the dependency lists of each contract against an oracle of separate runs:\n- Alpha's now includes the esm target of '#internal';\n- Zeta's includes the cjs target.\nThe previous evidence still stands: the selected object field and a referenced initializer change fingerprints on TS5 and TS6.",
           "evidence": "test/review-resolution-sharing.test.ts:103-147; test/review-members.test.ts:17; test/review-members.test.ts:31; test/review-members.test.ts:62; test/review-snapshot.test.ts:11",
           "suggestedChange": null
         },
         {
           "invariant": "review-dependency-isolated",
           "assessment": "adequate",
-          "reason": "Confirmed at cea6125: 48772ea..cea6125 changed only gate tests, the compatibility test's bound on concurrent processes, and two Examples of the gate rules in the shared design prose; no source file changed. Previous finding still holds: The Example changes only an independent sibling field and requires an identical fingerprint on both compilers.",
+          "reason": "Confirmed at 3818ccb: cea6125..3818ccb added three gate-new-errors tests and Examples, reworded that rule, gave each run of one gate-state test its own profile file, and moved the self-check install to 1.1.0; no source file changed. Previous finding still holds: The Example changes only an independent sibling field and requires an identical fingerprint on both compilers.",
           "evidence": "test/review-members.test.ts:17; test/review-snapshot.test.ts:11",
           "suggestedChange": null
         },
         {
           "invariant": "review-dependency-fallback",
           "assessment": "adequate",
-          "reason": "Confirmed at cea6125: 48772ea..cea6125 changed only gate tests, the compatibility test's bound on concurrent processes, and two Examples of the gate rules in the shared design prose; no source file changed. Previous finding still holds: The Example retains nested-state mutators and escaped state and asserts their changes affect the fingerprint.",
+          "reason": "Confirmed at 3818ccb: cea6125..3818ccb added three gate-new-errors tests and Examples, reworded that rule, gave each run of one gate-state test its own profile file, and moved the self-check install to 1.1.0; no source file changed. Previous finding still holds: The Example retains nested-state mutators and escaped state and asserts their changes affect the fingerprint.",
           "evidence": "test/review-members.test.ts:43; test/review-scope.test.ts:252",
           "suggestedChange": null
         },
         {
           "invariant": "accept",
           "assessment": "adequate",
-          "reason": "Confirmed at cea6125: 48772ea..cea6125 changed only gate tests, the compatibility test's bound on concurrent processes, and two Examples of the gate rules in the shared design prose; no source file changed. Previous finding still holds: The Example explicitly invokes acceptance, inspects empty findings and acceptance flags, and asserts separate accepted/reviewed counts and a passing gate.",
+          "reason": "Confirmed at 3818ccb: cea6125..3818ccb added three gate-new-errors tests and Examples, reworded that rule, gave each run of one gate-state test its own profile file, and moved the self-check install to 1.1.0; no source file changed. Previous finding still holds: The Example explicitly invokes acceptance, inspects empty findings and acceptance flags, and asserts separate accepted/reviewed counts and a passing gate.",
           "evidence": "test/accept.test.ts:39",
           "suggestedChange": null
         },
         {
           "invariant": "gate",
           "assessment": "adequate",
-          "reason": "Judged afresh: the gate's blocking is asserted exactly, and the property test is now linked to this rule too, as the previous finding suggested. The linked gate tests are unchanged:\n- exit 2 with only blockers under bounded scope, coverage and weak-review warnings (gate.test 27);\n- reviews blocking only under require (81, 124);\n- the release after three blocks (178).\nThe property test (438), now tagged gate, compares the exit code and feedback of every Stop with a gate with checked states off, and the errors and report with a full check. Its only change is a wait for the file clock before each session start and after each step. No assertion was removed or loosened, and the run on the scratch copy still answered 264 of 480 Stops from checked states and 40 from an unchanged start.",
+          "reason": "Confirmed at 3818ccb: cea6125..3818ccb added three gate-new-errors tests and Examples, reworded that rule, gave each run of one gate-state test its own profile file, and moved the self-check install to 1.1.0; no source file changed. Judged afresh: the gate's blocking is asserted exactly, and the property test is now linked to this rule too, as the previous finding suggested. The linked gate tests are unchanged:\n- exit 2 with only blockers under bounded scope, coverage and weak-review warnings (gate.test 27);\n- reviews blocking only under require (81, 124);\n- the release after three blocks (178).\nThe property test (438), now tagged gate, compares the exit code and feedback of every Stop with a gate with checked states off, and the errors and report with a full check. Its only change is a wait for the file clock before each session start and after each step. No assertion was removed or loosened, and the run on the scratch copy still answered 264 of 480 Stops from checked states and 40 from an unchanged start.",
           "evidence": "test/gate.test.ts:27-79; test/gate.test.ts:81-122; test/gate.test.ts:124-176; test/gate.test.ts:178-203; test/diagnostic-groups.test.ts:256-292; test/gate-states-property.test.ts:438-530",
           "suggestedChange": null
         },
         {
           "invariant": "compatible-1-0",
           "assessment": "adequate",
-          "reason": "Judged afresh: the one change is a bound on concurrent CLI processes, and no cell depends on runs overlapping. exec now waits for a slot when as many processes as the machine has CPUs are running, and hands the slot on in finally. No assertion changed. Every Promise.all in the file starts independent runs whose results are compared after all of them finish, and none reads what another writes while it runs. The one timing assertion, the refusal of `--session-start` against the measured startup, is made in a cell that awaits each run in turn, and the file's tests run one after another, so no queue wait enters it. The previous finding holds for the cells: bytes compared through same and sameButReviewOrder, onlyBaseAdded byte-exact, and the hook cells comparing exit code and feedback.",
+          "reason": "Confirmed at 3818ccb: cea6125..3818ccb added three gate-new-errors tests and Examples, reworded that rule, gave each run of one gate-state test its own profile file, and moved the self-check install to 1.1.0; no source file changed. Judged afresh: the one change is a bound on concurrent CLI processes, and no cell depends on runs overlapping. exec now waits for a slot when as many processes as the machine has CPUs are running, and hands the slot on in finally. No assertion changed. Every Promise.all in the file starts independent runs whose results are compared after all of them finish, and none reads what another writes while it runs. The one timing assertion, the refusal of `--session-start` against the measured startup, is made in a cell that awaits each run in turn, and the file's tests run one after another, so no queue wait enters it. The previous finding holds for the cells: bytes compared through same and sameButReviewOrder, onlyBaseAdded byte-exact, and the hook cells comparing exit code and feedback.",
           "evidence": "test/compat.test.ts:23-45; test/compat.test.ts:78-110; test/compat.test.ts:268-285; test/compat.test.ts:481-566; test/compat.test.ts:690-758; test/baseline-compare.ts:116-128",
           "suggestedChange": null
         },
         {
           "invariant": "gate-session-record",
           "assessment": "adequate",
-          "reason": "Confirmed at cea6125: the linked tests moved and kept their bodies; the previous-format test is also tagged gate-checked-states now. The assertions are the same:\n- gate-session 291: a record only at startup or clear, mode 0600, kept and marked used, never made by a Stop, empty output.\n- 384: untrusted records give their exact reasons.\n- 451: a tainted or late baseline is strict.\n- 502: previous-format records, baselines and states are never answered from, and the sweep.\n- 570: a start at a known state runs no check.\n- gate-state 230: another configuration or base checks.\n- gate-state 271, 332, 396, 446: the worker once and only for the token, strict at once for a gone, unstarted, queued or overdue worker, the pending-baseline Stop, and slots.",
-          "evidence": "test/gate-session.test.ts:291-382; test/gate-session.test.ts:384-449; test/gate-session.test.ts:451-500; test/gate-session.test.ts:502-568; test/gate-session.test.ts:570-602; test/gate-state.test.ts:230-269; test/gate-state.test.ts:271-330; test/gate-state.test.ts:332-394; test/gate-state.test.ts:396-444; test/gate-state.test.ts:446-512",
+          "reason": "Confirmed at 3818ccb: cea6125..3818ccb added three gate-new-errors tests and Examples, reworded that rule, gave each run of one gate-state test its own profile file, and moved the self-check install to 1.1.0; no source file changed. the linked tests moved and kept their bodies; the previous-format test is also tagged gate-checked-states now. The assertions are the same:\n- gate-session 358: a record only at startup or clear, mode 0600, kept and marked used, never made by a Stop, empty output.\n- 451: untrusted records give their exact reasons.\n- 518: a tainted or late baseline is strict.\n- 569: previous-format records, baselines and states are never answered from, and the sweep.\n- 637: a start at a known state runs no check.\n- gate-state 230: another configuration or base checks.\n- gate-state 271, 332, 396, 446: the worker once and only for the token, strict at once for a gone, unstarted, queued or overdue worker, the pending-baseline Stop, and slots.",
+          "evidence": "test/gate-session.test.ts:358-449; test/gate-session.test.ts:451-516; test/gate-session.test.ts:518-567; test/gate-session.test.ts:569-635; test/gate-session.test.ts:637-669; test/gate-state.test.ts:230-269; test/gate-state.test.ts:271-330; test/gate-state.test.ts:332-394; test/gate-state.test.ts:396-444; test/gate-state.test.ts:446-512",
           "suggestedChange": null
         },
         {
           "invariant": "gate-new-errors",
-          "assessment": "weak",
-          "reason": "Still weak: the file part of the pairing key of an error of a contract, and pairing only with errors that block, are not pinned by any test. The new test (test/gate-session.test.ts:138) does kill the two mutations the previous finding named. Mutations of src/gate.ts:251 on a scratch copy of cea6125, run against test/gate-session.test.ts:\n- code alone (slice(0, 1)): fails 119, 138 and 177;\n- errors of a contract keyed by code and file (slice(0, 2)): fails 138;\n- TypeScript code dropped for errors of no contract (slice(0, 4) for all): fails 177;\n- invariant dropped (slice(0, 3)): fails 138 ('another invariant of the same contract');\n- errors of no contract keyed by code and file (slice(0, 2)): fails 177.\nTwo mutations the rule forbids pass all 14 tests:\n- the key of an error of a contract without its file ([code, contract, invariant]). The rule says 'same code, file, contract and invariant'. Reachable: an E_CONTRACT_EXTRA_MEMBER of a contract whose implementation moves from pause.ts to pauser.ts is reported 'gone' plus a new blocking error unmutated, but 'changed ... now blocks' under the mutation. A probe test on the scratch copy showed exactly that. Every existing pairing test has both errors in the same design file.\n- pairing a fixed start error with any current error of the same key, including one excused as present at the start (iterating `identities` instead of `freshIdentities`). With two TS2322 errors in one file at the start and one fixed, the gate then prints '1 error ... changed with the session's edits and now blocks' while exiting 0. Unmutated, it prints 'is gone'. A probe test showed both. No linked test has two start errors with one key where one stays.\nThe rest is asserted exactly: multiset counting and moved lines (57), changed vs gone each counted once (86), another contract in another file (119), another invariant and another contract in the same design file (138), the TypeScript-code key (177), a stale review blocking once its material is touched (234), and the counter and the release counting only blockers (264).",
-          "evidence": "test/gate-session.test.ts:57-84; test/gate-session.test.ts:86-117; test/gate-session.test.ts:119-136; test/gate-session.test.ts:138-174; test/gate-session.test.ts:177-197; test/gate-session.test.ts:234-260; test/gate-session.test.ts:264-288; src/gate.ts:245-264",
-          "suggestedChange": "Add two cases to an Example of gate-new-errors. (1) An error of a contract reported at an implementation or test file that is fixed while one of the same code, contract and invariant appears in another file (for example E_CONTRACT_EXTRA_MEMBER when the implementing class moves to another file): it is 'gone' and the new one blocks. (2) Two start errors with one pairing key (two type errors of one TypeScript code in one file), one fixed and the other left: the fixed one is 'gone', not 'changed', and the gate exits 0."
+          "assessment": "adequate",
+          "reason": "Judged afresh: every clause of the reworded rule, the pairing key included, is pinned by a test that fails when the clause is broken. The rule now says that a start error pairs only with a current error that blocks, never with one that was there at the start, and that each current error pairs with at most one start error. src/gate.ts:245-264 does that: it pairs against freshIdentities only, decrementing `unpaired` for each pair.\nMutations of src/gate.ts on a scratch copy of 3818ccb, run against test/gate-session.test.ts (17 tests, all passing unmutated):\n- p1 code alone: fails 119, 138, 177, 200;\n- p2 errors of a contract keyed by code and file: fails 138;\n- p3 TypeScript code dropped for errors of no contract: fails 177;\n- p4 invariant dropped: fails 138;\n- p5 errors of no contract keyed by code and file: fails 177;\n- p6 a current error not used up by a pair: fails 246;\n- p7 file dropped from the key of an error of a contract: fails 200;\n- p8 pairing with every current error, including ones there at the start: fails 226;\n- p9 'gone' counted over all start errors, excused ones too: fails 57, 86, 226;\n- p11 errors counted as changed taken out of the blockers: fails 86, 177, 246, 301, 331.\nThe three new Examples match their tests' Given, When and Then:\n- 200: E_CONTRACT_EXTRA_MEMBER follows send-service.ts into send-runner.ts, with exit 2, the error shown and exactly the 'gone' line;\n- 226: two equal TS2322 errors, one removed, gives exit 0, the 'does not block' and 'gone' lines and nothing changed;\n- 246: both fixed and one new error of the same TypeScript code gives exit 2, one E_TYPESCRIPT, and exactly one 'changed' and one 'gone' line.\nThe earlier cases stay asserted: multiset counting and moved lines (57), changed vs gone (86), another contract (119), another invariant or contract in one file (138), the TypeScript-code key (177), a stale review (301), and the counter and release (331).",
+          "evidence": "test/gate-session.test.ts:57-84; test/gate-session.test.ts:86-117; test/gate-session.test.ts:119-136; test/gate-session.test.ts:138-174; test/gate-session.test.ts:177-197; test/gate-session.test.ts:200-223; test/gate-session.test.ts:226-243; test/gate-session.test.ts:246-264; test/gate-session.test.ts:301-327; test/gate-session.test.ts:331-354; src/gate.ts:245-264",
+          "suggestedChange": null
         },
         {
           "invariant": "gate-unchanged",
           "assessment": "adequate",
-          "reason": "Judged afresh for the changed settled test; confirmed otherwise. Test 658 gained a boundary:\n- an input whose mtime or ctime equals the run's clock is unsettled, because Linux stamps a write made as the run began with the run's own tick;\n- one nanosecond later it is settled.\nThis pins both sides of the comparison: `<` for `<=`, or the reverse, fails it. The other linked tests moved by a line and are unchanged:\n- 79: every input read makes the Stop check, and nothing unread does;\n- 136: found-only files;\n- 179: moved and moved back taints;\n- 568: listings;\n- 592: no unrecorded reads;\n- 616: links;\n- gate-session 32: nothing changed, and a commit, answer without a check.",
+          "reason": "Confirmed at 3818ccb: cea6125..3818ccb added three gate-new-errors tests and Examples, reworded that rule, gave each run of one gate-state test its own profile file, and moved the self-check install to 1.1.0; no source file changed. Judged afresh for the changed settled test; confirmed otherwise. Test 658 gained a boundary:\n- an input whose mtime or ctime equals the run's clock is unsettled, because Linux stamps a write made as the run began with the run's own tick;\n- one nanosecond later it is settled.\nThis pins both sides of the comparison: `<` for `<=`, or the reverse, fails it. The other linked tests moved by a line and are unchanged:\n- 79: every input read makes the Stop check, and nothing unread does;\n- 136: found-only files;\n- 179: moved and moved back taints;\n- 568: listings;\n- 592: no unrecorded reads;\n- 616: links;\n- gate-session 32: nothing changed, and a commit, answer without a check.",
           "evidence": "test/gate-session.test.ts:32-55; test/gate-state.test.ts:79-134; test/gate-state.test.ts:136-177; test/gate-state.test.ts:179-228; test/gate-state.test.ts:568-590; test/gate-state.test.ts:592-614; test/gate-state.test.ts:616-656; test/gate-state.test.ts:658-696; test/review-resolution-sharing.test.ts:287-320",
           "suggestedChange": null
         },
         {
           "invariant": "gate-checked-states",
           "assessment": "adequate",
-          "reason": "Judged afresh: the clause the previous finding called unobserved ('check, and the gate without a usable record, never use them') now has its Example and a test that fails when it is broken. Test 808 first proves that a checked state answers a session start in this state: the start runs no check. It then asserts that a Stop of a session without a record and a plain `check` both ran the check (implementation-phase span) and have no gate-states span. Mutations on a scratch copy of cea6125 fail it:\n- the strict gate taking the checked-states path (`if (session)` for `if ((usable || pending) && now)`): it answers from the state, and ranCheck is false;\n- plain check calling findState inside the gate-states span, then checking anyway: the span assertion fails;\n- plain check answering from findState with no span: ranCheck is false.\nSo the absence of the span is not the only evidence: an actual use shows as no check. Every other clause is confirmed with the same tests as before, now at 698 (moved bytes, E_ENVIRONMENT not stored), 754 (node_modules, a link from outside, LRU of eight) and 840 (per version). The previous-format test (test/gate-session.test.ts:502) is now tagged here too. The property test changed only by waiting for the file clock before each start and after each step (a Linux mtime tick). No assertion was removed or loosened. The run on the scratch copy: 240 steps, 480 Stops, 264 answered from a checked state (19 by content), 40 unchanged, 142 checks, 34 strict, liveness 233 of 233, every review code present.",
-          "evidence": "test/gate-state.test.ts:698-752; test/gate-state.test.ts:754-806; test/gate-state.test.ts:808-837; test/gate-state.test.ts:840-869; test/gate-states-property.test.ts:438-530; test/gate-session.test.ts:502-568",
-          "suggestedChange": "In test 808, remove the profile file before each run: the strict Stop and the plain check are judged by whatever the file holds, so a run that wrote no profile would be judged by the previous run's spans. Tag test/gate-session.test.ts:570 for gate-checked-states as well (a start at a checked state takes its baseline from it without a worker)."
+          "reason": "Judged afresh for the changed test; confirmed otherwise. Test 808 now gives each run its own profile file, asserts that the file is not there before the run and is there after it, and reads spans only from that run's file. So a run that wrote no profile is no longer judged by an earlier run's spans, which was the gap the previous finding named. On a scratch copy of 3818ccb the three mutations still fail it:\n- the gate without a record taking the checked-states path (ranCheck false);\n- plain check looking a state up inside the gate-states span (span assertion);\n- plain check answering from a stored state with no span (ranCheck false).\nThe other clauses keep their tests: 698 (moved bytes, E_ENVIRONMENT not stored), 754 (node_modules, a link from outside, LRU of eight), 852 (per version), the property test 438 (answers equal a full check's, and a gate without states), and gate-session 569 (previous format).",
+          "evidence": "test/gate-state.test.ts:698-752; test/gate-state.test.ts:754-806; test/gate-state.test.ts:808-849; test/gate-state.test.ts:852-881; test/gate-states-property.test.ts:438-530; test/gate-session.test.ts:569-635",
+          "suggestedChange": "Tag test/gate-session.test.ts:637 for gate-checked-states as well (a start at a checked state takes its baseline from it without a worker)."
         },
         {
           "invariant": "diagnostic-identity",
           "assessment": "adequate",
-          "reason": "Confirmed at cea6125: both linked tests only moved. gate-session 200 asserts that the identity ignores line and column and keeps invariant and tsCode, that messageSubject reduces locations, that a review's identity is its material and a weak finding's assessment, and that a second equal error blocks while the first is counted. gate-state 514 asserts that a moved lock violation is the same error, and that a declaration changed again or an edited erroring line is a new one.",
-          "evidence": "test/gate-session.test.ts:200-232; test/gate-state.test.ts:514-566",
+          "reason": "Confirmed at 3818ccb: both linked tests are unchanged; the gate-session one only moved. gate-session 267 asserts:\n- the identity ignores line and column and keeps invariant and tsCode;\n- messageSubject reduces locations;\n- a review's identity is its material, plus a weak finding's assessment;\n- a second equal error blocks while the first is counted.\ngate-state 514 asserts that a moved lock violation is the same error, and that a declaration changed again or an edited erroring line is a new one. The new pairing tests rely on two equal type errors on different lines having different identities, which the source-line part of the identity gives.",
+          "evidence": "test/gate-session.test.ts:267-297; test/gate-state.test.ts:514-566",
           "suggestedChange": null
         },
         {
           "invariant": "profile-neutral",
           "assessment": "adequate",
-          "reason": "Confirmed at cea6125: 48772ea..cea6125 changed only gate tests, the compatibility test's bound on concurrent processes, and two Examples of the gate rules in the shared design prose; no source file changed. Previous finding still holds: Judged afresh after two links were removed: the two review-resolution-sharing tests no longer cover this rule, and they never compared plain and profiled runs. The evidence was always profile.test.ts, which is unchanged. It runs separate processes of the real CLI, plain against profiled, and compares stdout, stderr, exit code and every file of the project tree for:\n- check (JSON and text), the design and lint phases;\n- gate, review, review <Name>, review --record, lock and init;\n- on a passing and a failing project, and a file that cannot be written.",
+          "reason": "Confirmed at 3818ccb: cea6125..3818ccb added three gate-new-errors tests and Examples, reworded that rule, gave each run of one gate-state test its own profile file, and moved the self-check install to 1.1.0; no source file changed. Previous finding still holds: Judged afresh after two links were removed: the two review-resolution-sharing tests no longer cover this rule, and they never compared plain and profiled runs. The evidence was always profile.test.ts, which is unchanged. It runs separate processes of the real CLI, plain against profiled, and compares stdout, stderr, exit code and every file of the project tree for:\n- check (JSON and text), the design and lint phases;\n- gate, review, review <Name>, review --record, lock and init;\n- on a passing and a failing project, and a file that cannot be written.",
           "evidence": "test/profile.test.ts:94-108; test/profile.test.ts:110-124; test/profile.test.ts:126-173; test/profile.test.ts:175-188; test/profile.test.ts:190-198",
           "suggestedChange": null
         },
         {
           "invariant": "locks",
           "assessment": "adequate",
-          "reason": "Confirmed at cea6125: 48772ea..cea6125 changed only gate tests, the compatibility test's bound on concurrent processes, and two Examples of the gate rules in the shared design prose; no source file changed. Previous finding still holds: this round changed only the design prose (the new rule compatible-1-0 and edited Examples of base-losses), three base-losses tests and the new test/compat.test.ts; no src/*.ts changed and the tests linked to this invariant are unchanged. Judged afresh: the rule's sentence now states what its four Examples promise (the base read from the commit alone, no lock file requires nothing, an unreadable base is E_ENVIRONMENT, nothing written), and each Example is checked by its linked test. 'A revision without the lock file requires nothing, and one that cannot be read is an environment error' deletes the base's lock blob and requires exactly one E_ENVIRONMENT at .cage/lock.json with exit…",
+          "reason": "Confirmed at 3818ccb: cea6125..3818ccb added three gate-new-errors tests and Examples, reworded that rule, gave each run of one gate-state test its own profile file, and moved the self-check install to 1.1.0; no source file changed. Previous finding still holds: this round changed only the design prose (the new rule compatible-1-0 and edited Examples of base-losses), three base-losses tests and the new test/compat.test.ts; no src/*.ts changed and the tests linked to this invariant are unchanged. Judged afresh: the rule's sentence now states what its four Examples promise (the base read from the commit alone, no lock file requires nothing, an unreadable base is E_ENVIRONMENT, nothing written), and each Example is checked by its linked test. 'A revision without the lock file requires nothing, and one that cannot be read is an environment error' deletes the base's lock blob and requires exactly one E_ENVIRONMENT at .cage/lock.json with exit…",
           "evidence": "test/lock-base.test.ts:381-398; test/lock-base.test.ts:293-312; test/lock-base.test.ts:414-425; test/lock-base.test.ts:349-377; test/lock-base.test.ts:79-104; test/lock-base.test.ts:193-207; test/lock-base.test.ts:227-239; test/lock-base.test.ts:331-345; test/locks.test.ts:60; test/contract-boundaries.test.ts:152",
           "suggestedChange": "The 'writes nothing' test compares index, status, stash, HEAD and branch, but not refs, reflogs, the object store or .git/config; a lazy fetch or an object written by a later reader would pass it. The tree-revision test pins git's English sentence; the CLI's git now runs with LC_ALL=C (src/project-source.ts:164), so that is portable for the CLI, but the test's own git helper still runs in the caller's locale."
         },
         {
           "invariant": "base-losses",
           "assessment": "adequate",
-          "reason": "Confirmed at cea6125: 48772ea..cea6125 changed only gate tests, the compatibility test's bound on concurrent processes, and two Examples of the gate rules in the shared design prose; no source file changed. Previous finding still holds: Adequate now: each of the three gaps of the previous weak finding is closed by an assertion, and each mutation that survived before now fails exactly one linked test (run on a scratch copy; the unmutated copy passes all 30 tests of test/base-comparison.test.ts and test/base-comparison-property.test.ts). Dropping the same-module condition from the pairing of a contract without own invariants fails \"a contract without invariants of its own renamed alone in its module is a rename...\" (K1 renamed into src/j must be `removed contract K1`, moved empty); counting a withheld link once per unread file fails \"each unreadable file says what depends on it...\" (Lone now has a linked test: each unread…",
+          "reason": "Confirmed at 3818ccb: cea6125..3818ccb added three gate-new-errors tests and Examples, reworded that rule, gave each run of one gate-state test its own profile file, and moved the self-check install to 1.1.0; no source file changed. Previous finding still holds: Adequate now: each of the three gaps of the previous weak finding is closed by an assertion, and each mutation that survived before now fails exactly one linked test (run on a scratch copy; the unmutated copy passes all 30 tests of test/base-comparison.test.ts and test/base-comparison-property.test.ts). Dropping the same-module condition from the pairing of a contract without own invariants fails \"a contract without invariants of its own renamed alone in its module is a rename...\" (K1 renamed into src/j must be `removed contract K1`, moved empty); counting a withheld link once per unread file fails \"each unreadable file says what depends on it...\" (Lone now has a linked test: each unread…",
           "evidence": "test/base-comparison.test.ts:700-746; test/base-comparison.test.ts:813-835; test/base-comparison.test.ts:839-852; src/base-comparison.ts:233-256; test/base-comparison-property.test.ts:321-444",
           "suggestedChange": "Optional, from the previous review: let the property generator rename a contract without own invariants, so the rename pairing is under the oracle too."
         },
         {
           "invariant": "staged",
           "assessment": "adequate",
-          "reason": "Confirmed at cea6125: 48772ea..cea6125 changed only gate tests, the compatibility test's bound on concurrent processes, and two Examples of the gate rules in the shared design prose; no source file changed. Previous finding still holds: Judged afresh for the new clause and the changed tests; confirmed otherwise. The new clause, a project root the index holds nothing under (a directory of untracked files only), is asserted at test/staged.test.ts:527-534. A fixture copied untracked into the repository gives exit 2 and exactly one E_ENVIRONMENT with the full message naming the repository and the root, with no scope.staged. That closes the previous contract-level observation, where removing the refusal passed every test. The review-resolution-sharing test at 149 still asserts, on TS5 and TS6, that an overlay's package scopes are its own view's. The other Examples are unchanged and keep the previous finding: staged parts, deleted, assume-unchanged, skip-worktree and intent-to-add files, links, case and submodules read as a checkout of the index writes them, pre-commit hooks, one cat-file batch, and nothing written.",
+          "reason": "Confirmed at 3818ccb: cea6125..3818ccb added three gate-new-errors tests and Examples, reworded that rule, gave each run of one gate-state test its own profile file, and moved the self-check install to 1.1.0; no source file changed. Previous finding still holds: Judged afresh for the new clause and the changed tests; confirmed otherwise. The new clause, a project root the index holds nothing under (a directory of untracked files only), is asserted at test/staged.test.ts:527-534. A fixture copied untracked into the repository gives exit 2 and exactly one E_ENVIRONMENT with the full message naming the repository and the root, with no scope.staged. That closes the previous contract-level observation, where removing the refusal passed every test. The review-resolution-sharing test at 149 still asserts, on TS5 and TS6, that an overlay's package scopes are its own view's. The other Examples are unchanged and keep the previous finding: staged parts, deleted, assume-unchanged, skip-worktree and intent-to-add files, links, case and submodules read as a checkout of the index writes them, pre-commit hooks, one cat-file batch, and nothing written.",
           "evidence": "test/staged.test.ts:475-551; test/review-resolution-sharing.test.ts:149-209; test/staged.test.ts:175-204; test/staged.test.ts:381-473; test/staged.test.ts:637-724",
           "suggestedChange": null
         },
         {
           "invariant": "codes",
           "assessment": "adequate",
-          "reason": "Confirmed at cea6125: 48772ea..cea6125 changed only gate tests, the compatibility test's bound on concurrent processes, and two Examples of the gate rules in the shared design prose; no source file changed. Previous finding still holds: The Example asserts CLI output equals the complete legend, with one line per code, and rejects unsupported options.",
+          "reason": "Confirmed at 3818ccb: cea6125..3818ccb added three gate-new-errors tests and Examples, reworded that rule, gave each run of one gate-state test its own profile file, and moved the self-check install to 1.1.0; no source file changed. Previous finding still holds: The Example asserts CLI output equals the complete legend, with one line per code, and rejects unsupported options.",
           "evidence": "test/codes.test.ts:44",
           "suggestedChange": null
         },
         {
           "invariant": "init-safe",
           "assessment": "adequate",
-          "reason": "Confirmed at cea6125: 48772ea..cea6125 changed only gate tests, the compatibility test's bound on concurrent processes, and two Examples of the gate rules in the shared design prose; no source file changed. Previous finding still holds: The init tests changed for the SessionStart entry and still assert what the rule promises. Existing hooks are kept and the gate is added beside them (an existing SessionStart banner stays and cage's entry follows it). A hand-written gate in any quoting is recognised and gets only the session-start entry with the same command, and a second run keeps the file byte for byte. Paths in the generated hooks still go through a real shell as data (unchanged test). Appending ` --session-start` to a hand-written command that ends in `|| true` or a comment loses the option, but the gate also takes the SessionStart hook input as a start (src/main.ts, `input.hook_event_name === \"SessionStart\"`), so the…",
+          "reason": "Confirmed at 3818ccb: cea6125..3818ccb added three gate-new-errors tests and Examples, reworded that rule, gave each run of one gate-state test its own profile file, and moved the self-check install to 1.1.0; no source file changed. Previous finding still holds: The init tests changed for the SessionStart entry and still assert what the rule promises. Existing hooks are kept and the gate is added beside them (an existing SessionStart banner stays and cage's entry follows it). A hand-written gate in any quoting is recognised and gets only the session-start entry with the same command, and a second run keeps the file byte for byte. Paths in the generated hooks still go through a real shell as data (unchanged test). Appending ` --session-start` to a hand-written command that ends in `|| true` or a comment loses the option, but the gate also takes the SessionStart hook input as a start (src/main.ts, `input.hook_event_name === \"SessionStart\"`), so the…",
           "evidence": "test/init.test.ts:43-87; test/init.test.ts:92-150; test/init-safety.test.ts:46; test/init-safety.test.ts:141-159",
           "suggestedChange": null
         },
         {
           "invariant": "draft-isolation",
           "assessment": "adequate",
-          "reason": "Confirmed at cea6125: 48772ea..cea6125 changed only gate tests, the compatibility test's bound on concurrent processes, and two Examples of the gate rules in the shared design prose; no source file changed. Previous finding still holds: The Example compares full check, gate, lock and review outputs and stored bytes before and after valid or malformed drafts under broad patterns.",
+          "reason": "Confirmed at 3818ccb: cea6125..3818ccb added three gate-new-errors tests and Examples, reworded that rule, gave each run of one gate-state test its own profile file, and moved the self-check install to 1.1.0; no source file changed. Previous finding still holds: The Example compares full check, gate, lock and review outputs and stored bytes before and after valid or malformed drafts under broad patterns.",
           "evidence": "test/draft.test.ts:498; test/draft.test.ts:256",
           "suggestedChange": null
         },
         {
           "invariant": "draft-create",
           "assessment": "adequate",
-          "reason": "Confirmed at cea6125: 48772ea..cea6125 changed only gate tests, the compatibility test's bound on concurrent processes, and two Examples of the gate rules in the shared design prose; no source file changed. Previous finding still holds: The Example independently computes the base digest and checks copied content, the strict header and unchanged active design.",
+          "reason": "Confirmed at 3818ccb: cea6125..3818ccb added three gate-new-errors tests and Examples, reworded that rule, gave each run of one gate-state test its own profile file, and moved the self-check install to 1.1.0; no source file changed. Previous finding still holds: The Example independently computes the base digest and checks copied content, the strict header and unchanged active design.",
           "evidence": "test/draft.test.ts:179; test/draft.test.ts:218; test/draft.test.ts:537; test/draft.test.ts:570",
           "suggestedChange": null
         },
         {
           "invariant": "draft-candidate",
           "assessment": "adequate",
-          "reason": "Confirmed at cea6125: 48772ea..cea6125 changed only gate tests, the compatibility test's bound on concurrent processes, and two Examples of the gate rules in the shared design prose; no source file changed. Previous finding still holds: The Example resolves a consumer import through the candidate target before that target exists and rejects importing a different draft.",
+          "reason": "Confirmed at 3818ccb: cea6125..3818ccb added three gate-new-errors tests and Examples, reworded that rule, gave each run of one gate-state test its own profile file, and moved the self-check install to 1.1.0; no source file changed. Previous finding still holds: The Example resolves a consumer import through the candidate target before that target exists and rejects importing a different draft.",
           "evidence": "test/draft.test.ts:256; test/draft.test.ts:297; test/draft.test.ts:331; test/compiler-cache.test.ts:12; test/compiler-cache.test.ts:59",
           "suggestedChange": null
         },
         {
           "invariant": "draft-lint",
           "assessment": "adequate",
-          "reason": "Confirmed at cea6125: 48772ea..cea6125 changed only gate tests, the compatibility test's bound on concurrent processes, and two Examples of the gate rules in the shared design prose; no source file changed. Previous finding still holds: The Example checks default candidate lint warnings, promoted error refusal with unchanged files and disabled lint reporting.",
+          "reason": "Confirmed at 3818ccb: cea6125..3818ccb added three gate-new-errors tests and Examples, reworded that rule, gave each run of one gate-state test its own profile file, and moved the self-check install to 1.1.0; no source file changed. Previous finding still holds: The Example checks default candidate lint warnings, promoted error refusal with unchanged files and disabled lint reporting.",
           "evidence": "test/draft.test.ts:49",
           "suggestedChange": null
         },
         {
           "invariant": "draft-lint-scope",
           "assessment": "adequate",
-          "reason": "Confirmed at cea6125: 48772ea..cea6125 changed only gate tests, the compatibility test's bound on concurrent processes, and two Examples of the gate rules in the shared design prose; no source file changed. Previous finding still holds: The Example omits unrelated lint and suppression errors from candidate validation while retaining structural consumer failures.",
+          "reason": "Confirmed at 3818ccb: cea6125..3818ccb added three gate-new-errors tests and Examples, reworded that rule, gave each run of one gate-state test its own profile file, and moved the self-check install to 1.1.0; no source file changed. Previous finding still holds: The Example omits unrelated lint and suppression errors from candidate validation while retaining structural consumer failures.",
           "evidence": "test/draft.test.ts:108; test/draft.test.ts:88; test/draft.test.ts:135; test/draft.test.ts:161",
           "suggestedChange": null
         },
         {
           "invariant": "draft-activate",
           "assessment": "adequate",
-          "reason": "Confirmed at cea6125: 48772ea..cea6125 changed only gate tests, the compatibility test's bound on concurrent processes, and two Examples of the gate rules in the shared design prose; no source file changed. Previous finding still holds: The Example asserts exact header-free target bytes, removal of the consumed draft and unchanged lock/review records.",
+          "reason": "Confirmed at 3818ccb: cea6125..3818ccb added three gate-new-errors tests and Examples, reworded that rule, gave each run of one gate-state test its own profile file, and moved the self-check install to 1.1.0; no source file changed. Previous finding still holds: The Example asserts exact header-free target bytes, removal of the consumed draft and unchanged lock/review records.",
           "evidence": "test/draft.test.ts:179; test/draft.test.ts:353; test/draft.test.ts:409; test/draft.test.ts:459; test/compiler-cache.test.ts:59",
           "suggestedChange": null
         },
         {
           "invariant": null,
           "assessment": "adequate",
-          "reason": "Observation, not a test weakness (confirmed at cea6125, src/base-comparison.ts unchanged): a document that cannot be read at the base hides the base pairs and links that depended on it, which are then neither stated nor counted as withheld, and the base entry counts only what the branch has in that file. A contract whose document was unread at the base and whose linked test the branch deletes shows only `not compared: base src/k/k.cage.mdx`, with nothing said to depend on it. The reference covers this (losses in a file one side could not read are left out, and the file is listed), but a sentence saying that an entry of the base can hide base links would keep its count from reading as \"nothing depends on it\".",
+          "reason": "Observation, not a test weakness (confirmed at 3818ccb, src/base-comparison.ts unchanged): a document that cannot be read at the base hides the base pairs and links that depended on it, which are then neither stated nor counted as withheld, and the base entry counts only what the branch has in that file. A contract whose document was unread at the base and whose linked test the branch deletes shows only `not compared: base src/k/k.cage.mdx`, with nothing said to depend on it. The reference covers this (losses in a file one side could not read are left out, and the file is listed), but a sentence saying that an entry of the base can hide base links would keep its count from reading as \"nothing depends on it\".",
           "evidence": "src/base-comparison.ts:570-573; docs/reference.md:280",
           "suggestedChange": "Say in docs/reference.md (Not compared) that what an unread base document would have given the base is not in the comparison at all, so an entry of the base cannot count it."
         },
         {
           "invariant": null,
           "assessment": "adequate",
-          "reason": "Observation, not a test weakness (confirmed at cea6125, src/base-comparison.ts unchanged): with two @data declarations in a chain (Child extends D1, D1 extends D2, D2 extends GP), when D1 stops extending D2 the fact reads `Child no longer extends GP through @data D2, as it no longer reaches D2`, naming D2 although the clause that changed is D1's. It is true, and the single-@data cases read exactly as the reference shows.",
+          "reason": "Observation, not a test weakness (confirmed at 3818ccb, src/base-comparison.ts unchanged): with two @data declarations in a chain (Child extends D1, D1 extends D2, D2 extends GP), when D1 stops extending D2 the fact reads `Child no longer extends GP through @data D2, as it no longer reaches D2`, naming D2 although the clause that changed is D1's. It is true, and the single-@data cases read exactly as the reference shows.",
           "evidence": "src/base-comparison.ts:477-479; src/base-comparison.ts:502-504",
           "suggestedChange": "Name the @data declaration whose clause dropped the link, for example `as D1 no longer extends D2`."
         },
         {
           "invariant": null,
           "assessment": "adequate",
-          "reason": "Observation, not a test weakness: the rule does not say whether one current error can account for several errors of the start. With two start errors of one key fixed and one new error of that key, src/gate.ts:257-263 reports 1 changed and 1 gone. A mutation that lets the one current error pair with both reports 2 changed and passes every test. The rule's 'errors of the start that now have a current error of the same ...' reads as allowing it, and the code comment ('Each error of the start is paired with at most one current error') states the other direction. Likewise 'under another identity' does not say that the current error must be one that blocks (see the gate-new-errors finding).",
-          "evidence": "src/gate.ts:245-264; src/cage.cage.mdx:605",
-          "suggestedChange": "Say in the rule that each current error that blocks pairs with at most one error of the start, then add the two-fixed-one-new case to an Example."
+          "reason": "Observation, not a test weakness: the earlier note that the rule did not say whether one current error can pair with several start errors is resolved, and not carried forward. The rule now says that each current error pairs with at most one error of the start, and only with one that blocks. src/gate.ts:252-263 does that, and test/gate-session.test.ts:226 and :246 assert it.",
+          "evidence": "src/cage.cage.mdx:605; src/gate.ts:245-264; test/gate-session.test.ts:226-264",
+          "suggestedChange": null
         }
       ]
     },
     {
       "module": "src",
       "contract": "Codes",
-      "fingerprint": "sha256:code-v2:bc63e297eb7b5fd4d04c4bbbbec1f9f06a96468e18f79c3fe96611ea9e5333d4",
+      "fingerprint": "sha256:code-v2:aa16b8a55a48585a262a76a08ad0f036fd6baa1673d7f14cbbdaaca7a3a2c9c5",
       "material": {
         "contract": "sha256:99acc809e7162b9048bc90c8ffb32e6d88059f69ae0419fe99a6e051f359b07b",
-        "design src/cage.cage.mdx": "sha256:52a076afc582ba51eaa8e17dd84db9f867b181b98bfebff66df8cd510a4b0afb",
+        "design src/cage.cage.mdx": "sha256:10b6eb68a464425c5e1bc1b24bd4a2d19acfb13514bd55eb8e7f6342f97bdcd4",
         "implementation src/codes.ts#formatCodes": "sha256:d8d8fe3bec9b4884b8b70cfce9da951fcca5b64a30c95c9553c0994c1b58dea2",
         "test test/codes.test.ts:every code the source emits is in the legend, and the legend in the reference": "sha256:6e60b7a8531f10477273497ef289226d967a90cd939b51a1ed3a2a2b52799053",
         "dependency test/helpers.ts": "sha256:9f3d1272bf13a4a90ed08158130e3982ffe15e5492d1a8995eb5fb163229c133",
@@ -1304,7 +1307,7 @@
             "Cli.gate": "sha256:6d7b9e3f9116cb9f465486acddc0709818304e05a4473d51622d361033bf9908",
             "Cli.compatible-1-0": "sha256:4cbf0ccba4b108ba0e3b419c9b43c5a3a4ea4f983b32d3235165aabcb8aa83f4",
             "Cli.gate-session-record": "sha256:0c1b823ba5eec8f5d7b54c6aa502fa97f3ec187efaf412087344e21c24b6f783",
-            "Cli.gate-new-errors": "sha256:e2951bdf940625d7b48fa7481b6a04d0dd74a111c89b4dccc9b23de3e2134174",
+            "Cli.gate-new-errors": "sha256:9a745c2ac81e27c4635899ed67126166dea4903785810578e7cd8af98c3cd650",
             "Cli.gate-unchanged": "sha256:44a7d10ac666de346d78744dc9069fa79c6a900418cc5b548457c81b9aba173f",
             "Cli.gate-checked-states": "sha256:209b7f89c3f1fe2a6ce12ffb7736ac8ea1dace3a0db8f7b97b71d54541f14802",
             "Cli.diagnostic-identity": "sha256:a8f61aacdc6fb72bc4a3468edae47a39281fec2b9b58d504528fc469ce4c3c07",
@@ -1330,7 +1333,7 @@
         {
           "invariant": "legend",
           "assessment": "adequate",
-          "reason": "Confirmed at cea6125: 48772ea..cea6125 changed only gate tests, the compatibility test's bound on concurrent processes, and two Examples of the gate rules in the shared design prose; no source file changed. Previous finding still holds: src/codes.ts and test/codes.test.ts did not change, the changes in src/design-phase.ts, test/helpers.ts and the Cli prose add no emitted code; the test still compares the codes the source emits (literals and code(\"…\") review codes) with CODES in both directions and with the reference's table, and asserts one formatted line per code.",
+          "reason": "Confirmed at 3818ccb: cea6125..3818ccb added three gate-new-errors tests and Examples, reworded that rule, gave each run of one gate-state test its own profile file, and moved the self-check install to 1.1.0; no source file changed. Previous finding still holds: src/codes.ts and test/codes.test.ts did not change, the changes in src/design-phase.ts, test/helpers.ts and the Cli prose add no emitted code; the test still compares the codes the source emits (literals and code(\"…\") review codes) with CODES in both directions and with the reference's table, and asserts one formatted line per code.",
           "evidence": "test/codes.test.ts:11-20; test/codes.test.ts:24-40",
           "suggestedChange": null
         }
@@ -1339,10 +1342,10 @@
     {
       "module": "src",
       "contract": "ConfigLoader",
-      "fingerprint": "sha256:code-v2:011748603e25f276b931c9596ba8dd363affd03381e35062a3ce4678a8ee83a5",
+      "fingerprint": "sha256:code-v2:5506a17910f5cf72962f1b8555332b10c9bfa17d873babd6e6f2828ec91a24ca",
       "material": {
         "contract": "sha256:53429215981c659b6119697a306b00bf84e9d3be885c2574efa1ebbe7707056d",
-        "design src/cage.cage.mdx": "sha256:52a076afc582ba51eaa8e17dd84db9f867b181b98bfebff66df8cd510a4b0afb",
+        "design src/cage.cage.mdx": "sha256:10b6eb68a464425c5e1bc1b24bd4a2d19acfb13514bd55eb8e7f6342f97bdcd4",
         "implementation src/config.ts#loadConfig": "sha256:a61f41f4c5a349ccd3f08fadd898831f362ac1540efea316509d2c0cd95b89e7",
         "test test/config.test.ts:defaults apply when there is no .cage/config.json": "sha256:248432346c48319d3b76ae92368454acf5ebefc3b8546fd5a19ae3b415bf4be7",
         "test test/config.test.ts:.cage/config.json is found; given fields replace the defaults, the rest stay": "sha256:a5d35fdc8d2de51b6746f7bc0c047c95557f36877c9241f12096c8aa1ceff854",
@@ -1448,7 +1451,7 @@
             "Cli.gate": "sha256:6d7b9e3f9116cb9f465486acddc0709818304e05a4473d51622d361033bf9908",
             "Cli.compatible-1-0": "sha256:4cbf0ccba4b108ba0e3b419c9b43c5a3a4ea4f983b32d3235165aabcb8aa83f4",
             "Cli.gate-session-record": "sha256:0c1b823ba5eec8f5d7b54c6aa502fa97f3ec187efaf412087344e21c24b6f783",
-            "Cli.gate-new-errors": "sha256:e2951bdf940625d7b48fa7481b6a04d0dd74a111c89b4dccc9b23de3e2134174",
+            "Cli.gate-new-errors": "sha256:9a745c2ac81e27c4635899ed67126166dea4903785810578e7cd8af98c3cd650",
             "Cli.gate-unchanged": "sha256:44a7d10ac666de346d78744dc9069fa79c6a900418cc5b548457c81b9aba173f",
             "Cli.gate-checked-states": "sha256:209b7f89c3f1fe2a6ce12ffb7736ac8ea1dace3a0db8f7b97b71d54541f14802",
             "Cli.diagnostic-identity": "sha256:a8f61aacdc6fb72bc4a3468edae47a39281fec2b9b58d504528fc469ce4c3c07",
@@ -1474,14 +1477,14 @@
         {
           "invariant": "defaults",
           "assessment": "adequate",
-          "reason": "Confirmed at cea6125: 48772ea..cea6125 changed only gate tests, the compatibility test's bound on concurrent processes, and two Examples of the gate rules in the shared design prose; no source file changed. Previous finding still holds: src/config.ts and the linked tests did not change, and the helpers change (a weak option of outdatedReviewProject) and the design-phase change do not reach configuration loading; the tests assert the whole defaults without a file, given fields replacing defaults with the rest kept, and reviewDependencies merged field by field.",
+          "reason": "Confirmed at 3818ccb: cea6125..3818ccb added three gate-new-errors tests and Examples, reworded that rule, gave each run of one gate-state test its own profile file, and moved the self-check install to 1.1.0; no source file changed. Previous finding still holds: src/config.ts and the linked tests did not change, and the helpers change (a weak option of outdatedReviewProject) and the design-phase change do not reach configuration loading; the tests assert the whole defaults without a file, given fields replacing defaults with the rest kept, and reviewDependencies merged field by field.",
           "evidence": "test/config.test.ts:11-14; test/config.test.ts:18-28",
           "suggestedChange": null
         },
         {
           "invariant": "fields",
           "assessment": "adequate",
-          "reason": "Confirmed at cea6125: 48772ea..cea6125 changed only gate tests, the compatibility test's bound on concurrent processes, and two Examples of the gate rules in the shared design prose; no source file changed. Previous finding still holds: src/config.ts and the linked test did not change; it still asserts an E_CONFIG per unknown field, wrong type and invalid JSON with the complete defaults returned.",
+          "reason": "Confirmed at 3818ccb: cea6125..3818ccb added three gate-new-errors tests and Examples, reworded that rule, gave each run of one gate-state test its own profile file, and moved the self-check install to 1.1.0; no source file changed. Previous finding still holds: src/config.ts and the linked test did not change; it still asserts an E_CONFIG per unknown field, wrong type and invalid JSON with the complete defaults returned.",
           "evidence": "test/config.test.ts:43-69",
           "suggestedChange": null
         }
