@@ -335,6 +335,11 @@ describe("cage context", () => {
     const byTest = json<ContextReport>(cli(root, "context", "--files", "./src/quota/quota.test.ts", "src/quota/memory-quota.ts", "--format", "json"));
     assert.deepEqual(byTest.contracts.map(({ name, selectedBy }) => ({ name, selectedBy })), [{ name: "Quota", selectedBy: [{ file: "src/quota/memory-quota.ts", as: "implementation" }, { file: "src/quota/quota.test.ts", as: "test" }] }]);
     assert.deepEqual(byTest.contracts[0], { ...json<ContextReport>(cli(root, "context", "Quota", "--format", "json")).contracts[0], selectedBy: byTest.contracts[0].selectedBy });
+    // The text names the files that brought the contract in, sorted, each with how.
+    const text = cli(root, "context", "--files", "./src/quota/quota.test.ts", "src/quota/memory-quota.ts").stdout;
+    assert.ok(text.startsWith("# Context: --files src/quota/quota.test.ts src/quota/memory-quota.ts\n"), text);
+    assert.ok(text.includes("\nSelected by: src/quota/memory-quota.ts (implementation), src/quota/quota.test.ts (test)\n"), text);
+    assert.ok(!cli(root, "context", "Quota").stdout.includes("Selected by:"));
   });
 
   /** @covers context-command */
@@ -532,6 +537,27 @@ describe("the navigation document, its edges", () => {
 
 /** @tests Cli */
 describe("cage context, its edges", () => {
+  /** @covers context-links */
+  test("with design errors the links are not checked: check and context report the design error and no E_CONTEXT_LINK", (t) => {
+    const root = copyFixture(t, "quota-gherkin");
+    editFile(root, "src/quota.cage.mdx", (text) => text.replace(" * @description Keeps the remaining sends of each account.", " * @description Keeps the remaining sends of each account.\n * @uses Nope"));
+    writeFile(root, NAV, "# Map\n\n## Sending\n\n- [Quota](cage:Quota)\n- [Gone](cage:Gone)\n");
+    const codes = (diagnostics: { code: string }[]) => diagnostics.map(({ code }) => code);
+    const check = cli(root, "check", "--format", "json");
+    assert.equal(check.code, 1);
+    const found = codes(json<{ diagnostics: { code: string }[] }>(check).diagnostics);
+    assert.ok(found.includes("E_REFERENCE_UNKNOWN"), found.join(" "));
+    assert.ok(!found.includes("E_CONTEXT_LINK"), found.join(" "));
+    assert.ok(!cli(root, "check").stdout.includes("E_CONTEXT_LINK"));
+    const context = json<ContextReport>(cli(root, "context", "Quota", "--format", "json"));
+    assert.equal(context.complete, false);
+    assert.deepEqual(codes(context.diagnostics), ["E_REFERENCE_UNKNOWN"]);
+    assert.deepEqual(context.navigation!.sections.map(({ title }) => title), ["Sending"]);
+    // Sound again, the same document's unknown link is reported.
+    editFile(root, "src/quota.cage.mdx", (text) => text.replace("\n * @uses Nope", ""));
+    assert.deepEqual(codes(json<{ diagnostics: { code: string }[] }>(cli(root, "check", "--format", "json")).diagnostics).filter((code) => code === "E_CONTEXT_LINK"), ["E_CONTEXT_LINK"]);
+  });
+
   /** @covers context-command */
   test("with design errors the context says so: rules, dependencies and consumers are not checked, and the errors are carried", (t) => {
     const root = copyFixture(t, "quota-gherkin");
@@ -557,13 +583,19 @@ describe("cage context, its edges", () => {
   test("the terms are those of the module's Glossary, with their places, and the Gherkin rules are not repeated in the module's prose", (t) => {
     const root = copyFixture(t, "quota-gherkin");
     const design = "src/quota.cage.mdx";
+    // A second term, its definition after a colon and over two lines.
+    editFile(root, design, (text) => text.replace("- **Send** — one unit consumed by an accepted request.\n", "- **Send** — one unit consumed by an accepted request.\n- **Account**: who sends,\n  with a quota of its own.\n"));
     const report = json<ContextReport>(cli(root, "context", "Quota", "--format", "json"));
-    assert.deepEqual(report.contracts[0].terms, [{ term: "Send", definition: "one unit consumed by an accepted request.", location: inFile(root, design, "- **Send**"), scope: "module" }]);
+    assert.deepEqual(report.contracts[0].terms, [
+      { term: "Send", definition: "one unit consumed by an accepted request.", location: inFile(root, design, "- **Send**"), scope: "module" },
+      { term: "Account", definition: "who sends, with a quota of its own.", location: inFile(root, design, "- **Account**"), scope: "module" },
+    ]);
     const prose = report.modules[0].designs[0].prose;
     assert.ok(prose.includes("[gherkin design block: Feature: Sending quota\nEach account has a limited number of sends.\nNot: replenishing the quota.\n"), prose);
     for (const rule of ["Rule: empty", "Rule: consume", "Example: takes"]) assert.ok(!prose.includes(rule), rule);
     const text = cli(root, "context", "Quota").stdout;
-    assert.ok(text.includes(`### Terms\n\n- Send: one unit consumed by an accepted request. (${design}:${find(readFile(root, design), "- **Send**").line}:1)\n`), text);
+    const line = (needle: string) => find(readFile(root, design), needle).line;
+    assert.ok(text.includes(`### Terms\n\n- Send: one unit consumed by an accepted request. (${design}:${line("- **Send**")}:1)\n- Account: who sends, with a quota of its own. (${design}:${line("- **Account**")}:1)\n\n`), text);
     assert.equal(text.split("each successful request consumes exactly one send").length - 1, 1);
     // A review's prose of the same document still holds the rules: the fingerprint is not this.
     const packet = json<{ files: { path: string; text: string }[] }>(cli(root, "review", "Quota", "--format", "json"));

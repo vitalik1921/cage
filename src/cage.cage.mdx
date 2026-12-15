@@ -303,6 +303,10 @@ Feature: Keeping TypeScript specs, code and tests in sync
       Given a directory at .cage/context.md
       When check, context and graph run
       Then each reports E_ENVIRONMENT at the path and exits 2
+    Example: with design errors the links are not checked: check and context report the design error and no E_CONTEXT_LINK
+      Given a design that names an unknown contract in @uses and a navigation document with an unknown link
+      When check and context run
+      Then each reports the design error and no E_CONTEXT_LINK, and once the design is sound the link is reported
 
   @Cli
   Rule: context-command — `context <Name...>` and `context --files <path...>` print, read-only, in Markdown or JSON, the overview and every section that links a selected contract (each section once, with all its links), and for each selected contract once its declaration, sections, rules with examples and linked tests, direct dependencies and consumers, implementations, test files and the terms of its module's Glossary, each with its source, and the prose of its module once, with its design blocks (Gherkin too) replaced by markers; with design errors it says so, carries them and gives rules, dependencies, consumers and tests as not checked; `--files` selects what the files implement or test, and a name beside `--files` is a usage error. An unknown name or file refuses the query with `E_REFERENCE_UNKNOWN` (exit 1), a malformed path is a usage error, and the output does not depend on the order in which files are created or discovered.
