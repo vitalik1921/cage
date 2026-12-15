@@ -8,6 +8,7 @@ import { loadConfig } from "../src/config.ts";
 import { discoverDesigns, discoverSources } from "../src/discovery.ts";
 import { gateTrace, identifiedCheck } from "../src/gate.ts";
 import { useCheckedStates } from "../src/gate-session.ts";
+import { fileClock } from "../src/gate-snapshot.ts";
 import { formatGateReport } from "../src/gate-report.ts";
 import { runCli } from "../src/main.ts";
 import { contract, mdx, scratchDirectory, writeFile } from "./helpers.ts";
@@ -156,6 +157,18 @@ function fullCheck(root: string) {
     reviewScope: { ...config.reviewDependencies, exclude: [...config.exclude, ...config.reviewDependencies.exclude] },
   };
   return identifiedCheck(root, (sources) => runCheck(options, "implementation", { review: config.review, ...sources }));
+}
+
+/**
+ * Returns once the file system stamps a write later than every write made before the call. macOS stamps a write from
+ * a fine clock; Linux stamps it with the time of the kernel's last tick (milliseconds apart), so a Stop or session
+ * start that begins within the tick of a step's last write cannot tell that write from one made during its run, and
+ * rightly keeps no state from it. A Stop hook begins long after the edits before it: the liveness below is about one
+ * that begins after the clock moved on.
+ */
+function afterTheClockMoves(directory: string): void {
+  const written = fileClock(directory);
+  while (fileClock(directory) <= written);
 }
 
 interface Answer { code: number; feedback: string; trace: typeof gateTrace }
@@ -451,6 +464,7 @@ test("on random edits of a monorepo, every answer from a checked state or an unc
     const settled: Record<App, boolean> = { a: false, b: false };
     const history: string[] = [];
     const start = (app: App) => {
+      afterTheClockMoves(withStates);
       sessions[app]++;
       blocked[app] = false;
       settled[app] = false;
@@ -469,6 +483,7 @@ test("on random edits of a monorepo, every answer from a checked state or an unc
       })() : step(world);
       history.push(what);
       counts.steps++;
+      afterTheClockMoves(withStates);
       const kind = what.replace(/^[ab]: /, "");
       kinds.set(kind, (kinds.get(kind) ?? 0) + 1);
       for (const app of APPS) {

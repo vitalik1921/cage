@@ -677,6 +677,12 @@ describe("what a run of the check read", () => {
     assert.ok("unsettled" in settledInputs({ inputs: moved }, 2n ** 80n));
     // Nor is one written at or after the clock, even when its identity is the one first read.
     assert.ok("unsettled" in settledInputs(read, 0n));
+    // Written at the clock is written after it: Linux stamps a write with the time of the kernel's last tick, so a
+    // write made as the run began carries the run's own time. One nanosecond later the input is settled.
+    const stamped = fs.statSync(file, { bigint: true });
+    const last = stamped.mtimeNs > stamped.ctimeNs ? stamped.mtimeNs : stamped.ctimeNs;
+    assert.ok("unsettled" in settledInputs(read, last));
+    assert.ok(!("unsettled" in settledInputs(read, last + 1n)));
     // A path looked up and not found, there now: not as first read.
     writeFile(directory, "missing.ts", "export {};\n");
     assert.ok("unsettled" in settledInputs(read, clock + 10n ** 12n));
