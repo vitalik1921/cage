@@ -13,6 +13,10 @@
 - `cage codes` has one line more (`E_CONTEXT_LINK`), and `--help` four lines more for `context`.
 - A directory or an unreadable file at `.cage/context.md` is `E_ENVIRONMENT` (exit 2) for `check`, `gate`, `context` and `graph`.
 
+### Maintenance
+
+- Cage checks itself with the published 1.2.0; compatibility with 1.0.x stays pinned to 1.0.1.
+
 ## 1.2.0 (2026-12-15)
 
 ### Added
