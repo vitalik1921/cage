@@ -1,9 +1,33 @@
 # Changelog
 
-## Unreleased
+## 1.2.0 (2026-12-15)
+
+### Added
+
+- `hooks` in `.cage/config.json`: groups of checks a hook leaves to `cage check` in CI. `hooks.preCommit.exclude`, read by `cage check --staged`, and `hooks.gate.exclude`, read by `cage gate`, name whole groups — `coverage`, `review`, `examples`, `lint` — that the entry point does not run, exactly as the group's own setting turned off (`coverage: "off"`, `review: "off"`, `examples: "off"`, `lint: false`) for that entry point only. Designs and types, implementations, test links, locks and the `--base` comparison cannot be excluded. Measured on real projects, only `review` is worth it (about a third of a hook's work). Every other command — plain `check`, `check --base` and its phases without `--staged`, `review`, `lock`, `graph`, `draft`, `migrate`, `codes` — ignores `hooks` and prints byte for byte what it prints without it. `init` never writes the key.
+- The report says what was left out: one line before the summary, `Not run (excluded by hooks.preCommit): review, lint; cage check runs them.`; in JSON `scope.excluded` (`{ "by": "hooks.preCommit", "groups": ["review", "lint"] }`), present only when a group was left out. The gate ends a blocking or releasing report with `` cage gate: not run (excluded by hooks.gate): review; `cage check` runs it. ``; a passing gate says nothing. `--phase design` runs none of the groups and ignores the exclusions; `check --staged --phase lint` with `lint` excluded is a usage error (exit 2), since nothing would run.
+- A wrong `hooks` block is `E_CONFIG` (exit 2) with a message naming the problem: not an object, an unknown field (`hooks.<name>`, `hooks.gate.<name>`), an `exclude` that is not an array of group names, an unknown group, a group named twice. An empty list leaves nothing out.
+- The gate holds the configuration of the session's start. The session-start record keeps what reading `.cage/config.json` (or `--config`) gave when the session started. A Stop whose configuration is another runs the strict check under the current configuration, as 1.1.0 did, and a second check under the start's configuration against the start's errors; it blocks when either blocks. The errors only the start's configuration reports are added to the feedback, with one line: `` cage gate: the configuration changed during the session, and under the one it started with 1 error (1 E_REVIEW_STALE) blocks as well, listed above; a configuration changed on purpose takes effect in a new session or after /clear. `` So `"review": "off"`, `"coverage": "off"`, a narrowed pattern, a wider `exclude`, lower bounds or another `tsconfig` written during a session never let its Stop pass what the start's configuration blocks on. A configuration restored to the start's bytes makes the record usable again. The block counter, the release after three blocks and `maxDiagnostics` count the errors of both checks. Such a Stop takes about twice the time of a Stop that checks.
+- `hooks.gate` is held the same way: a Stop leaves out only the groups the list named both at the session's start and now, so a group added to the list during a session is still run and blocks, and a group taken out of it is run at once.
+- What is not held, stated in the reference ("What this does not protect against"): the start's configuration is held only while the session-start record in the system temporary directory is intact — removed, corrupted or opened to others, the configuration as it is now decides; without a record (no session id; a session resumed, compacted or forked; no SessionStart hook) the configuration as it is now decides. Only `.cage/config.json` is held: `.cageignore`, the tsconfig, `.cage/review.json` (`review --accept`), the designs and tests are inputs of the check, read as they are now.
+- The reference has pre-commit hooks to copy for `check --staged`: plain Git (`.git/hooks/pre-commit`), husky and lefthook.
+
+### Changed against 1.1.0
+
+The reference section "Compatibility with 1.0.x" lists every difference against 1.0.1; `test/compat.test.ts` checks its table, now also the row for a configuration with `hooks`. Against 1.1.0, on a project that uses only what 1.1.0 knows, one thing differs:
+
+- A Stop of a session whose configuration changed after the session started also checks under the start's configuration, may block on the errors only that one reports, and adds one line saying so (1.1.0 checked only under the current configuration, every error blocking). With an unchanged configuration the gate is 1.1.0's.
+
+### Upgrade notes
+
+- **Upgrade every install before adding `hooks`.** Every version before 1.2.0 — 1.0.1 and 1.1.0 alike — refuses the key: its `check`, `review` and gate stop with `E_CONFIG` (`unknown field "hooks"`), exit 2, and its gate then blocks every Stop (until it lets the agent go after three). In a repository where one person, a CI job or a hook still runs an older cage, add `hooks` only once everyone runs 1.2.0 or later.
+- A session-start record belongs to one cage version, and its format changed: a session started under 1.1.0 gets the strict gate (every error blocks, with the reason line) after the upgrade, until a new session starts or `/clear`.
+- `.cage/review.json`, `.cage/lock.json`, the hook commands `init` writes and every configuration key 1.1.0 knows are unchanged and read alike.
 
 ### Maintenance
 
+- Tests for the gate's pairing of errors: an error of a contract that follows its class into another file is gone, not changed; a fixed error never pairs with a current error that was there at the start; a current error pairs with at most one error of the start.
+- The Linux CI fixes that went into the 1.1.0 release after its entry was written: the property test waits for the file clock to move past each step (coarse file timestamps), and the compatibility test runs at most as many CLIs at once as there are CPUs.
 - Cage checks itself with the published 1.1.0; compatibility with 1.0.x stays pinned to 1.0.1.
 
 ## 1.1.0 (2026-12-15)
