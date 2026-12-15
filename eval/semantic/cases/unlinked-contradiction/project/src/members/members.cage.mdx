@@ -1,0 +1,26 @@
+# Members
+
+```gherkin design
+Feature: Members
+  The people a customer invites into a workspace.
+  Not: what a member may do in the workspace.
+
+  @Members.remove
+  Rule: removal-silences — from the moment a member is removed, the platform sends that person nothing more on behalf of the workspace
+    Example: a removed member gets nothing afterwards
+      Given "ana" is a member of workspace "w1"
+      When "ana" is removed from "w1"
+      Then "ana" is no longer a recipient for "w1"
+```
+
+```ts design
+/**
+ * @contract
+ * @description Invites people into a workspace and removes them.
+ */
+export interface Members {
+  invite(workspaceId: string, email: string): Promise<string>;
+  remove(memberId: string): Promise<void>;
+  isRecipient(memberId: string): Promise<boolean>;
+}
+```

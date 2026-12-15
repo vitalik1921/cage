@@ -2,7 +2,7 @@
 
 ```gherkin design
 Feature: Billing
-  Charges a [billing account](term:Billing.Account) for the sends of its workspaces.
+  Charges a billing account for the sends of its workspaces.
   Not: tax.
 
   @Billing.charge
@@ -12,6 +12,8 @@ Feature: Billing
       When two messages of "w1" are delivered
       Then "a1" is charged twice
 ```
+
+The account charged is a [billing account](term:Billing.Account).
 
 ```ts design
 /**

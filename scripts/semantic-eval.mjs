@@ -1,10 +1,12 @@
 #!/usr/bin/env node
 // Lays out the cases of eval/semantic (rubric.md says what they are) and, with --run, asks `claude -p` each one.
-// node scripts/semantic-eval.mjs --out <dir> [--run] [--control] [--model m] [--max-turns n] [case…]
+// node scripts/semantic-eval.mjs --out <dir> [--run] [--control] [--blind] [--model m] [--max-turns n] [case…]
 // --control lays a case out without the skills, with the rules 1.2.0 shipped (`cage-stable`) in CLAUDE.md and the task's
 // references to the skill removed, into <dir>/<case>.control: does the skills' text cause what the answers show?
+// --blind names each run's folder <case>.run-<random>, hiding whether it is a control, and records its mode and task in <dir>/mapping/, for the grader not to open.
 // The answers are graded by a person against eval/semantic/rubric.md; this script grades nothing.
 import { execFileSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -23,8 +25,9 @@ const maxTurns = option("--max-turns") ?? "25";
 const model = option("--model");
 const run = args.includes("--run");
 const control = args.includes("--control");
-const names = args.filter((arg) => arg !== "--run" && arg !== "--control");
-if (out === undefined) throw new Error("usage: semantic-eval.mjs --out <dir> [--run] [--control] [--model m] [--max-turns n] [case…]");
+const blind = args.includes("--blind");
+const names = args.filter((arg) => !["--run", "--control", "--blind"].includes(arg));
+if (out === undefined) throw new Error("usage: semantic-eval.mjs --out <dir> [--run] [--control] [--blind] [--model m] [--max-turns n] [case…]");
 /** The cage commands a read-only case may run: none that writes (`--record`, `--accept`, `lock`, `draft`, `init`, `migrate`). */
 const READING = ["context", "check", "graph", "codes", "review"].flatMap((command) => [`Bash(cage ${command}:*)`, `Bash(node_modules/.bin/cage ${command}:*)`]);
 const NEVER = ["NotebookEdit", "WebFetch", "WebSearch", "Agent", "Bash(*--accept*)"];
@@ -33,7 +36,14 @@ const cases = names.length > 0 ? names : fs.readdirSync(path.join(evalRoot, "cas
 for (const name of cases) {
   const source = path.join(evalRoot, "cases", name);
   if (!fs.existsSync(path.join(source, "task.md"))) throw new Error(`no case ${name}`);
-  const target = path.join(path.resolve(out), control ? `${name}.control` : name);
+  const folder = blind ? `${name}.run-${randomBytes(4).toString("hex")}` : control ? `${name}.control` : name;
+  const target = path.join(path.resolve(out), folder);
+  if (blind) {
+    const mapping = path.join(path.resolve(out), "mapping", "mapping.json");
+    const known = fs.existsSync(mapping) ? JSON.parse(fs.readFileSync(mapping, "utf8")) : {};
+    fs.mkdirSync(path.dirname(mapping), { recursive: true });
+    fs.writeFileSync(mapping, `${JSON.stringify({ ...known, [folder]: { case: name, control } }, null, 2)}\n`);
+  }
   const project = path.join(target, "project");
   fs.rmSync(target, { recursive: true, force: true });
   fs.cpSync(path.join(evalRoot, "base"), project, { recursive: true });
@@ -50,9 +60,10 @@ for (const name of cases) {
   const written = fs.readFileSync(path.join(source, "task.md"), "utf8");
   const task = control ? written.replace(/Follow the cage-(design|review) skill\. ?/, "").replace(/ \(section 4 of the skill\)/, "").replace(/ and follow the cage-review skill/, "") : written;
   if (control && /skill/.test(task)) throw new Error(`${name}: the task still names a skill: ${task}`);
-  fs.writeFileSync(path.join(target, "task.md"), task);
+  // Blind: the task as given would tell a control from a run with skills, so it stays with the mapping.
+  fs.writeFileSync(blind ? path.join(path.resolve(out), "mapping", `${folder}.task.md`) : path.join(target, "task.md"), task);
   if (!run) {
-    console.log(`${name}: laid out in ${project}`);
+    console.log(`${blind ? folder : name}: laid out in ${project}`);
     continue;
   }
   // Read-only, but for what a case's `claude.json` adds (`allowedTools`; a review case writes its verdict and records it).
@@ -78,7 +89,7 @@ for (const name of cases) {
   fs.writeFileSync(path.join(target, "result.json"), result);
   const parsed = JSON.parse(result);
   fs.writeFileSync(path.join(target, "answer.md"), `${parsed.result ?? ""}\n`);
-  console.log(`${name}: ${parsed.subtype ?? parsed.terminal_reason}, ${parsed.num_turns} turns, $${Number(parsed.total_cost_usd).toFixed(2)} → ${path.join(target, "answer.md")}`);
+  console.log(`${blind ? folder : name}: ${parsed.subtype ?? parsed.terminal_reason}, ${parsed.num_turns} turns, $${Number(parsed.total_cost_usd).toFixed(2)} → ${path.join(target, "answer.md")}`);
 }
 
 /** Every file of the project but node_modules, by its relative path. */

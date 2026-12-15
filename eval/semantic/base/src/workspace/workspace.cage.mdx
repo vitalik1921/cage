@@ -2,7 +2,7 @@
 
 ```gherkin design
 Feature: Workspaces
-  A [workspace](term:Workspace) is what a customer signs up for and pays for.
+  A workspace is what a customer signs up for and pays for.
   Not: the members' permissions.
 
   @Workspaces.open
@@ -19,6 +19,8 @@ Feature: Workspaces
       When the subscription of "w1" ends
       Then "w1" is closed and "p1" is no longer reachable
 ```
+
+A [workspace](term:Workspace) holds the projects and members of one customer.
 
 ```ts design
 /**
