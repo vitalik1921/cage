@@ -16,6 +16,7 @@ import { claimWorker, computeBaseline, configDigest, DEFAULT_WAIT_MS, MAX_DELAY_
 import type { ImplementationPhaseOptions } from "./implementation-phase.ts";
 import { formatInitReport, runInit, type Agent } from "./init.ts";
 import { runLock } from "./lock-command.ts";
+import { formatMutants, runMutants } from "./mutants.ts";
 import { openLockBase } from "./locks.ts";
 import { acceptContracts, formatAcceptReport, formatRecordReport, recordVerdicts } from "./review-record.ts";
 import { formatReviewIndexMarkdown, formatReviewMarkdown, runReview, runReviewIndex, type Included } from "./review.ts";
@@ -85,6 +86,10 @@ Commands:
                         only blocking diagnostics and guidance on stderr); after 3 blocks in one session the agent may stop. Reads the hook's JSON on stdin
                         With --session-start (the SessionStart hook) it records where the session started, when it starts or
                         is cleared (prints nothing, exits 0); at the stop of that session only the errors it brought in block
+  mutants <before.json> <after.json>
+                        Compare two recorded Stryker reports (mutation-testing-report-schema JSON) of the same implementation:
+                        mutants killed before and surviving after (lost detection), and the rule each lost one is linked to
+                        through the test that killed it, where that is proven; runs nothing, writes nothing; exit 1 on a loss
   codes                 What every diagnostic code means and what to do about it; a diagnostic line itself names only the thing and the place
 
 Options:
@@ -184,7 +189,7 @@ function run(argv: readonly string[], io: CliIo): number {
 
   const [command, ...extra] = positionals;
   if (command === undefined) throw new UsageError("Missing command.");
-  const COMMANDS = ["init", "check", "lock", "review", "gate", "codes", "draft", "migrate", "graph", "context"];
+  const COMMANDS = ["init", "check", "lock", "review", "gate", "codes", "draft", "migrate", "graph", "context", "mutants"];
   if (!COMMANDS.includes(command)) throw new UsageError(`Unknown command "${command}".`);
   if (command !== "init" && (values.agent !== undefined || values["test-adapter"] !== undefined)) throw new UsageError("--agent and --test-adapter are options of the init command.");
   const agents = new Set<Agent>();
@@ -195,7 +200,7 @@ function run(argv: readonly string[], io: CliIo): number {
   if (values.agent?.includes("none") && agents.size > 0) throw new UsageError("--agent none means no Stop gate; do not combine it with an agent.");
   const testAdapter = values["test-adapter"];
   if (testAdapter !== undefined && testAdapter !== "node:test" && testAdapter !== "vitest") throw new UsageError(`Unknown test adapter "${testAdapter}"; expected node:test or vitest.`);
-  if (!["review", "draft", "migrate", "graph", "context"].includes(command) && extra.length > 0) throw new UsageError(`Unexpected argument "${extra[0]}".`);
+  if (!["review", "draft", "migrate", "graph", "context", "mutants"].includes(command) && extra.length > 0) throw new UsageError(`Unexpected argument "${extra[0]}".`);
   if (command !== "migrate" && values["dry-run"] !== undefined) throw new UsageError("--dry-run is an option of migrate gherkin.");
   if (command !== "graph" && (values["used-by"] !== undefined || values.depth !== undefined)) throw new UsageError("--used-by and --depth are options of graph.");
   if (command === "graph" && (extra.length > 1 || extra.some(name => !name.trim()))) throw new UsageError("graph takes at most one contract or family name.");
@@ -237,6 +242,7 @@ function run(argv: readonly string[], io: CliIo): number {
 
   if (values.phase === "lint" && values.base !== undefined) throw new UsageError("--base does not apply to the lint phase; locks are not checked.");
 
+  if (command === "mutants" && (extra.length !== 2 || extra.some((file) => !file.trim()))) throw new UsageError("mutants needs two Stryker reports: the one before the change of the tests and the one after.");
   if (command === "codes") {
     // The legend is the same for every project: the global options are accepted, the commands' own are not.
     if ([values.format, values.phase, values.base, values.staged, values.all, values.record, values.accept, values.files, values["max-diagnostics"]].some((value) => value !== undefined)) throw new UsageError("codes takes no options but --root and --config.");
@@ -383,6 +389,17 @@ function run(argv: readonly string[], io: CliIo): number {
     const { exitCode, feedback } = span("gate", () => runGate(run(current), input, maxDiagnostics ?? config.maxDiagnostics, atStart));
     if (feedback !== "") io.stderr(feedback);
     return exitCode;
+  }
+  if (command === "mutants") {
+    // Read-only: two recorded reports; the project's test links are read only to attribute a lost detection.
+    const project = () => {
+      const sources = discoverSources(root, config);
+      return { ...scopeOf(root, config, diagnostics), sources, testAdapter: config.testAdapter, coverage: config.coverage, examples: config.examples, reviewScope: reviewScopeOf(config) };
+    };
+    const [before, after] = extra.map((given) => ({ given, file: path.resolve(io.cwd, given) }));
+    const report = runMutants({ before, after, project, problems: diagnostics });
+    io.stdout(format === "json" ? `${JSON.stringify(report, null, 2)}\n` : formatMutants(report));
+    return !report.ok ? 2 : report.lost.length > 0 ? 1 : 0;
   }
   const scope = scopeOf(root, config, diagnostics);
   const reviewScope = reviewScopeOf(config);

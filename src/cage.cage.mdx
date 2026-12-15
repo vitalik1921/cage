@@ -1312,6 +1312,66 @@ Feature: Keeping TypeScript specs, code and tests in sync
       When draft activate succeeds
       Then the target receives exactly the content without its header, the draft is consumed and existing reviews and locks are not rewritten
 
+  @Cli
+  Rule: mutants-compare — `mutants <before> <after>` reads two recorded Stryker reports (`mutation-testing-report-schema` 1.x JSON) and matches their mutants by file, start and end, mutator and replacement, never by id; a file's path matches with `\` read as `/` and in the same case. A matched mutant Killed before and Survived or NoCoverage after is a lost detection with its place, mutator, original text and replacement, exit 1; the reverse is a gained detection; a mutant only one report has, or a key two mutants of one report share, is never a loss. It runs no test and no mutant, writes nothing, and is no part of `check` or `gate`.
+    Example: a loosened boundary test loses the detection of the mutant it killed
+      Given two Stryker reports of one implementation, the boundary test loosened between them
+      When the reports are compared
+      Then the mutant killed before and surviving after is one lost detection at its place with its original text, the exit code is 1 and nothing is written
+    Example: the reports the other way round show the detection gained
+      Given the same two reports in the other order
+      When the reports are compared
+      Then the mutant is one gained detection, nothing is lost and the exit code is 0
+    Example: a mutant of one report is unmatched, never lost
+      Given an after report without one mutant the before report killed
+      When the reports are compared
+      Then the mutant is listed as only in the before report and nothing is lost
+    Example: paths with backslashes match, paths that differ in case do not
+      Given a before report whose paths use backslashes and an after report naming the file in another case
+      When the reports are compared
+      Then the backslash paths match the forward-slash ones, and the file in another case is a file of its own
+
+  @Cli
+  Rule: mutants-unknown — A change of detection is claimed only when both reports record the same framework with its dependencies and the same Stryker configuration (reporting settings aside) without incremental mode, both carry the same source of the file, and both statuses are Killed, Survived or NoCoverage; a change otherwise, and every Timeout, RuntimeError, CompileError, Ignored or Pending status, is unknown with its reason, and unknown alone exits 0.
+    Example: a changed source makes the change unknown
+      Given an after report whose source of the mutated file differs
+      When the reports are compared
+      Then the changed mutant is unknown because of the source, nothing is lost and the exit code is 0
+    Example: a timeout is unknown, no coverage after a kill is lost
+      Given an after report where the mutant timed out, and one where no test covers it
+      When each is compared with the before report
+      Then the timeout is unknown and the missing coverage is a lost detection
+    Example: missing configuration or incremental mode makes the change unknown
+      Given an after report without its configuration, and one from a run in incremental mode
+      When each is compared with the before report
+      Then the precondition is not verifiable or fails, and the change is unknown with that reason
+
+  @Cli
+  Rule: mutants-attribution — A lost detection names a rule only through a test the before report lists as its killer that the project at `--root` has under the same file and name and links to exactly one invariant; a whole test file reported as one test, a test the project does not have, a name several tests share and a test linked to no or to several invariants are not attributed, each with its reason, and no result of a suite is put on a rule.
+    Example: the killing test's one rule is named
+      Given a lost detection whose killing test covers one rule in the project
+      When the reports are compared
+      Then the rule and the test's place are named, and whether the after report still lists the test
+    Example: a test linked to two rules is not attributed
+      Given the killing test covering two rules in the project
+      When the reports are compared
+      Then the loss is reported without a rule, naming both
+    Example: a renamed test is not attributed
+      Given the killing test renamed in the after report and in the project
+      When the reports are compared
+      Then the loss is reported without a rule because the project has no test of the old name
+    Example: a whole-file result of the tap runner is not attributed
+      Given reports of the tap runner, which reports each test file as one test
+      When the reports are compared
+      Then the loss is reported without a rule, as a result of a suite
+
+  @Cli
+  Rule: mutants-input — A report that cannot be read is `E_ENVIRONMENT`, one that is not JSON, not a Stryker report or of another schema major version is `E_CONFIG`, and either exits 2 with the reports not compared; a call without exactly two reports is a usage error.
+    Example: a file that is not a Stryker report is refused
+      Given a missing file, a file that is not JSON, a JSON file without mutants and a report of schema version 2
+      When each is compared
+      Then each is refused with its code and exit code 2, and a call with one report is a usage error
+
   @Codes
   Rule: legend — One line per code the harness can emit, each with what it means and what to do about it; every code the source emits is in it, and nothing else.
     Example: every code the source emits is in the legend, and the legend in the reference

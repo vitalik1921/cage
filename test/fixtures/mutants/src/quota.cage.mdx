@@ -1,0 +1,31 @@
+# Quota
+
+```gherkin design
+Feature: Sending quota
+  Each account has a limited number of sends.
+
+  @Quota.take
+  Rule: empty — an account with no sends left is refused
+    Example: refuses when nothing is left
+      Given account "a" has zero sends
+      When a send is requested for "a"
+      Then the request is refused
+
+  @Quota.take
+  Rule: consume — each accepted request consumes exactly one send
+    Example: takes exactly one send
+      Given account "a" has three sends
+      When two sends are requested for "a"
+      Then one send is left
+```
+
+```ts design
+/**
+ * @contract
+ * @description Keeps the remaining sends of each account.
+ */
+export interface Quota {
+  take(accountId: string): boolean;
+  left(accountId: string): number;
+}
+```

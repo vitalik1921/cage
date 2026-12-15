@@ -235,6 +235,12 @@ test("a navigation document .cage/context.md changes nothing for 1.0.1 and 1.1.0
   assert.deepEqual([oldContext.status, oldContext.stdout], [2, ""]);
   assert.match(oldContext.stderr, /^cage: Unknown command "context"\.\nRun `cage --help` for usage\.\n$/);
   assert.equal(newContext.status, 0, newContext.stderr);
+  // So is `cage mutants`; this build refuses the reports that are not there as an environment error.
+  const [oldMutants, newMutants] = await both(root, ["mutants", "before.json", "after.json"], tmp);
+  assert.deepEqual([oldMutants.status, oldMutants.stdout], [2, ""]);
+  assert.match(oldMutants.stderr, /^cage: Unknown command "mutants"\.\nRun `cage --help` for usage\.\n$/);
+  assert.equal(newMutants.status, 2);
+  assert.match(newMutants.stdout, /^E_ENVIRONMENT: cannot read the report before\.json/);
 });
 
 /** @tests Cli
@@ -473,13 +479,15 @@ test("the JSON of check, review, graph and codes and every exit code are 1.0.1's
   const [, newPlain] = await both(quota, ["check"], tmp);
   assert.equal(newStaged.status, 1);
   assert.equal(newStaged.stdout.replace("Checked the Git index (what the next commit holds), not the working tree.\n", ""), newPlain.stdout);
-  // Its help is 1.0.1's with the option's one line, the gate's session start in three lines and the context command in four.
+  // Its help is 1.0.1's with the option's one line, the gate's session start in three lines, the context command in four
+  // and the mutants command in four.
   const [oldHelp, newHelp] = await both(quota, ["--help"], tmp);
   const added = [
     "  check --staged        Check what the Git index holds (the next commit) instead of the working tree; writes nothing\n",
     "                        With --session-start (the SessionStart hook) it records where the session started, when it starts or\n                        is cleared (prints nothing, exits 0); at the stop of that session only the errors it brought in block\n",
     "  --session-start   gate: the SessionStart hook's run (records where the session started; prints nothing, exits 0)\n",
     "  context <name...>     What to read before changing a contract: the overview and the sections of .cage/context.md that link\n                        it, its design text, rules and examples, its dependencies, consumers and linked tests; writes nothing\n  context --files <path...>\n                        The same for the contracts the files implement (@implements) or test (@tests); paths relative to the root\n",
+    "  mutants <before.json> <after.json>\n                        Compare two recorded Stryker reports (mutation-testing-report-schema JSON) of the same implementation:\n                        mutants killed before and surviving after (lost detection), and the rule each lost one is linked to\n                        through the test that killed it, where that is proven; runs nothing, writes nothing; exit 1 on a loss\n",
   ];
   for (const lines of added) assert.equal(newHelp.stdout.split(lines).length, 2, lines);
   assert.equal(added.reduce((help, lines) => help.replace(lines, ""), newHelp.stdout), oldHelp.stdout);
