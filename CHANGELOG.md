@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Documentation
+
+- The README is shorter and current: a minimal example, start, the loop with an agent, one command table with `context`, `mutants`, `check --staged` and `check --base`, and a pointer to this file for upgrades. Review groups and the packet dictionary, `--files context`, fingerprint versions and the upgrade from 0.x moved to the reference.
+
 ### Maintenance
 
 - Cage checks itself with the published 1.3.0; compatibility with 1.0.x stays pinned to 1.0.1.
