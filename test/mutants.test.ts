@@ -205,18 +205,33 @@ describe("mutants", () => {
     assert.equal(code, 0);
     assert.deepEqual([report.comparable, report.lost.length, report.unknown.length], [true, 0, 1]);
     assert.equal(report.unknown[0].replacement, "left < FLOOR");
-    assert.equal(report.unknown[0].reason, `tests unchanged: "${BOUNDARY}" (${TESTS}) has the same callback and hooks in both reports and would kill again; ${OUTSIDE}`);
-    // Real runs too: an unrelated comment in the test file, and the killing test renamed as it was, change no test.
-    const comment = mutants(root, "reports/floor-before.json", "reports/floor-comment.json");
-    assert.deepEqual([comment.code, comment.report.lost.length, comment.report.unknown[0].reason], [0, 0, `tests unchanged: "${BOUNDARY}" (${TESTS}) has the same callback and hooks in both reports and would kill again; ${OUTSIDE}`]);
+    const unchanged = `tests unchanged: "${BOUNDARY}" (${TESTS}) has the same tokens in its callback, its hooks and the rest of its file in both reports and would kill again; ${OUTSIDE}`;
+    assert.equal(report.unknown[0].reason, unchanged);
+    // Real runs too: an unrelated comment in the test file, a comment inside the killing test, and the test renamed as it was change no token.
+    for (const run of ["floor-comment", "floor-inner"]) {
+      const same = mutants(root, "reports/floor-before.json", `reports/${run}.json`);
+      assert.deepEqual([same.code, same.report.lost.length, same.report.unknown[0].reason], [0, 0, unchanged]);
+    }
     const renamed = mutants(root, "reports/floor-before.json", "reports/floor-renamed.json");
-    assert.deepEqual([renamed.code, renamed.report.lost.length, renamed.report.unknown[0].reason], [0, 0, `tests unchanged: "${BOUNDARY}" (${TESTS}) is in the other report as "MemoryQuota > refuses an empty account" (${TESTS}) with the same callback and hooks, moved or renamed, and would kill again; ${OUTSIDE}`]);
-    // Moved to another file as it was: the same.
+    assert.deepEqual([renamed.code, renamed.report.lost.length, renamed.report.unknown[0].reason], [0, 0, `tests unchanged: "${BOUNDARY}" (${TESTS}) is in the other report as "MemoryQuota > refuses an empty account" (${TESTS}) with the same tokens in its callback, its hooks and the rest of its file, renamed, and would kill again; ${OUTSIDE}`]);
+    // A real run with a top-level constant added to the test file: the test is the same, its file is not, so it is not shown to kill again.
+    const constant = mutants(root, "reports/floor-before.json", "reports/floor-const.json");
+    assert.deepEqual([constant.code, constant.report.lost.length, constant.report.unknown[0].reason], [0, 0, `"${BOUNDARY}" (${TESTS}) has the same callback and hooks in both reports, but its file changed outside the test (top-level code, imports, mocks, helpers or other tests): whether it would kill again is not shown`]);
+    // Moved to another file as it was: the file around it differs, so not shown either.
     const moved = derived(root, "floor-after", "moved", (report) => {
-      report.testFiles["src/moved.test.ts"] = report.testFiles[TESTS];
+      report.testFiles["src/moved.test.ts"] = { ...report.testFiles[TESTS], source: report.testFiles[TESTS].source.replace('import assert from "node:assert/strict";\n', "") };
       delete report.testFiles[TESTS];
     });
-    assert.match(mutants(root, "reports/floor-before.json", moved).report.unknown[0].reason!, /is in the other report as "MemoryQuota > refuses when nothing is left" \(src\/moved\.test\.ts\) with the same callback and hooks/);
+    assert.equal(mutants(root, "reports/floor-before.json", moved).report.unknown[0].reason, `"${BOUNDARY}" (${TESTS}) is in the other report as "${BOUNDARY}" (src/moved.test.ts) with the same callback and hooks, moved or renamed, but its file differs outside the test (top-level code, imports, mocks, helpers or other tests): whether it would kill again is not shown`);
+    // A change of a token inside the test is a change, even one of the same value: a string in other quotes, 0 written as 0x0.
+    const inner = derived(root, "floor-after", "token-changed", (report) => {
+      report.testFiles[TESTS].source = report.testFiles[TESTS].source.replace('quota.take("a")', "quota.take( 'a' )");
+    });
+    assert.equal(mutants(root, "reports/floor-before.json", inner).report.lost.length, 1);
+    const literal = derived(root, "floor-after", "literal-changed", (report) => {
+      report.testFiles[TESTS].source = report.testFiles[TESTS].source.replace('new MemoryQuota({ a: 0 })', "new MemoryQuota({ a: 0x0 })");
+    });
+    assert.equal(mutants(root, "reports/floor-before.json", literal).report.lost.length, 1);
     // A hook changed is a changed test.
     const hooked = derived(root, "floor-after", "hook-changed", (report) => {
       report.testFiles[TESTS].source = report.testFiles[TESTS].source.replace('describe("MemoryQuota", () => {\n', 'describe("MemoryQuota", () => {\n  beforeEach(() => {});\n');
@@ -226,7 +241,11 @@ describe("mutants", () => {
     const twoKillers = derived(root, "vitest-before", "two-killers", (report) => {
       boundaryMutant(report).killedBy = [testId(report, BOUNDARY), testId(report, "MemoryQuota > takes exactly one send")];
     });
-    assert.deepEqual(mutants(root, twoKillers, "reports/vitest-after.json").report.unknown.map((mutant) => mutant.reason), [`tests unchanged: "MemoryQuota > takes exactly one send" (${TESTS}) has the same callback and hooks in both reports and would kill again; ${OUTSIDE}`]);
+    assert.deepEqual(mutants(root, twoKillers, "reports/vitest-after.json").report.unknown.map((mutant) => mutant.reason), [`"MemoryQuota > takes exactly one send" (${TESTS}) has the same callback and hooks in both reports, but its file changed outside the test (top-level code, imports, mocks, helpers or other tests): whether it would kill again is not shown`]);
+    const twoUnchanged = derived(root, "floor-before", "two-unchanged", (report) => {
+      mutantOf(report, "left < FLOOR").killedBy = [testId(report, BOUNDARY), testId(report, "MemoryQuota > takes exactly one send")];
+    });
+    assert.deepEqual(mutants(root, twoUnchanged, "reports/floor-after.json").report.unknown.map((mutant) => mutant.reason), [unchanged]);
     // Without the source of the test file, a test that cannot be located, or another report without tests, whether it changed is not shown.
     const bare = derived(root, "floor-after", "no-test-source", (report) => {
       delete report.testFiles[TESTS].source;
@@ -285,32 +304,51 @@ describe("mutants", () => {
   /** @covers mutants-unknown */
   test("a killing test is located by its suites and title, its callback and its hooks", (t) => {
     const { ts } = loadTypeScript(process.cwd());
+    // What a callback and a hook are, as tokens, from sources of their own.
+    const body = (code: string) => locateTests(ts, "r.test.ts", `it("r", ${code});`)[0].body;
+    const hook = (code: string) => locateTests(ts, "r.test.ts", `${code};\nit("r", () => {});`)[0].hooks[0];
     const source = [
       'import { describe, it, test } from "vitest";',
       "beforeEach(() => { top(); });",
       'describe("A", () => {',
-      "  afterEach(() => { a(); });",
+      "  afterAll(() => { a(); });",
       '  it.skip("skipped", () => { one(); });',
       '  test.each([1, 2])("each %s", (n) => { two(n); });',
       '  it("with options", { timeout: 5 }, function () { three(); });',
+      '  it("two functions", () => { first(); }, () => { last(); });',
       "  it(name, () => {});",
       '  it("no function");',
       '  describe(title, () => { it("hidden", () => {}); });',
       '  describe("B", () => it("arrow body", () => { four(); }));',
       "  helper();",
       "});",
-      'specify("top", () => {\r\n  five();\u2028});',
+      'context("C", () => { xit("x", () => {}); fit("f", () => {}); xtest("t", () => {}); });',
+      'xdescribe("X", () => { it("in x", () => {}); });',
+      'fdescribe("F", () => { it("in f", () => {}); });',
+      'specify("top", () => {\r\n  /* a comment */ five(`a\r\nb`);\u2028});',
       "",
     ].join("\n");
     const located = locateTests(ts, "a.test.ts", source).map((test) => [test.parts.join(" > "), test.body, test.hooks]);
-    const both = ["beforeEach(() => { top(); })", "afterEach(() => { a(); })"];
+    const both = [hook("beforeEach(() => { top(); })"), hook("afterAll(() => { a(); })")];
+    const top = [hook("beforeEach(() => { top(); })")];
     assert.deepEqual(located, [
-      ["A > skipped", "() => { one(); }", both],
-      ["A > each %s", "(n) => { two(n); }", both],
-      ["A > with options", "function () { three(); }", both],
-      ["A > B > arrow body", "() => { four(); }", both],
-      ["top", "() => {\n  five();\n}", ["beforeEach(() => { top(); })"]],
+      ["A > skipped", body("() => { one(); }"), both],
+      ["A > each %s", body("(n) => { two(n); }"), both],
+      ["A > with options", body("function () { three(); }"), both],
+      ["A > two functions", body("() => { last(); }"), both],
+      ["A > B > arrow body", body("() => { four(); }"), both],
+      ["C > x", body("() => {}"), top],
+      ["C > f", body("() => {}"), top],
+      ["C > t", body("() => {}"), top],
+      ["X > in x", body("() => {}"), top],
+      ["F > in f", body("() => {}"), top],
+      ["top", body("() => { five(`a\nb`); }"), top],
     ]);
+    // Only tokens count: comments and whitespace do not, a token's text does.
+    assert.equal(body("() => {\n  // why\n  one( 1 );\n}"), body("() => { one(1); }"));
+    assert.notEqual(body('() => { one("a"); }'), body("() => { one('a'); }"));
+    assert.notEqual(body("() => { one(`a b`); }"), body("() => { one(`a  b`); }"));
+    assert.notEqual(body("() => { one(); }"), body("() => { one(); two(); }"));
     // The file's kind decides how it parses: a generic arrow is no JSX in .ts and .mts, and is in .tsx and JavaScript files.
     const generic = 'it("generic", () => { const f = <T>(v: T) => v; });\nit("after", () => { x(); });\n';
     const count = (file: string) => locateTests(ts, file, generic).length;
@@ -321,7 +359,7 @@ describe("mutants", () => {
     const sameTap = derived(root, "tap-after", "tap-same", (report) => {
       report.testFiles[TESTS].source = readReport(root, "tap-before").testFiles[TESTS].source;
     });
-    assert.equal(mutants(root, "reports/tap-before.json", sameTap).report.unknown[0].reason, `tests unchanged: the test file ${TESTS}, which the runner reports as one test, is the same in both reports and would kill again; ${OUTSIDE}`);
+    assert.equal(mutants(root, "reports/tap-before.json", sameTap).report.unknown[0].reason, `tests unchanged: the test file ${TESTS}, which the runner reports as one test, has the same tokens in both reports and would kill again; ${OUTSIDE}`);
     const bareTap = derived(root, "tap-after", "tap-bare", (report) => {
       delete report.testFiles[TESTS].source;
     });
@@ -336,7 +374,7 @@ describe("mutants", () => {
       report.testFiles["src/other.test.ts"] = { tests: [{ id: "9", name: "src/other.test.ts" }], source: readReport(root, "tap-before").testFiles[TESTS].source };
       delete report.testFiles[TESTS];
     });
-    assert.equal(mutants(root, "reports/tap-before.json", movedTap).report.unknown[0].reason, `tests unchanged: the test file ${TESTS}, which the runner reports as one test, is in the other report as src/other.test.ts with the same source and would kill again; ${OUTSIDE}`);
+    assert.equal(mutants(root, "reports/tap-before.json", movedTap).report.unknown[0].reason, `tests unchanged: the test file ${TESTS}, which the runner reports as one test, is in the other report as src/other.test.ts with the same tokens and would kill again; ${OUTSIDE}`);
     // Without the before report's source, the first reason not shown is kept for two such killers.
     const bareBefore = derived(root, "vitest-before", "bare-before", (report) => {
       delete report.testFiles[TESTS].source;

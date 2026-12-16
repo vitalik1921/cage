@@ -20,13 +20,16 @@ in `test/mutants.test.ts`; Stryker is not a dependency of this repository and no
 | `floor-before.json`, `floor-after.json` | Vitest | `if (left <= FLOOR)`, `FLOOR` imported from `src/limits.ts`, which Stryker does not mutate: `FLOOR = 0` before, `FLOOR = 1` after | the same before tests in both runs |
 | `floor-comment.json` | Vitest | as `floor-after.json` (`FLOOR = 1`) | the before tests with one line `// an unrelated comment` added above the suite |
 | `floor-renamed.json` | Vitest | the same | the before tests with the boundary test renamed `refuses an empty account`, its body as it was |
+| `floor-inner.json` | Vitest | as `floor-after.json` (`FLOOR = 1`) | the before tests with a line `// an unrelated comment inside the test` as the first line of the boundary test's callback |
+| `floor-const.json` | Vitest | the same | the before tests with `const START = 3;` added at the top level |
 | `crlf.json` | Vitest | `src/memory-quota.ts` of the `floor` runs with CRLF line endings and a comment holding U+2028, U+2029 and a lone CR above the class | the before tests |
 
 All tests pass without a mutant in every state. With the loosened or removed test the mutant `left <= 0` →
 `left < 0` (`EqualityOperator`, `src/memory-quota.ts:11:9`) survives; it was killed before by
 `MemoryQuota > refuses when nothing is left`, which covers `Quota.empty`. In the `floor` pair the same mutant of
-`left <= FLOOR` survives after with unchanged tests: the change is outside the reports. `floor-comment` and `floor-renamed` pair
-with `floor-before`: the boundary test is the same test in each, so nothing is lost. `crlf` checks that places count
+`left <= FLOOR` survives after with unchanged tests: the change is outside the reports. `floor-comment`, `floor-inner`, `floor-renamed`
+and `floor-const` pair with `floor-before`: the boundary test has the same tokens in each, so nothing is lost; in
+`floor-const` its file changed outside it, so whether it would kill again is not shown. `crlf` checks that places count
 lines as Stryker does.
 
 Edited after the runs, nothing else: `framework.branding.imageUrl` (an inline logo) was removed and `projectRoot`
