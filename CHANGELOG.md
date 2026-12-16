@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Maintenance
+
+- Cage checks itself with the published 1.3.0; compatibility with 1.0.x stays pinned to 1.0.1.
+
 ## 1.3.0 (2026-12-16)
 
 ### Added

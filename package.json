@@ -63,7 +63,7 @@
     "cage-1-2": "npm:cage-ts@1.2.0",
     "cage-baseline": "npm:cage-ts@1.0.1",
     "cage-legacy": "npm:cage-ts@0.11.0",
-    "cage-stable": "npm:cage-ts@1.2.0",
+    "cage-stable": "npm:cage-ts@1.3.0",
     "typescript-5": "npm:typescript@5.9.3"
   }
 }
