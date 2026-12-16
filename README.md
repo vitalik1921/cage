@@ -126,6 +126,26 @@ E_LOCK_BASE: Contract "Quota" of src/quota is `@final` on main, gone from .cage/
 
 Every line is a code, the thing and the place; `cage codes` says what each code means and what to do about it.
 
+## How designs fit together
+
+Nothing is inferred from folders or calls: every level is written down.
+
+- **Module.** A folder with one or more `*.cage.mdx` documents. The module is the unit of a design: its prose, Gherkin and declarations are read together, and its rules can only bind carriers declared in it.
+- **Declarations** in the `ts design` blocks, each with one marker:
+  - `@contract` is an API with an implementation;
+  - `@data` is a shape with none;
+  - `@family` is a shared API and rules that no code implements directly.
+  Contract names are unique across the project, `@data` names within a module.
+- **Rules → Examples → tests.** A Gherkin `Rule` binds to a contract, a family or one member by its tag (`@Quota`, `@Quota.take`; a tag on the Feature is the default). Each Example inside it links the test that has its title. A test names its contract with `@tests Quota` and the rule with `@covers consume`.
+- **Code.** `@implements Quota` binds one class, function or const to one contract (`@implements-static` for statics). One contract, one direct implementation.
+- **Inheritance.** A contract `extends` another contract, a family or a `@data` shape. It gets the API and the rules, and its tests must cover the inherited rules too. A family's children each need their own implementation, tests and review.
+- **Dependencies.** `@uses Sender` on a contract, and `import type` between design documents, link modules. Cycles between modules are an error. A contract's review includes what it uses.
+- **Above the modules,** two optional files a person writes:
+  - `.cage/context.md` groups contracts by business process;
+  - `.cage/glossary.md` holds names shared across modules.
+
+`cage graph` shows the dependencies and inheritance (`--used-by` the reverse, `--format mermaid` a diagram). `cage context <Name>` gathers one contract's level of all of this.
+
 ## Start
 
 Published on npm as [`cage-ts`](https://www.npmjs.com/package/cage-ts); the command is `cage`.
