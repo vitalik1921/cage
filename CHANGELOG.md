@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- The exact comparison no longer has the compiler spell whole mapped types it reads only the top of. A generic instance of a library's mapped type whose template nests conditional types over indexed accesses (an ORM's row helpers) was spelled with millions of nodes, kept for the whole check: a full check of a project of 44 contracts needed 4.4 GB and, with a few more edits, ran out of heap in the Stop hook. Mapped types are now spelled only where the answer counts, truncated unless the member list was cut, and only the facts read from them are kept; diagnostics are unchanged. On that project a full check takes 1.2 GB instead of 4.4 GB, and 6 s instead of 12 s.
+
 ## 1.4.0 (2026-12-16)
 
 ### Changed

@@ -1,5 +1,9 @@
 import type ts from "typescript";
+import { count, identity, profiling } from "./profile.ts";
 import type { TypeScript } from "./typescript.ts";
+
+/** The nodes of an emitted type node, for the profile. */
+const nodeCount = (ts: TypeScript, node: ts.Node): number => { let n = 1; ts.forEachChild(node, child => { n += nodeCount(ts, child); }); return n; };
 
 /** Public API comparison, independent of method bivariance and permissive excess-property assignment. */
 export function shapeChecker(ts: TypeScript, checker: ts.TypeChecker) {
@@ -40,9 +44,10 @@ export function shapeChecker(ts: TypeScript, checker: ts.TypeChecker) {
     }
     const mapped = owner.getSymbol()?.declarations?.find(ts.isMappedTypeNode);
     if (mapped) {
+      // A written `readonly` or `-readonly` decides every member, as the checker takes it; then nothing is emitted.
+      if (mapped.readonlyToken) return mapped.readonlyToken.kind !== ts.SyntaxKind.MinusToken;
       const resolved = resolvedReadonly(symbol, owner);
       if (resolved !== undefined) return resolved;
-      if (mapped.readonlyToken) return mapped.readonlyToken.kind !== ts.SyntaxKind.MinusToken;
       // The modifiers come, as the checker takes them, from X of a written `keyof X` constraint, else of a
       // `keyof X` the constraint (or the constraint type parameter's constraint) resolves to; failing both there are none.
       const constraint = mapped.typeParameter.constraint;
@@ -86,17 +91,44 @@ export function shapeChecker(ts: TypeScript, checker: ts.TypeChecker) {
   // The modifiers type of an instantiated mapped type (keyof T, K extends keyof T, nested helpers) is not in the
   // public API, but declaration emit spells a resolved one member by member with the checker's own readonly.
   // A generic mapped type is emitted as a mapped type node and stays undecided here.
-  const emitted = new Map<ts.Type, ts.TypeNode | undefined>();
+  // Only the top of the emitted node is read: its kind and, for a type literal, each member's name, kind and
+  // readonly modifier. Emitted without truncation a generic mapped type spells its whole template, and the
+  // template of a library's mapped type can reach millions of nodes (conditional types over indexed accesses,
+  // each spelled in full at every use). So the type is emitted truncated first: truncation shortens only the
+  // member types and the member list, never the kind of the top node or a member's modifiers, so a mapped type
+  // node or a literal whose member list is complete is read from it. Only a literal whose member list was cut
+  // (a `...` placeholder member) is emitted again in full. The facts are kept, the nodes are not.
+  type Emitted = { mapped: boolean; literal: boolean; members: Map<ts.__String, boolean | undefined> };
+  const emitted = new Map<ts.Type, Emitted | undefined>();
+  const memberName = (m: ts.TypeElement) => m.name && (ts.isIdentifier(m.name) || ts.isStringLiteral(m.name) || ts.isNumericLiteral(m.name)) ? m.name.text : undefined;
+  const typeNode = (type: ts.Type, full: boolean) => {
+    const node = checker.typeToTypeNode(type, undefined, ts.NodeBuilderFlags.InTypeAlias | ts.NodeBuilderFlags.IgnoreErrors | (full ? ts.NodeBuilderFlags.NoTruncation : ts.NodeBuilderFlags.None));
+    if (profiling()) count(full ? "shape.emit-full" : "shape.emit-truncated", () => identity(type), node ? nodeCount(ts, node) : 0);
+    return node;
+  };
+  const summarize = (type: ts.Type): Emitted | undefined => {
+    let node = typeNode(type, false);
+    if (node && ts.isTypeLiteralNode(node) && node.members.some(m => memberName(m)?.startsWith("..."))) node = typeNode(type, true);
+    if (!node) return undefined;
+    const members = new Map<ts.__String, boolean | undefined>();
+    if (ts.isTypeLiteralNode(node)) {
+      for (const m of node.members) {
+        const name = memberName(m);
+        if (name === undefined) continue;
+        const key = ts.escapeLeadingUnderscores(name);
+        // A name met twice, or held by anything but a property signature, decides nothing.
+        members.set(key, members.has(key) || !ts.isPropertySignature(m) ? undefined : !!ts.getModifiers(m)?.some(x => x.kind === ts.SyntaxKind.ReadonlyKeyword));
+      }
+    }
+    return { mapped: ts.isMappedTypeNode(node), literal: ts.isTypeLiteralNode(node), members };
+  };
   const emit = (type: ts.Type) => {
-    if (!emitted.has(type)) emitted.set(type, checker.typeToTypeNode(type, undefined, ts.NodeBuilderFlags.InTypeAlias | ts.NodeBuilderFlags.NoTruncation | ts.NodeBuilderFlags.IgnoreErrors));
+    if (!emitted.has(type)) emitted.set(type, summarize(type));
     return emitted.get(type);
   };
   const resolvedReadonly = (symbol: ts.Symbol, owner: ts.Type): boolean | undefined => {
-    const node = emit(owner);
-    const members = node && ts.isTypeLiteralNode(node) ? node.members.filter(m => m.name && (ts.isIdentifier(m.name) || ts.isStringLiteral(m.name) || ts.isNumericLiteral(m.name)) &&
-      ts.escapeLeadingUnderscores(m.name.text) === symbol.escapedName) : undefined;
-    if (members?.length !== 1 || !ts.isPropertySignature(members[0])) return undefined;
-    return !!ts.getModifiers(members[0])?.some(m => m.kind === ts.SyntaxKind.ReadonlyKeyword);
+    const summary = emit(owner);
+    return summary?.literal ? summary.members.get(symbol.escapedName) : undefined;
   };
   const hiddenNode = (node: ts.Node) => ts.canHaveModifiers(node) && !!ts.getModifiers(node)?.some(m => m.kind === ts.SyntaxKind.PrivateKeyword || m.kind === ts.SyntaxKind.ProtectedKeyword);
   // A mapped member over literal keys ([K in "a"]) has no declaration: its type needs no location.
@@ -162,12 +194,13 @@ export function shapeChecker(ts: TypeScript, checker: ts.TypeChecker) {
     scan(node);
     return open ? undefined : outer;
   };
+  const mappedDeclaration = (type: ts.Type) => type.flags & ts.TypeFlags.Object && (type as ts.ObjectType).objectFlags & ts.ObjectFlags.Mapped ? type.getSymbol()?.declarations?.find(ts.isMappedTypeNode) : undefined;
   const mappedInstance = (type: ts.Type) => {
     if (!instances.has(type)) instances.set(type, recoverInstance(type));
     return instances.get(type);
   };
   const recoverInstance = (type: ts.Type) => {
-    const node = type.flags & ts.TypeFlags.Object && (type as ts.ObjectType).objectFlags & ts.ObjectFlags.Mapped ? type.getSymbol()?.declarations?.find(ts.isMappedTypeNode) : undefined;
+    const node = mappedDeclaration(type);
     if (!node || !node.type) return undefined;
     const parameterOf = (n: ts.TypeNode) => {
       const symbol = ts.isTypeReferenceNode(n) && ts.isIdentifier(n.typeName) ? checker.getSymbolAtLocation(n.typeName) : undefined;
@@ -178,8 +211,11 @@ export function shapeChecker(ts: TypeScript, checker: ts.TypeChecker) {
     const key = checker.getDeclaredTypeOfSymbol(checker.getSymbolAtLocation(node.typeParameter.name)!);
     const constraint = node.typeParameter.constraint;
     const source = constraint && ts.isTypeOperatorNode(constraint) && constraint.operator === ts.SyntaxKind.KeyOfKeyword ? parameterOf(constraint.type) : undefined;
-    // A generic mapped instance is emitted as a mapped type node; a resolved one member by member.
-    const deferred = !!source && outer.has(source) && (() => { const emittedNode = emit(type); return !!emittedNode && ts.isMappedTypeNode(emittedNode); })();
+    // A generic mapped instance is emitted as a mapped type node; a resolved one member by member. Asked only
+    // where an indexed access would bind the source: most templates never reach it, and the emission of a
+    // generic instance spells its whole template.
+    let deferredKnown: boolean | undefined;
+    const deferred = () => deferredKnown ??= !!source && outer.has(source) && !!emit(type)?.mapped;
     const found = new Map<ts.Type, ts.Type>();
     let conflict = false;
     const bind = (parameter: ts.Type, argument: ts.Type) => {
@@ -210,11 +246,11 @@ export function shapeChecker(ts: TypeScript, checker: ts.TypeChecker) {
     };
     // `t` is the instance of an indexed access chain rooted at the source by the member's key: X[k], X[k]["_output"].
     const access = (n: ts.IndexedAccessTypeNode, t: ts.Type, member?: string): void => {
-      if (!deferred || !(t.flags & ts.TypeFlags.IndexedAccess)) return;
+      if (!(t.flags & ts.TypeFlags.IndexedAccess)) return;
       const { objectType, indexType } = t as ts.IndexedAccessType;
       const object = ts.isParenthesizedTypeNode(n.objectType) ? n.objectType.type : n.objectType;
       if (parameterOf(n.indexType) === key) {
-        if (parameterOf(object) !== source || !member || !indexType.isStringLiteral() || indexType.value !== member) return;
+        if (parameterOf(object) !== source || !member || !indexType.isStringLiteral() || indexType.value !== member || !deferred()) return;
         bind(source!, objectType);
       } else if (ts.isLiteralTypeNode(n.indexType) && indexType === checker.getTypeFromTypeNode(n.indexType) && ts.isIndexedAccessTypeNode(object)) access(object, objectType, member);
     };
@@ -443,7 +479,9 @@ export function shapeChecker(ts: TypeScript, checker: ts.TypeChecker) {
       if (ag.arguments.length === bg.arguments.length && ag.arguments.every((t, i) => eq(t, bg.arguments[i]))) return true;
     }
     // The same mapped declaration with equal arguments is the same type, as for references above.
-    const am = mappedInstance(a), bm = mappedInstance(b);
+    // The arguments are recovered only for two instances of one declaration.
+    const declaration = mappedDeclaration(a);
+    const am = declaration && declaration === mappedDeclaration(b) ? mappedInstance(a) : undefined, bm = am && mappedInstance(b);
     if (am && bm && am.node === bm.node && [...am.arguments].every(([p, t]) => eq(t, bm.arguments.get(p)!))) return true;
     // Mapping one declaration's parameters onto another's would substitute an opaque parameter.
     if (!next.some(pair => pair.universal) && ag && bg && ag.parameters.length > 0 && ag.parameters.length === bg.parameters.length && (a !== ag.target || b !== bg.target)) {
