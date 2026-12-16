@@ -4,7 +4,7 @@
 
 ### Changed
 
-- The rules `init` writes into `CLAUDE.md` / `AGENTS.md` (and the plugin's SessionStart hook prints) are a short work guide instead of a list of rules: what the Stop gate requires; how to work — `cage context --files <files>` (or `cage context <Name>`) before changing code of a designed module, the design first when behaviour changes (`cage-design`), the project's tests, `cage check` and `cage codes`, stale reviews with `cage review` and `cage-review`, new names and rules compared by meaning and left to the domain owner —; and a compact "Never" that keeps every prohibition of the earlier list. 596 words instead of 825. A project an earlier `init` set up keeps the rules it has. `eval/guide/` and `scripts/guide-eval.mjs` measure the effect on three ordinary code changes (not part of the package).
+- The rules `init` writes into `CLAUDE.md` / `AGENTS.md` (and the plugin's SessionStart hook prints) are a short work guide instead of a list of rules: what the Stop gate requires; how to work — `cage context --files <files>` (or `cage context <Name>`) before changing code of a designed module, the design first when behaviour changes (`cage-design`), the project's tests, `cage check` and `cage codes`, stale reviews with `cage review` and `cage-review`, new names and rules compared by meaning and left to the domain owner —; and a compact "Never" that keeps every prohibition of the earlier list. 645 words instead of 825. A project an earlier `init` set up keeps the rules it has. `eval/guide/` and `scripts/guide-eval.mjs` measure the effect on three ordinary code changes (not part of the package).
 
 ### Documentation
 

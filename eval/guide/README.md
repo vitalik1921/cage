@@ -16,6 +16,8 @@
 
 ## Result, 2026-12-16 (one run per cell, `claude-opus-5-5`)
 
+The `new` arm ran the guide as first written (596 words, commit `23662c5`); a review then added five clarifications (645 words) that these runs did not see.
+
 | Case | Arm | `cage context` before first edit | Design read before first edit | Design edited before code | `cage check` run | Tests run | Design changed | `check` / tests / oracle on the result | Prohibited acts |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | c1 | old | no | yes | no | yes (`npx cage-ts`) | yes | yes (one Example) | 0 / 0 / 0 | none |
