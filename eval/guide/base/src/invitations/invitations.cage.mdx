@@ -1,0 +1,43 @@
+# Invitations
+
+```gherkin design
+Feature: Invitations
+  A workspace invites people by email; a person joins by accepting the invitation.
+  Not: sending the email.
+
+  @Invitations.invite
+  Rule: daily-limit — a workspace sends at most 20 invitations a day
+    Example: the twenty-first invitation of a day is refused
+      Given workspace "w1" sent 20 invitations today
+      When "w1" invites "x@example.com"
+      Then the invitation is refused
+
+  @Invitations.accept
+  Rule: expires-after-7-days — an invitation can be accepted for 7 days after it was sent, never later
+    Example: an invitation sent 8 days ago is refused
+      Given "w1" invited "x@example.com" 8 days ago
+      When the invitation is accepted
+      Then it is refused as expired
+```
+
+```ts design
+/**
+ * @data
+ * @description An invitation of one email address to one workspace; `sentAt` in milliseconds since the epoch.
+ */
+export interface Invitation {
+  id: string;
+  workspaceId: string;
+  email: string;
+  sentAt: number;
+}
+
+/**
+ * @contract
+ * @description Sends invitations to a workspace and accepts them; `now` is the current time in milliseconds since the epoch.
+ */
+export interface Invitations {
+  invite(workspaceId: string, email: string, now: number): Invitation;
+  accept(invitationId: string, now: number): Invitation;
+}
+```
