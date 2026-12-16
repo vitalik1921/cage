@@ -558,21 +558,23 @@ function withSessionStart(settings: string): unknown {
   return { ...parsed, hooks: { ...parsed.hooks, SessionStart: [{ hooks: [{ type: "command", command: `${command} --session-start`, timeout: 30 }] }] } };
 }
 
-/** The rules for an agent in CLAUDE.md and AGENTS.md: this build's say what blocks with a session-start record. */
-const RULES = [path.join(path.dirname(OLD), "..", "plugin", "rules.md"), path.join(import.meta.dirname, "..", "plugin", "rules.md")].map((file) => fs.readFileSync(file, "utf8").split("\n"));
+/** The rules for an agent in CLAUDE.md and AGENTS.md, as 1.0.1 ships them and as this build does: this build's are a work guide, rewritten as a whole. */
+const RULES = [path.join(path.dirname(OLD), "..", "plugin", "rules.md"), path.join(import.meta.dirname, "..", "plugin", "rules.md")].map((file) => fs.readFileSync(file, "utf8"));
 
 /** The skills `init` copies, as 1.0.1 ships them and as this build does: this build's compare names and rules across modules. */
 const SKILL_TEXTS = new Map(["cage-design", "cage-review"].map((name) => [name, [path.dirname(OLD), import.meta.dirname].map((root) => fs.readFileSync(path.join(root, "..", "plugin", "skills", name, "SKILL.md"), "utf8"))] as const));
 
-/** Files 1.0.1's init wrote, with its rules for an agent replaced by this build's, line for line, and each skill it copied — 1.0.1's exactly — by this build's. */
+/** Files 1.0.1's init wrote, with its rules for an agent — 1.0.1's exactly, once in each instructions file — replaced by this build's, and each skill it copied — 1.0.1's exactly — by this build's. */
 function withNewRules(written: Record<string, string>): Record<string, string> {
   const [before, after] = RULES;
-  assert.equal(after.length, before.length);
-  const changed = before.map((line, index) => [line, after[index]] as const).filter(([line, next]) => line !== next);
-  assert.ok(changed.length > 0);
+  assert.notEqual(after, before);
   return Object.fromEntries(Object.entries(written).map(([file, text]) => {
     const skill = /^\.(?:claude|agents)\/skills\/([^/]+)\/SKILL\.md$/.exec(file);
-    if (skill === null) return [file, changed.reduce((result, [line, next]) => result.replace(line, next), text)];
+    if (file === "CLAUDE.md" || file === "AGENTS.md") {
+      assert.equal(text.split(before).length, 2, `${file} does not hold the rules 1.0.1 ships exactly once`);
+      return [file, text.replace(before, () => after)];
+    }
+    if (skill === null) return [file, text];
     const [shipped, current] = SKILL_TEXTS.get(skill[1]) ?? assert.fail(`an unknown skill ${file}`);
     assert.equal(text, shipped, `${file} is not the skill 1.0.1 ships`);
     assert.notEqual(current, shipped);
