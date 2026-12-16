@@ -190,7 +190,7 @@ const contentAs = (key: string, identity: string): string | null => {
 };
 
 /** Writes a file that must not exist yet, whole or not at all: a link from a private temporary file. False when it exists. */
-export function writeOnce(file: string, value: unknown): boolean {
+function writeOnce(file: string, value: unknown): boolean {
   const temporary = `${file}.${process.pid}.${crypto.randomBytes(4).toString("hex")}.tmp`;
   fs.writeFileSync(temporary, `${JSON.stringify(value)}\n`, { flag: "wx", mode: 0o600 });
   try {
@@ -205,7 +205,7 @@ export function writeOnce(file: string, value: unknown): boolean {
 }
 
 /** Writes or replaces a file whole: a rename of a private temporary file. */
-export function writeWhole(file: string, value: unknown): void {
+function writeWhole(file: string, value: unknown): void {
   const temporary = `${file}.${process.pid}.${crypto.randomBytes(4).toString("hex")}.tmp`;
   fs.writeFileSync(temporary, `${JSON.stringify(value)}\n`, { flag: "wx", mode: 0o600 });
   try {
@@ -217,7 +217,7 @@ export function writeWhole(file: string, value: unknown): void {
 }
 
 /** The parsed file, `missing`, or why it cannot be trusted: not a regular file, another user's, open to others, too big, not JSON. */
-export function readTrusted(file: string): { value: unknown } | "missing" | { problem: string } {
+function readTrusted(file: string): { value: unknown } | "missing" | { problem: string } {
   let stats: fs.Stats;
   try {
     stats = fs.lstatSync(file);

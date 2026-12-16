@@ -362,10 +362,7 @@ test("lock errors and design errors come with the comparison, the JSON shape is 
   assert.ok(errors(broken.report).length > 0);
   assert.ok(broken.base.removed.some((fact) => short(fact) === "guarantee Quota.consume"));
 
-  // The gate blocks on errors only, and says what the 1.0.1 release says. The edits are committed on a branch of their
-  // own (main stays the base): an uncommitted change of the active promise without a design analysis blocks since 1.5.0.
-  git(root, "checkout", "--quiet", "-b", "edits");
-  git(root, "commit", "--quiet", "-am", "edits");
+  // The gate blocks on errors only, and says what the 1.0.1 release says.
   const sessions = [`base-comparison-baseline-${process.pid}`, `base-comparison-candidate-${process.pid}`];
   const project = crypto.createHash("sha256").update(path.resolve(root)).digest("hex").slice(0, 12);
   t.after(() => { for (const session of sessions) fs.rmSync(path.join(os.tmpdir(), `cage-gate-${session.replace(/[^A-Za-z0-9_-]/g, "")}-${project}`), { force: true }); });

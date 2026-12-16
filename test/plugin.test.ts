@@ -27,13 +27,11 @@ test("the plugin carries the package's version, and its manifest, hooks and mark
   const hooks = readJson(path.join(PLUGIN, "hooks/hooks.json")).hooks as Record<string, { hooks: { command: string }[] }[]>;
   for (const [event, groups] of Object.entries(hooks)) {
     for (const { command } of groups.flatMap((group) => group.hooks)) {
-      // A script run through `sh` needs no executable bit; one run directly does.
-      const viaShell = command.startsWith("sh ");
-      const script = command.replace(/^sh /, "").replaceAll('"', "").replace("${CLAUDE_PLUGIN_ROOT}", PLUGIN);
-      assert.ok(viaShell ? fs.statSync(script).isFile() : fs.statSync(script).mode & 0o111, `${event}: ${script} is ${viaShell ? "there" : "executable"}`);
+      const script = command.replaceAll('"', "").replace("${CLAUDE_PLUGIN_ROOT}", PLUGIN);
+      assert.ok(fs.statSync(script).mode & 0o111, `${event}: ${script} is executable`);
     }
   }
-  for (const skill of ["cage-change", "cage-design", "cage-review"]) assert.ok(fs.existsSync(path.join(PLUGIN, "skills", skill, "SKILL.md")));
+  for (const skill of ["cage-design", "cage-review"]) assert.ok(fs.existsSync(path.join(PLUGIN, "skills", skill, "SKILL.md")));
 });
 
 test("without a cage project the hooks say nothing and let the agent stop", (t) => {
@@ -59,22 +57,6 @@ test("the gate hook runs cage gate for each project of the repository and blocks
 
   writeFile(repository, ".cage/config.json", JSON.stringify({ version: 1, review: "warn" }));
   assert.deepEqual(hook("gate.sh", repository, JSON.stringify({ session_id: id })), { code: 0, stdout: "", stderr: "" });
-});
-
-test("the edit hook refuses code of a module whose promise changed without a design analysis, and says nothing otherwise", (t) => {
-  const repository = copyFixture(t, "quota-gherkin");
-  for (const args of [["init", "--quiet"], ["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "commit", "--quiet", "-m", "start"]]) {
-    assert.equal(spawnSync("git", args, { cwd: repository }).status, 0);
-  }
-  const edit = (file: string) => JSON.stringify({ hook_event_name: "PreToolUse", tool_name: "Edit", tool_input: { file_path: path.join(repository, file) }, cwd: repository });
-  assert.deepEqual(hook("change.sh", repository, edit("src/memory-quota.ts")), { code: 0, stdout: "", stderr: "" });
-  const design = path.join(repository, "src/quota.cage.mdx");
-  fs.writeFileSync(design, fs.readFileSync(design, "utf8").replace("exactly one send from", "exactly two sends from"));
-  const denied = hook("change.sh", repository, edit("src/memory-quota.ts"));
-  assert.equal(denied.code, 0);
-  assert.equal(JSON.parse(denied.stdout).hookSpecificOutput.permissionDecision, "deny");
-  assert.match(JSON.parse(denied.stdout).hookSpecificOutput.permissionDecisionReason, /E_CHANGE_DESIGN_MISSING: Quota\.consume/);
-  assert.deepEqual(hook("change.sh", repository, edit("src/quota.test.ts")), { code: 0, stdout: "", stderr: "" });
 });
 
 test("the gate hook gives all its projects one deadline for the wait for a session-start baseline", (t) => {

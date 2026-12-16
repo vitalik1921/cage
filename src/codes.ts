@@ -91,23 +91,6 @@ export const CODES: Record<string, { means: string; then: string }> = {
   // Drafts.
   E_DRAFT: { means: "a draft cannot be created, checked or activated: a missing or malformed header, a header naming another target, a design path outside the designs patterns, a file already there, or a link or non-file on the way", then: "fix what the message names; nothing was written" },
   E_DRAFT_CONFLICT: { means: "the active design changed, was created or was deleted since the draft was created, or the draft changed while it was activated", then: "carry the draft's changes over to a new draft of the design as it is now; nothing was written" },
-  // The change workflow (cage change, the gate and the edit hooks).
-  E_CHANGE_INPUT: { means: "a cage change command or record is invalid: its shape, an unknown change, question or step, an answer not from the person, an invented choice, a key that is not the current one, or evidence outside the material", then: "fix the input; nothing was recorded" },
-  E_CHANGE_DESIGN_MISSING: { means: "the active promise (a rule, an Example or a signature) changed since the session start, or HEAD, without a recorded design analysis", then: "use the cage-design skill, then record the analysis with cage change record; designs and tests stay writable" },
-  W_CHANGE_DESIGN_MISSING: { means: "the same, as a warning under change.design: warn", then: "the same" },
-  E_CHANGE_DESIGN_STALE: { means: "a rule, the glossary, a declared consumer or evidence the design analysis compared changed after it was recorded", then: "repeat the analysis with the cage-design skill and record it again" },
-  W_CHANGE_DESIGN_STALE: { means: "the same, as a warning under change.design: warn", then: "the same" },
-  E_CHANGE_DESIGN_INCOMPLETE: { means: "the design analysis misses a changed rule or its Example, a declared consumer, a neighbouring rule, a used term, or a question for a conflict", then: "complete the analysis and record it again" },
-  W_CHANGE_DESIGN_INCOMPLETE: { means: "the same, as a warning under change.design: warn", then: "the same" },
-  E_CHANGE_QUESTION_OPEN: { means: "a rule in the active design depends on a product question or conflict the person has not answered", then: "ask the person; until they answer keep the rule in Open questions or a draft" },
-  W_CHANGE_QUESTION_OPEN: { means: "the same, as a warning under change.design: warn", then: "the same" },
-  W_CHANGE_RECLASSIFIED: { means: "a change started as a repair, refactor or migration changed the active promise", then: "do the design phase the change now needs" },
-  W_CHANGE_DIRTY_START: { means: "uncommitted promise changes of the change's contracts were there before it started", then: "cover them in the change's design analysis" },
-  W_CHANGE_NEW_CONTRACT: { means: "a change names a contract no design declares yet", then: "write its design first with the cage-design skill" },
-  E_CHANGE_READ_ONLY: { means: "files or designs changed during a read-only change", then: "revert the writes, or start a change that may write" },
-  E_CHANGE_REVIEW_MISSING: { means: "under change.review: changed, a new or changed rule, or one whose implementation or linked tests changed, has no per-rule verdict", then: "review that rule with the cage-review skill and record the verdict with cage change record" },
-  E_CHANGE_REVIEW_STALE: { means: "the rule's material changed after its per-rule verdict", then: "review the rule again" },
-  E_CHANGE_REVIEW_WEAK: { means: "a per-rule verdict is not adequate", then: "fix the test or the code, then review the rule again" },
   // Agent setup.
   W_GATE_COMMAND: { means: "a Stop hook mentions cage gate but is not the gate of this project, or no installed cage was found", then: "check the hook command and the installation" },
 };

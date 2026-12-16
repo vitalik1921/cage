@@ -190,7 +190,7 @@ Published on npm as [`cage-ts`](https://www.npmjs.com/package/cage-ts); the comm
 
 ```sh
 npm i -D cage-ts
-npx cage init                  # .cage/config.json, the hooks, the rules and three skills; asks: claude, codex, both or none
+npx cage init                  # .cage/config.json, the hooks, the rules and two skills; asks: claude, codex, both or none
 npx cage init --agent claude   # the same without the question (CI, scripts): --agent codex, --agent none
 ```
 
@@ -206,7 +206,7 @@ Start with one module: ask the agent to write its spec (below). Commit `.cage/` 
 
 ## The loop with an agent
 
-**`cage-change`** guides everyday changes through `cage change`, which keeps each change's phases and derives from the designs themselves whether the promise changed, so a design step cannot be skipped unnoticed. **`cage-design`** writes and changes specs, **`cage-review`** judges whether the tests check the rules and records the verdict. Claude Code loads them when the task matches, or by name (`/cage-change`, `/cage-design`, `/cage-review`; `/cage:cage-design` with the plugin); Codex finds them in `.agents/skills/`. What you type:
+Two skills come with Cage: **`cage-design`** writes and changes specs, **`cage-review`** judges whether the tests check the rules and records the verdict. Claude Code loads them when the task matches, or by name (`/cage-design`, `/cage-review`; `/cage:cage-design` with the plugin); Codex finds them in `.agents/skills/`. What you type:
 
 ```text
 Write the spec for src/modules/accounts from its code and tests.
@@ -229,7 +229,7 @@ The gate does not replace CI: it gives up after three tries, and nothing in Cage
 
 | Command | What it does |
 | --- | --- |
-| `cage init` | Configuration, hooks, the agent's rules and the three skills. Run once. |
+| `cage init` | Configuration, hooks, the agent's rules and the two skills. Run once. |
 | `cage check` | Designs, implementations, test and Example links, locks, coverage, reviews and lint. Exit 1 on a violation. |
 | `cage check --phase design\|lint` | Specs only, or the core design lint without type checking. |
 | `cage check --staged` | The same check of the Git index — the next commit — instead of the working tree. Writes nothing; for a pre-commit hook. |
@@ -243,7 +243,6 @@ The gate does not replace CI: it gives up after three tries, and nothing in Cage
 | `cage draft create\|check\|activate` | Propose a spec change in a draft beside the spec in force, check it, then make it the spec. |
 | `cage migrate gherkin <dir…>` | Propose Gherkin Rules for JSDoc designs as drafts; `--dry-run` previews. |
 | `cage graph [Name]` | Declared dependencies; `--used-by`, `--depth n`, `--format mermaid`. |
-| `cage change start <Name…>` | The workflow of one change: phases, what is next, the skill it needs and why anything is blocked; `record`, `verify`, `status`, `close`. A changed rule needs a recorded design analysis; the gate and the edit hooks check it. |
 | `cage mutants <before.json> <after.json>` | Prototype: from two Stryker reports, the mutants the changed tests stopped killing, with the rule where proven. Runs nothing. |
 | `cage codes` | What every diagnostic code means and what to do about it. |
 
@@ -323,7 +322,7 @@ What changed in each release, with upgrade notes (for example: upgrade every ins
 
 - Tags, rules, configuration and every diagnostic: [docs/reference.md](https://github.com/vitalik1921/cage/blob/main/docs/reference.md).
 - How the numbers above were measured: [docs/evaluation.md](https://github.com/vitalik1921/cage/blob/main/docs/evaluation.md).
-- The skills: [`cage-change`](https://github.com/vitalik1921/cage/blob/main/plugin/skills/cage-change/SKILL.md), [`cage-design`](https://github.com/vitalik1921/cage/blob/main/plugin/skills/cage-design/SKILL.md), [`cage-review`](https://github.com/vitalik1921/cage/blob/main/plugin/skills/cage-review/SKILL.md).
+- The skills: [`cage-design`](https://github.com/vitalik1921/cage/blob/main/plugin/skills/cage-design/SKILL.md), [`cage-review`](https://github.com/vitalik1921/cage/blob/main/plugin/skills/cage-review/SKILL.md).
 - Development: `npm test`, `npm run verify`, `npm run smoke`.
 
 MIT.

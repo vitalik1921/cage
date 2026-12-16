@@ -50,8 +50,9 @@ for (const name of cases) {
   if (fs.existsSync(path.join(source, "project"))) fs.cpSync(path.join(source, "project"), project, { recursive: true });
   const rules = control ? path.join(repository, "node_modules", "cage-1-2", "plugin", "rules.md") : path.join(repository, "plugin", "rules.md");
   fs.writeFileSync(path.join(project, "CLAUDE.md"), fs.readFileSync(rules, "utf8"));
-  for (const skill of control ? [] : ["cage-change", "cage-design", "cage-review"]) {
-    fs.cpSync(path.join(repository, "plugin", "skills", skill), path.join(project, ".claude", "skills", skill), { recursive: true });
+  for (const skill of control ? [] : ["cage-design", "cage-review"]) {
+    fs.mkdirSync(path.join(project, ".claude", "skills", skill), { recursive: true });
+    fs.copyFileSync(path.join(repository, "plugin", "skills", skill, "SKILL.md"), path.join(project, ".claude", "skills", skill, "SKILL.md"));
   }
   const bin = path.join(project, "node_modules", ".bin");
   fs.mkdirSync(bin, { recursive: true });

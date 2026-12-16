@@ -24,9 +24,6 @@ import { formatCheckReport, formatLockReport, limitCheckReport } from "./report.
 import { withFileView } from "./file-view.ts";
 import { openStagedView } from "./staged-view.ts";
 import { note, span } from "./profile.ts";
-import { CHANGE_KINDS, ChangeInputError, changeGateDiagnostics, changeHook, changeSchema, changeStatus, closeChange, formatChangeStatus, readChange, recordInput, resolveChangeId, sessionBaseline, shownInSession, startChange, startChangeSession, verifyChange, type ChangeKind, type ChangeProject } from "./change.ts";
-import { loadTypeScript, type TypeScript } from "./typescript.ts";
-import { formatDiagnostic } from "./report.ts";
 
 export interface CliIo {
   cwd: string;
@@ -93,17 +90,6 @@ Commands:
                         Compare two recorded Stryker reports (mutation-testing-report-schema JSON) of the same implementation:
                         mutants killed before and surviving after (lost detection), and the rule each lost one is linked to
                         through the test that killed it, where that is proven; runs nothing, writes nothing; exit 1 on a loss
-  change start <Name...> [--kind feature|repair|refactor|migration|read-only] [--id <id>]
-                        Start (or continue) the workflow of one change in .cage/changes/<id>.json and print its phases
-  change status|verify [--id <id>]
-                        The phases — discovery, clarify, design, plan, implement, verify, review — with what is next, the skill
-                        it needs and why anything is blocked; verify runs the check for the change's contracts
-  change record <file|-> [--id <id>]
-                        Record a design analysis, an answer of the person, a plan, a finished step or per-rule verdicts
-                        (cage change schema <kind> prints the shape); the command checks structure and freshness
-  change close --id <id>
-                        Remove the change's record
-  change hook           PreToolUse/PostToolUse hook of an agent's file tools; reads the hook's JSON on stdin
   codes                 What every diagnostic code means and what to do about it; a diagnostic line itself names only the thing and the place
 
 Options:
@@ -118,8 +104,6 @@ Options:
   --agent <name>    init: claude, codex or none; may be repeated (claude and codex)
   --test-adapter <name>  init: node:test or vitest (default: vitest when package.json depends on it)
   --session-start   gate: the SessionStart hook's run (records where the session started; prints nothing, exits 0)
-  --kind <kind>     change start: feature (default), repair, refactor, migration or read-only
-  --id <id>         change: which change; the only open one by default
   -h, --help        Show this help
   --version         Show the version
 
@@ -185,8 +169,6 @@ function run(argv: readonly string[], io: CliIo): number {
         "session-start": { type: "boolean" },
         agent: { type: "string", multiple: true },
         "test-adapter": { type: "string" },
-        kind: { type: "string" },
-        id: { type: "string" },
         help: { type: "boolean", short: "h" },
         version: { type: "boolean" },
       },
@@ -207,7 +189,7 @@ function run(argv: readonly string[], io: CliIo): number {
 
   const [command, ...extra] = positionals;
   if (command === undefined) throw new UsageError("Missing command.");
-  const COMMANDS = ["init", "check", "lock", "review", "gate", "codes", "draft", "migrate", "graph", "context", "mutants", "change"];
+  const COMMANDS = ["init", "check", "lock", "review", "gate", "codes", "draft", "migrate", "graph", "context", "mutants"];
   if (!COMMANDS.includes(command)) throw new UsageError(`Unknown command "${command}".`);
   if (command !== "init" && (values.agent !== undefined || values["test-adapter"] !== undefined)) throw new UsageError("--agent and --test-adapter are options of the init command.");
   const agents = new Set<Agent>();
@@ -218,9 +200,7 @@ function run(argv: readonly string[], io: CliIo): number {
   if (values.agent?.includes("none") && agents.size > 0) throw new UsageError("--agent none means no Stop gate; do not combine it with an agent.");
   const testAdapter = values["test-adapter"];
   if (testAdapter !== undefined && testAdapter !== "node:test" && testAdapter !== "vitest") throw new UsageError(`Unknown test adapter "${testAdapter}"; expected node:test or vitest.`);
-  if (!["review", "draft", "migrate", "graph", "context", "mutants", "change"].includes(command) && extra.length > 0) throw new UsageError(`Unexpected argument "${extra[0]}".`);
-  if (command !== "change" && (values.kind !== undefined || values.id !== undefined)) throw new UsageError("--kind and --id are options of the change command.");
-  if (command === "change") parseChangeArguments(extra, values);
+  if (!["review", "draft", "migrate", "graph", "context", "mutants"].includes(command) && extra.length > 0) throw new UsageError(`Unexpected argument "${extra[0]}".`);
   if (command !== "migrate" && values["dry-run"] !== undefined) throw new UsageError("--dry-run is an option of migrate gherkin.");
   if (command !== "graph" && (values["used-by"] !== undefined || values.depth !== undefined)) throw new UsageError("--used-by and --depth are options of graph.");
   if (command === "graph" && (extra.length > 1 || extra.some(name => !name.trim()))) throw new UsageError("graph takes at most one contract or family name.");
@@ -316,7 +296,6 @@ function run(argv: readonly string[], io: CliIo): number {
     io.stdout(format === "json" ? `${JSON.stringify(report, null, 2)}\n` : text);
     return exitCode(report.diagnostics);
   };
-  if (command === "change") return runChangeCommand(io, root, config, diagnostics, extra, values, format);
   if (modules) {
     const report = migrateGherkin({ root, config, problems: diagnostics }, modules, values["dry-run"] ?? false);
     const project = [...(values.root === undefined ? [] : ["--root", values.root]), ...(values.config === undefined ? [] : ["--config", values.config])];
@@ -381,13 +360,6 @@ function run(argv: readonly string[], io: CliIo): number {
     }
     if (values["session-start"] || input.hook_event_name === "SessionStart") {
       const session = input.session_id;
-      if (diagnostics.length === 0) {
-        try {
-          span("change-session-start", () => startChangeSession(root, config, session, input.source));
-        } catch {
-          // The gate then compares with HEAD, as for a session without a start.
-        }
-      }
       span("gate-session-start", () => startSession(context, session, input.source, (token) => {
         if (env.CAGE_GATE_SYNC_WORKER === "1") {
           if (claimWorker(session!, root, token)) computeBaseline(context, session!, identify, { workers: workerLimit(env.CAGE_GATE_WORKERS), slotWaitMs: capped(env.CAGE_GATE_SLOT_WAIT_MS, SLOT_WAIT_MS) });
@@ -414,26 +386,7 @@ function run(argv: readonly string[], io: CliIo): number {
       under.holdExclusions(input.session_id);
       atStart = run(under);
     }
-    // The change workflow: the active promise against the session's start (or HEAD), whatever edited it. A failure of
-    // its own never blocks a stop; the check above still does.
-    // Like the check, it runs under the configuration the session started with too: turning "change" off during the
-    // session never lets a Stop pass what the start's configuration would block.
-    const changeBlockers = diagnostics.length > 0 ? [] : span("gate-change", () => {
-      try {
-        // The designs are read with the start's patterns, so that narrowing them removes no promise, under the stricter
-        // of the two change policies.
-        const atStart = started && started.diagnostics.length === 0 ? started.config : undefined;
-        const strictest = <T extends string>(order: readonly T[], a: T | undefined, b: T | undefined): T => order[Math.min(order.indexOf(a ?? order[0]!), order.indexOf(b ?? order[0]!))]!;
-        const settings: Config = atStart === undefined ? config : {
-          ...config, designs: atStart.designs, exclude: atStart.exclude,
-          change: { ...atStart.change, ...config.change, design: strictest<"require" | "warn" | "off">(["require", "warn", "off"], atStart.change?.design, config.change?.design), review: strictest<"changed" | "off">(["changed", "off"], atStart.change?.review ?? "off", config.change?.review ?? "off") },
-        };
-        return changeGateDiagnostics(changeProjectOf(root, settings, []), sessionBaseline(root, settings, input.session_id)).filter(isError);
-      } catch {
-        return [];
-      }
-    });
-    const { exitCode, feedback } = span("gate", () => runGate(run(current), input, maxDiagnostics ?? config.maxDiagnostics, atStart, changeBlockers));
+    const { exitCode, feedback } = span("gate", () => runGate(run(current), input, maxDiagnostics ?? config.maxDiagnostics, atStart));
     if (feedback !== "") io.stderr(feedback);
     return exitCode;
   }
@@ -535,84 +488,6 @@ function scopeOf(root: string, config: Config, problems: Diagnostic[]) {
     designPatterns: config.designs,
     problems,
   };
-}
-
-const CHANGE_ACTIONS = ["start", "status", "record", "verify", "close", "schema", "hook"];
-
-/** `change <action> …`: the form only; what the names and files mean is the command's to say. */
-function parseChangeArguments(extra: readonly string[], values: { kind?: string; id?: string; format?: string }): void {
-  const [action, ...rest] = extra;
-  if (action === undefined || !CHANGE_ACTIONS.includes(action)) throw new UsageError(`change needs an action: ${CHANGE_ACTIONS.join(", ")}.`);
-  if (action !== "start" && values.kind !== undefined) throw new UsageError("--kind is an option of change start.");
-  if (values.kind !== undefined && !(CHANGE_KINDS as readonly string[]).includes(values.kind)) throw new UsageError(`Unknown change kind "${values.kind}"; expected ${CHANGE_KINDS.join(", ")}.`);
-  if (values.id !== undefined && !/^[a-z0-9][a-z0-9-]{0,63}$/.test(values.id)) throw new UsageError("--id needs lowercase letters, digits and dashes.");
-  if (action === "start" && (rest.length === 0 || rest.some((name) => !/^[A-Z][\p{ID_Continue}$]*$/u.test(name)))) throw new UsageError("change start needs the names of the contracts the change is about.");
-  if (action === "record" && rest.length !== 1) throw new UsageError("change record needs one file, or - for stdin.");
-  if (action === "schema" && rest.length !== 1) throw new UsageError("change schema needs a record kind.");
-  if (action === "close" && values.id === undefined) throw new UsageError("change close needs --id.");
-  if (["status", "verify", "close", "hook"].includes(action) && rest.length > 0) throw new UsageError(`Unexpected argument "${rest[0]}".`);
-  if (action === "hook" && (values.id !== undefined || values.format !== undefined)) throw new UsageError("change hook reads the hook's JSON on stdin and takes no --id or --format.");
-}
-
-/** The project as `cage change` and the gate's change check use it: each costly part built on first use. */
-function changeProjectOf(root: string, config: Config, problems: Diagnostic[]): ChangeProject {
-  let ts: TypeScript | undefined;
-  const phase = () => ({
-    ...scopeOf(root, config, problems), sources: problems.length > 0 ? { implementations: [], tests: [] } : discoverSources(root, config),
-    testAdapter: config.testAdapter, coverage: config.coverage, examples: config.examples, reviewScope: reviewScopeOf(config),
-  });
-  return {
-    root, config,
-    ts: () => (ts ??= loadTypeScript(root).ts),
-    context: (names) => runContext(phase(), { names }),
-    check: () => runCheck(phase(), "implementation", { review: config.review }).diagnostics,
-  };
-}
-
-function runChangeCommand(io: CliIo, root: string, config: Config, problems: Diagnostic[], extra: readonly string[], values: { kind?: string; id?: string; format?: string }, format: string): number {
-  const [action, argument] = extra;
-  if (action === "hook") {
-    // A hook never fails the tool: anything unexpected lets it run, and nothing is printed.
-    try {
-      if (problems.length > 0) return 0;
-      const input = JSON.parse(io.stdin ?? "") as Record<string, unknown>;
-      const session = typeof input.session_id === "string" ? input.session_id : undefined;
-      const { shown, save } = shownInSession(root, session);
-      const answer = changeHook(changeProjectOf(root, config, problems), input, sessionBaseline(root, config, session), shown);
-      save();
-      io.stdout(answer.stdout);
-    } catch {
-      // Let the tool run.
-    }
-    return 0;
-  }
-  const fail = (diagnostics: Diagnostic[]) => {
-    io.stdout(format === "json" ? `${JSON.stringify({ schemaVersion: 1, command: "change", ok: false, diagnostics }, null, 2)}\n` : diagnostics.map(formatDiagnostic).join(""));
-    return 2;
-  };
-  if (problems.length > 0) return fail(problems);
-  try {
-    if (action === "schema") {
-      io.stdout(`${JSON.stringify(changeSchema(argument!), null, 2)}\n`);
-      return 0;
-    }
-    if (action === "close") {
-      closeChange(root, values.id!);
-      io.stdout(format === "json" ? `${JSON.stringify({ schemaVersion: 1, command: "change", ok: true, closed: values.id }, null, 2)}\n` : `change ${values.id} closed\n`);
-      return 0;
-    }
-    const project = changeProjectOf(root, config, problems);
-    const status = action === "start" ? startChange(project, { contracts: [...new Set(extra.slice(1))], change: (values.kind ?? "feature") as ChangeKind, ...(values.id ? { id: values.id } : {}) })
-      : action === "record" ? recordInput(project, values.id, argument === "-" ? (io.stdin ?? "") : fs.readFileSync(path.resolve(io.cwd, argument!), "utf8"))
-      : action === "verify" ? verifyChange(project, values.id)
-      : changeStatus(project, readChange(root, resolveChangeId(root, values.id)));
-    io.stdout(format === "json" ? `${JSON.stringify(status, null, 2)}\n` : formatChangeStatus(status));
-    return status.ok ? 0 : 1;
-  } catch (cause) {
-    if (cause instanceof ChangeInputError) return fail([{ code: "E_CHANGE_INPUT", severity: "error", message: cause.message }]);
-    if (cause instanceof Error && "syscall" in cause) return fail([{ code: "E_CHANGE_INPUT", severity: "error", message: cause.message }]);
-    throw cause;
-  }
 }
 
 /** Review fingerprints skip what the project excludes from its scope, and what it excludes from them on top. */

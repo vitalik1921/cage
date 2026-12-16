@@ -160,7 +160,7 @@ const onlyNoDesigns = (diagnostics: readonly Diagnostic[]) => diagnostics.length
  * during the session (`startConfiguration`): the errors it blocks on block too, and those only it reports are added to
  * the report with one line saying why. The run under the current configuration is then strict, as before.
  */
-export function runGate(current: GateRun, input: HookInput, maxDiagnostics: number | "all" = "all", atStart?: GateRun, changeBlockers: readonly Diagnostic[] = []): GateResult {
+export function runGate(current: GateRun, input: HookInput, maxDiagnostics: number | "all" = "all", atStart?: GateRun): GateResult {
   const id = (input.session_id ?? "session").replace(/[^A-Za-z0-9_-]/g, "");
   // Per project too: one session may stop at several projects of a monorepo, and each counts its own blocks.
   const root = path.resolve(current.session?.context.root ?? current.options().root);
@@ -178,7 +178,7 @@ export function runGate(current: GateRun, input: HookInput, maxDiagnostics: numb
   /** Whether the start's configuration finds designs: then a current one that finds none still had something to check. */
   const startHasDesigns = started !== undefined && ("pass" in started ? !started.pass.startsWith(NO_DESIGNS) : !onlyNoDesigns(started.blocking));
   gateTrace = trace;
-  if ("pass" in evaluated && startBlocking.length === 0 && changeBlockers.length === 0) {
+  if ("pass" in evaluated && startBlocking.length === 0) {
     fs.rmSync(counter, { force: true });
     return { exitCode: 0, feedback: evaluated.pass };
   }
@@ -187,9 +187,7 @@ export function runGate(current: GateRun, input: HookInput, maxDiagnostics: numb
   const reported = new Set(currentBlocking.map((diagnostic) => JSON.stringify(diagnostic)));
   const onlyAtStart = startBlocking.filter((diagnostic) => !reported.has(JSON.stringify(diagnostic)));
   let blocking = onlyNoDesigns(currentBlocking) && onlyAtStart.length > 0 ? [] : currentBlocking;
-  // The change workflow's blockers (`cage change`): the active promise changed without a fresh design analysis, and
-  // the like; they count with the others, three blocks and then the release.
-  blocking = [...blocking, ...onlyAtStart, ...changeBlockers];
+  blocking = [...blocking, ...onlyAtStart];
 
   // What `hooks.gate` left out is said where the gate blocks or lets the agent go with errors; a passing gate stays silent.
   const excluded = report?.scope.excluded;

@@ -4,8 +4,6 @@ This project keeps its designs (business rules, contracts, linked tests) in `*.c
 
 **How to work**
 
-Use `cage-change` for feature requests, fixes and refactors: `cage change start <Contract> --kind feature|repair|refactor|migration|read-only` keeps the change's phases and says what is next and which skill it needs. Check the existing promise first, clarify only unresolved product choices with the person and coordinate only dependent work. Whatever the kind, a change of the active promise (a rule, an Example, a signature) needs a design analysis from `cage-design`, recorded with `cage change record`; the gate checks the actual designs (`E_CHANGE_DESIGN_MISSING`). For review-only requests (`--kind read-only`) report findings without writing or recording a verdict.
-
 1. Before changing code of a designed module, run `cage context --files <files you will change>` (only files with `@implements` or `@tests`: any other refuses the query) or `cage context <Name>`, and read the rules and their Examples, the linked tests, dependencies and consumers, the terms.
 2. When behaviour changes, change the design first (skill `cage-design`), then the code and the tests. A design states current business rules and deterministic design only: history, plans and evidence go to git or the review record, file lists and exclusion reasons to `.cageignore`; declared consumers are in `cage graph <Name> --used-by`. New rules are Gherkin `Rule`s bound by carrier tags, and an Example's title links a tagged test (legacy JSDoc invariants still work).
 3. Run the project's tests yourself: `cage check` reads tests, it never runs them.
