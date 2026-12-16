@@ -141,10 +141,48 @@ Nothing is inferred from folders or calls: every level is written down.
 - **Inheritance.** A contract `extends` another contract, a family or a `@data` shape. It gets the API and the rules, and its tests must cover the inherited rules too. A family's children each need their own implementation, tests and review.
 - **Dependencies.** `@uses Sender` on a contract, and `import type` between design documents, link modules. Cycles between modules are an error. A contract's review includes what it uses.
 - **Above the modules,** two optional files a person writes:
-  - `.cage/context.md` groups contracts by business process;
-  - `.cage/glossary.md` holds names shared across modules.
+  - `.cage/context.md` groups contracts by business process (below);
+  - `.cage/glossary.md` holds names shared across modules, with aliases and recorded distinctions ([glossary](https://github.com/vitalik1921/cage/blob/main/docs/reference.md#shared-glossary-cageglossarymd)).
 
-`cage graph` shows the dependencies and inheritance (`--used-by` the reverse, `--format mermaid` a diagram). `cage context <Name>` gathers one contract's level of all of this.
+`cage graph` shows the dependencies and inheritance (`--used-by` the reverse, `--format mermaid` a diagram). `cage context <Name>` gathers all of this for one contract.
+
+### Grouping by business process: `.cage/context.md`
+
+A module says what each of its contracts promises. It does not say which contracts in other modules take part in the same process. That map is `.cage/context.md`:
+
+```md
+# Mailing
+
+Teams schedule campaigns; the service sends them within each account's quota.
+
+## Running a campaign
+
+A campaign sends its messages within the account's quota.
+
+- [Quota](cage:Quota)
+- [Sending](cage:Sender)
+- [Runner](cage:CampaignRunner)
+
+## Tracking delivery
+
+Every response of the mail provider updates the message's status.
+
+- [Sending](cage:Sender)
+- [Statuses](cage:DeliveryLog)
+```
+
+- **Overview.** The `#` heading and its text are the overview.
+- **Groups.** Every other heading starts a group, which runs to the next heading.
+- **Membership.** A contract joins a group through a link `[any text](cage:Name)` in it. One contract can be in several groups: `Sender` is in both.
+- **Checked.** `cage check` reports a link to a name that is not there (`E_CONTEXT_LINK`), so a renamed contract cannot leave the map behind.
+- **Promises nothing.** The file requires no code or tests and stales no review.
+
+`cage context Sender` prints:
+1. the overview;
+2. both groups with their text and links, so the agent sees that `Quota`, `CampaignRunner` and `DeliveryLog` work alongside;
+3. `Sender`'s own rules, tests, dependencies and terms.
+
+`cage context Quota` prints only "Running a campaign". Without the file there are no groups: `cage context` shows the contract with its direct `@uses` and `extends` ([navigation](https://github.com/vitalik1921/cage/blob/main/docs/reference.md#navigation-cagecontextmd-and-cage-context)).
 
 ## Start
 
@@ -179,7 +217,7 @@ Review the last commit in src/modules/accounts: do the tests still check what th
 
 What happens then:
 
-1. **Context.** Before changing a contract the agent runs `cage context <Name>`: its spec text, rules, dependencies, consumers, code and tests, with the sections of `.cage/context.md` and the shared terms of `.cage/glossary.md` that concern it. The skills compare new names and rules with the other modules and raise a conflict as an open question, never a silent rename.
+1. **Context.** Before changing a contract the agent runs `cage context <Name>`: its spec text, rules, dependencies, consumers, code and tests, with its [process groups](#grouping-by-business-process-cagecontextmd) and the shared terms that concern it. The skills compare new names and rules with the other modules and raise a conflict as an open question, never a silent rename.
 2. **Design.** `cage-design` writes the spec — Feature, Rules and Examples, glossary, declarations, open questions — and checks it with `cage check --phase design`. From existing code it keeps the few contracts worth it (helpers and DTOs go to `.cageignore`). You read the spec.
 3. **Code.** The agent implements it and tags the code and tests.
 4. **Check.** At the Stop hook `cage gate` sends back only errors: code that does not fit, a rule with no test, and under `review: "require"` a missing, outdated or weak review. With the session-start record only errors the session brought in block. After three returns it lets the agent stop with the report.
@@ -209,8 +247,6 @@ The gate does not replace CI: it gives up after three tries, and nothing in Cage
 | `cage codes` | What every diagnostic code means and what to do about it. |
 
 `--root <dir>` for a project inside a monorepo; `--format json` for machines (`text` by default, the `review` packet `markdown`). Long reports show the 50 diagnostic groups that matter most and count the rest by code (`--max-diagnostics <n|all>`). Every option: [the reference](https://github.com/vitalik1921/cage/blob/main/docs/reference.md#usage).
-
-Optional, written by a person, promising nothing and staling no review: `.cage/context.md`, a map of processes linking their contracts ([navigation](https://github.com/vitalik1921/cage/blob/main/docs/reference.md#navigation-cagecontextmd-and-cage-context)), and `.cage/glossary.md`, shared names with aliases and distinctions ([glossary](https://github.com/vitalik1921/cage/blob/main/docs/reference.md#shared-glossary-cageglossarymd)).
 
 ## Configuration
 
