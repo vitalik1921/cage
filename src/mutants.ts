@@ -398,7 +398,7 @@ interface LocatedTest { parts: string[]; body: string; hooks: string[] }
 
 /**
  * The tests of a test file's source, read with the TypeScript parser without types: a call of `it`, `test` or `specify`
- * with a literal title and a function, inside the calls of `describe`, `suite` or `context` with a literal title, and
+ * with a literal title and a function, inside the calls of `describe`, `suite` or `context` with a literal title (a suite of another title hides its tests), and
  * the hook calls (`beforeEach`, …) at the top level of the file or of a suite on its way. What a test's callback holds
  * is not looked into; a suite or test whose title is not a literal is no test here.
  */
@@ -419,9 +419,14 @@ export function locateTests(ts: TypeScript, file: string, source: string): Locat
         if (text !== null && fn) found.push({ parts: [...suites, text], body: normalised(fn.getText(sourceFile)), hooks });
         return;
       }
-      if (name !== null && SUITES.has(name) && text !== null && fn) {
-        const inner = ts.isBlock(fn.body) ? [...hooks, ...hooksOf(fn.body.statements)] : hooks;
-        ts.forEachChild(fn.body, (child) => visit(child, [...suites, text], inner));
+      if (name !== null && SUITES.has(name)) {
+        // A suite whose title is no literal hides its tests: their names cannot be told.
+        if (text === null || !fn) return;
+        const body = fn.body;
+        if (ts.isBlock(body)) {
+          const inner = [...hooks, ...hooksOf(body.statements)];
+          ts.forEachChild(body, (child) => visit(child, [...suites, text], inner));
+        } else visit(body, [...suites, text], hooks);
         return;
       }
     }
@@ -481,8 +486,14 @@ function killersChanged(killers: readonly string[], side: TestTexts, other: Test
     const label = JSON.stringify(test.name);
     if (test.name === test.file) {
       // A runner that reports a whole file as one test (tap): the test is the file.
-      if (!other.report.testSources.has(test.file)) continue;
-      const [mine, theirs] = [side.report.testSources.get(test.file) ?? null, other.report.testSources.get(test.file) ?? null];
+      const mine = side.report.testSources.get(test.file) ?? null;
+      if (!other.report.testSources.has(test.file)) {
+        // Gone under its path, unless a file of the other report has the same source: moved as it was.
+        const moved = mine === null ? undefined : [...other.report.testSources].find(([, source]) => source !== null && normalised(source) === normalised(mine));
+        if (moved) return `tests unchanged: the test file ${test.file}, which the runner reports as one test, is in the other report as ${moved[0]} with the same source and would kill again; ${OUTSIDE}`;
+        continue;
+      }
+      const theirs = other.report.testSources.get(test.file) ?? null;
       if (mine === null || theirs === null) notShown ??= `a report does not carry the source of ${test.file}: whether it changed is not shown`;
       else if (normalised(mine) === normalised(theirs)) return `tests unchanged: the test file ${test.file}, which the runner reports as one test, is the same in both reports and would kill again; ${OUTSIDE}`;
       continue;
@@ -527,7 +538,8 @@ function killersChanged(killers: readonly string[], side: TestTexts, other: Test
 
 /** Reads a project file, null when it cannot be read or is not inside the root, links resolved. */
 function projectFile(root: string, file: string): string | null {
-  if (path.isAbsolute(file) || file.split("/").includes("..") || !insideRoot(root, file)) return null;
+  // insideRoot resolves the path and every link on it: an absolute path, `..` and a link out of the root are all outside.
+  if (!insideRoot(root, file)) return null;
   try {
     return fs.readFileSync(path.resolve(root, file), "utf8");
   } catch {
