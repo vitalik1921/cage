@@ -373,10 +373,10 @@ Feature: Keeping TypeScript specs, code and tests in sync
       Given sections with sound, ambiguous and unknown links
       When graph runs whole and for one contract
       Then only sound links are targets and the named graph keeps only its sections
-    Example: a navigation document .cage/context.md changes nothing for 1.0.1 and 1.2.0, and a review either records stays fresh in this build
+    Example: a navigation document .cage/context.md changes nothing for 1.0.1, 1.1.0 and 1.2.0, and a review either records stays fresh in this build
       Given a project with a review recorded by 1.0.1
       When a sound and then a broken navigation document is added
-      Then 1.0.1 and 1.2.0 print what they printed before, this build prints 1.0.1's output for the sound one, and for the broken one reports only the link with the review still adequate
+      Then 1.0.1, 1.1.0 and 1.2.0 print what they printed before, this build prints 1.0.1's output for the sound one, and for the broken one reports only the link with the review still adequate
 
   @Cli
   Rule: glossary-format — The opt-in shared glossary is `.cage/glossary.md` under the project root, read as plain Markdown: each top-level `##` heading is an entry whose text is its canonical ID — `Name` in the global namespace or `Namespace.Name` —, its text up to the next heading of level 1 or 2 is its definition as written, and the items of its top-level lists that start with `Aliases:` (bare names of its namespace, separated by commas) or `Distinct from:` (one entry's ID or alias, as written or as a `term:` link, and a reason) — the label in any case, plain or bold — are its aliases and recorded distinctions, no part of the definition, an alias listed twice or equal to the entry's own name taken once or not at all; a name's letters may carry combining marks; text before the first entry and under a `#` heading is no entry, and code holds no entry, field or link.
@@ -488,10 +488,10 @@ Feature: Keeping TypeScript specs, code and tests in sync
       Given a glossary that links to a file outside the project, and then a directory in its place
       When check and context run
       Then the link is W_OUTSIDE_ROOT and not read, and the directory is E_ENVIRONMENT with exit 2
-    Example: a glossary .cage/glossary.md changes nothing for 1.0.1 and 1.2.0, and a review either records stays fresh in this build
+    Example: a glossary .cage/glossary.md changes nothing for 1.0.1, 1.1.0 and 1.2.0, and a review either records stays fresh in this build
       Given a project with a review recorded by 1.0.1 and a term link in its design
       When a sound and then a broken glossary is added
-      Then 1.0.1 and 1.2.0 print what they printed before, and this build prints 1.0.1's output for the sound one and for the broken one only E_GLOSSARY with the review still adequate
+      Then 1.0.1, 1.1.0 and 1.2.0 print what they printed before, and this build prints 1.0.1's output for the sound one and for the broken one only E_GLOSSARY with the review still adequate
 
   @Cli
   Rule: package-instances — Only an explicit package-instance contract may omit inherited installed-package class members from exact member comparison. Its single package class identity and type arguments, all authored members and all project-added or overridden members remain checked. Project classes and structural lookalikes do not qualify. Package declarations, inherited promises and the explicit boundary remain review and lock material; ordinary contracts retain full exact checking.
@@ -780,14 +780,14 @@ Feature: Keeping TypeScript specs, code and tests in sync
       Then under a limit 1.0.1 shows only reviews and counts the type error among those left out while this build shows the type error first, and with nothing left out both list the same diagnostics, 1.0.1 the error last and this build first
       And with warnings among the reviews and after the error, under coverage warn and lint limits, each warning keeps its place among the other diagnostics while the reviews move after the error
       And for a weak finding and for missing reviews beside an undesigned export, 1.0.1 shows the review error under a limit of one and this build the undesigned export, which it also lists first with nothing left out
-    Example: a navigation document .cage/context.md changes nothing for 1.0.1 and 1.2.0, and a review either records stays fresh in this build
+    Example: a navigation document .cage/context.md changes nothing for 1.0.1, 1.1.0 and 1.2.0, and a review either records stays fresh in this build
       Given a project with a review recorded by 1.0.1
       When a sound and then a broken navigation document is added
-      Then 1.0.1 and 1.2.0 print what they printed before, and this build reads it with 1.0.1's output or, for the broken link, one E_CONTEXT_LINK and the review still adequate
-    Example: a glossary .cage/glossary.md changes nothing for 1.0.1 and 1.2.0, and a review either records stays fresh in this build
+      Then 1.0.1, 1.1.0 and 1.2.0 print what they printed before, and this build reads it with 1.0.1's output or, for the broken link, one E_CONTEXT_LINK and the review still adequate
+    Example: a glossary .cage/glossary.md changes nothing for 1.0.1, 1.1.0 and 1.2.0, and a review either records stays fresh in this build
       Given a project with a review recorded by 1.0.1 and a term link in its design
       When a sound and then a broken glossary is added
-      Then 1.0.1 and 1.2.0 print what they printed before, and this build reads it with 1.0.1's output or, for the broken glossary, only E_GLOSSARY and the review still adequate
+      Then 1.0.1, 1.1.0 and 1.2.0 print what they printed before, and this build reads it with 1.0.1's output or, for the broken glossary, only E_GLOSSARY and the review still adequate
 
   @Cli
   Rule: gate-session-record — `gate --session-start`, or `gate` with a `SessionStart` hook input, writes, only when the session starts or is cleared, once per session and project and only in the system temporary directory, a record of where the session started and of the errors `check` reports for that state with the inputs that check read, taken from a checked state whose inputs are as they were (gate-checked-states) or computed by a background worker that only the start's token makes one — once, only for a run without hook input, and never after its baseline is there — at most a few at once; it prints nothing and exits 0 whatever happens. A record that is there is kept and marked used by every start and Stop that uses it. A Stop never writes or replaces a record. A record that is missing, unreadable, not cage's, of another cage version, configuration or base, whose errors were not ready in time, whose worker is gone, never started, queued for a slot or past the longest a worker may run, or that were computed while what the check read changed, makes the gate strict, and the gate says why when it blocks; for a session without a record it says so only when a record of the project from another session shows the hook is installed, and otherwise prints what 1.0.x prints.
