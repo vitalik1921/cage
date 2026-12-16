@@ -346,6 +346,7 @@ describe("mutants", () => {
     ]);
     // Only tokens count: comments and whitespace do not, a token's text does.
     assert.equal(body("() => {\n  // why\n  one( 1 );\n}"), body("() => { one(1); }"));
+    assert.equal(body("() => {\n  /** why */\n  const x = 1;\n}"), body("() => {\n  /** because */\n  const x = 1;\n}"));
     assert.notEqual(body('() => { one("a"); }'), body("() => { one('a'); }"));
     assert.notEqual(body("() => { one(`a b`); }"), body("() => { one(`a  b`); }"));
     assert.notEqual(body("() => { one(); }"), body("() => { one(); two(); }"));
