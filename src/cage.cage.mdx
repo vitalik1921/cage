@@ -1349,6 +1349,10 @@ Feature: Keeping TypeScript specs, code and tests in sync
       Given real runs whose tests are the same while a file the mutated one imports changed, one with an unrelated comment added to the test file, one with the killing test renamed as it was, the test moved to another file, a hook added, two killers of which one is unchanged, and reports without the test file's source, the killing test, a locatable test or any tests
       When the reports are compared
       Then the change is unknown because the killing test is there as it was, or because whether it changed is not shown, a report without tests is named in a notice, a changed hook is a changed test, and nothing else is lost
+    Example: a killing test is located by its suites and title, its callback and its hooks
+      Given test sources with skipped, table and option-taking tests, suites with literal and other titles, expression bodies, hooks, CRLF and Unicode line ends, files of each kind, and tap reports of a whole file kept, moved, without source or gone
+      When the tests are located and the reports compared
+      Then each test is found under its suites and title with its callback and hooks, line ends normalised, a suite of another title hides its tests, the file decides the parser's kind, and a whole file is compared as its source
     Example: a changed source makes the change unknown
       Given an after report whose source of the mutated file differs, and one without it
       When the reports are compared

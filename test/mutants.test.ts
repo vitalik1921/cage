@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, test, type TestContext } from "node:test";
-import { lineStarts, sourceText, type MutantsReport } from "../src/mutants.ts";
+import { lineStarts, locateTests, sourceText, type MutantsReport } from "../src/mutants.ts";
+import { loadTypeScript } from "../src/typescript.ts";
 import { cli, copyFixture, editFile, find, readFile, snapshot, writeFile } from "./helpers.ts";
 
 // The reports are real StrykerJS 10.1.1 runs (see test/fixtures/mutants/README.md); variants are derived from them here.
@@ -279,6 +280,69 @@ describe("mutants", () => {
     assert.deepEqual([without.lost.length, without.files[0].source], [0, "missing"]);
     assert.match(without.unknown[0].reason!, /a report does not carry the source of src\/memory-quota\.ts/);
     assert.match(cli(root, "mutants", "reports/vitest-before.json", missing).stdout, /^  source         not-verifiable: src\/memory-quota\.ts is not carried by a report$/m);
+  });
+
+  /** @covers mutants-unknown */
+  test("a killing test is located by its suites and title, its callback and its hooks", (t) => {
+    const { ts } = loadTypeScript(process.cwd());
+    const source = [
+      'import { describe, it, test } from "vitest";',
+      "beforeEach(() => { top(); });",
+      'describe("A", () => {',
+      "  afterEach(() => { a(); });",
+      '  it.skip("skipped", () => { one(); });',
+      '  test.each([1, 2])("each %s", (n) => { two(n); });',
+      '  it("with options", { timeout: 5 }, function () { three(); });',
+      "  it(name, () => {});",
+      '  it("no function");',
+      '  describe(title, () => { it("hidden", () => {}); });',
+      '  describe("B", () => it("arrow body", () => { four(); }));',
+      "  helper();",
+      "});",
+      'specify("top", () => {\r\n  five();\u2028});',
+      "",
+    ].join("\n");
+    const located = locateTests(ts, "a.test.ts", source).map((test) => [test.parts.join(" > "), test.body, test.hooks]);
+    const both = ["beforeEach(() => { top(); })", "afterEach(() => { a(); })"];
+    assert.deepEqual(located, [
+      ["A > skipped", "() => { one(); }", both],
+      ["A > each %s", "(n) => { two(n); }", both],
+      ["A > with options", "function () { three(); }", both],
+      ["A > B > arrow body", "() => { four(); }", both],
+      ["top", "() => {\n  five();\n}", ["beforeEach(() => { top(); })"]],
+    ]);
+    // The file's kind decides how it parses: a generic arrow is no JSX in .ts and .mts, and is in .tsx and JavaScript files.
+    const generic = 'it("generic", () => { const f = <T>(v: T) => v; });\nit("after", () => { x(); });\n';
+    const count = (file: string) => locateTests(ts, file, generic).length;
+    assert.deepEqual(["a.test.ts", "a.test.mts", "a.test.tsx", "a.test.js", "a.test.cjs", "a.test.jsx"].map(count), [2, 2, 1, 1, 1, 1]);
+
+    // Through the command: a whole test file reported as one test (tap) is compared as the file.
+    const root = project(t);
+    const sameTap = derived(root, "tap-after", "tap-same", (report) => {
+      report.testFiles[TESTS].source = readReport(root, "tap-before").testFiles[TESTS].source;
+    });
+    assert.equal(mutants(root, "reports/tap-before.json", sameTap).report.unknown[0].reason, `tests unchanged: the test file ${TESTS}, which the runner reports as one test, is the same in both reports and would kill again; ${OUTSIDE}`);
+    const bareTap = derived(root, "tap-after", "tap-bare", (report) => {
+      delete report.testFiles[TESTS].source;
+    });
+    assert.equal(mutants(root, "reports/tap-before.json", bareTap).report.unknown[0].reason, `a report does not carry the source of ${TESTS}: whether it changed is not shown`);
+    const goneTap = derived(root, "tap-after", "tap-gone", (report) => {
+      report.testFiles["src/other.test.ts"] = report.testFiles[TESTS];
+      report.testFiles["src/other.test.ts"].tests[0].name = "src/other.test.ts";
+      delete report.testFiles[TESTS];
+    });
+    assert.equal(mutants(root, "reports/tap-before.json", goneTap).report.lost.length, 1);
+    const movedTap = derived(root, "tap-after", "tap-moved", (report) => {
+      report.testFiles["src/other.test.ts"] = { tests: [{ id: "9", name: "src/other.test.ts" }], source: readReport(root, "tap-before").testFiles[TESTS].source };
+      delete report.testFiles[TESTS];
+    });
+    assert.equal(mutants(root, "reports/tap-before.json", movedTap).report.unknown[0].reason, `tests unchanged: the test file ${TESTS}, which the runner reports as one test, is in the other report as src/other.test.ts with the same source and would kill again; ${OUTSIDE}`);
+    // Without the before report's source, the first reason not shown is kept for two such killers.
+    const bareBefore = derived(root, "vitest-before", "bare-before", (report) => {
+      delete report.testFiles[TESTS].source;
+      boundaryMutant(report).killedBy = [testId(report, BOUNDARY), testId(report, "MemoryQuota > takes exactly one send")];
+    });
+    assert.equal(mutants(root, bareBefore, "reports/vitest-after.json").report.unknown[0].reason, `the before report does not carry the source of ${TESTS}: whether "${BOUNDARY}" changed is not shown`);
   });
 
   /** @covers mutants-unknown */
