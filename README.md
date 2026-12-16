@@ -102,23 +102,23 @@ describe("MemoryQuota", () => {
 });
 ```
 
-The [runnable Quota fixture](test/fixtures/quota-gherkin) holds this design with its code, tests and review. `npx cage check` reports, with file and line, a contract with no implementation, code that does not fit, a rule with no test, an outdated review, and exported code the spec does not mention:
+The [runnable Quota fixture](https://github.com/vitalik1921/cage/tree/main/test/fixtures/quota-gherkin) holds this design with its code, tests and review. `npx cage check` reports, with file and line, a contract with no implementation, code that does not fit, a rule with no test, an outdated review, and exported code the spec does not mention:
 
 ```text
-E_TEST_MISSING: Quota.consume (src/quota/quota.cage.mdx:20:6)
+E_TEST_MISSING: Quota.consume (src/quota/quota.cage.mdx:16:3)
 ```
 
 The agent “simplified” a test, and it still passes; Cage names it (an error under `review: "require"`):
 
 ```text
-W_REVIEW_STALE: Quota (src/quota/quota.cage.mdx:16:18)
+W_REVIEW_STALE: Quota (src/quota/quota.cage.mdx:38:18)
   - test "takes exactly one send" (src/quota/quota.test.ts) changed
 ```
 
 A `@final` (frozen) interface changed — and if the agent unfreezes it, CI compares with the main branch:
 
 ```text
-E_LOCK_VIOLATION: Contract "Quota" is `@final` (src/quota/quota.cage.mdx:17:18)
+E_LOCK_VIOLATION: Contract "Quota" is `@final` (src/quota/quota.cage.mdx:39:18)
   `take` changed; it was: take(accountId: AccountId): Promise<boolean>;
 $ cage check --base main
 E_LOCK_BASE: Contract "Quota" of src/quota is `@final` on main, gone from .cage/lock.json (.cage/lock.json)
@@ -136,7 +136,7 @@ npx cage init                  # .cage/config.json, the hooks, the rules and two
 npx cage init --agent claude   # the same without the question (CI, scripts): --agent codex, --agent none
 ```
 
-`init` writes the Stop hook (`cage gate`), for Claude Code also a SessionStart hook that records where the session began, the agent's rules in `CLAUDE.md` / `AGENTS.md`, and the skills; it never overwrites a file. In Claude Code the plugin can bring the rules, skills and hooks instead:
+`init` writes the Stop hook (`cage gate`), for Claude Code also a SessionStart hook that records where the session began, the agent's rules in `CLAUDE.md` / `AGENTS.md`, and the skills; it never overwrites a file. In Claude Code the plugin can bring the rules, skills and hooks instead; it gates every project of the repository that has a `.cage/config.json`:
 
 ```text
 npx cage-ts init --agent none        # the configuration only
@@ -144,7 +144,7 @@ npx cage-ts init --agent none        # the configuration only
 /plugin install cage@cage
 ```
 
-Start with one module: ask the agent to write its spec (below). Commit `.cage/` and any `.cageignore` with the specs. For a pre-commit hook, use `cage check --staged` ([hooks to copy](docs/reference.md#check---staged-what-the-next-commit-holds)).
+Start with one module: ask the agent to write its spec (below). Commit `.cage/` and any `.cageignore` with the specs. For a pre-commit hook, use `cage check --staged` ([hooks to copy](https://github.com/vitalik1921/cage/blob/main/docs/reference.md#check---staged-what-the-next-commit-holds)).
 
 ## The loop with an agent
 
@@ -188,9 +188,9 @@ The gate does not replace CI: it gives up after three tries, and nothing in Cage
 | `cage mutants <before.json> <after.json>` | Prototype: from two Stryker reports, the mutants the changed tests stopped killing, with the rule where proven. Runs nothing. |
 | `cage codes` | What every diagnostic code means and what to do about it. |
 
-`--root <dir>` for a project inside a monorepo; `--format json` for machines (`text` by default, the `review` packet `markdown`). Long reports show the 50 diagnostic groups that matter most and count the rest by code (`--max-diagnostics <n|all>`). Every option: [the reference](docs/reference.md#usage).
+`--root <dir>` for a project inside a monorepo; `--format json` for machines (`text` by default, the `review` packet `markdown`). Long reports show the 50 diagnostic groups that matter most and count the rest by code (`--max-diagnostics <n|all>`). Every option: [the reference](https://github.com/vitalik1921/cage/blob/main/docs/reference.md#usage).
 
-Optional, written by a person, promising nothing and staling no review: `.cage/context.md`, a map of processes linking their contracts ([navigation](docs/reference.md#navigation-cagecontextmd-and-cage-context)), and `.cage/glossary.md`, shared names with aliases and distinctions ([glossary](docs/reference.md#shared-glossary-cageglossarymd)).
+Optional, written by a person, promising nothing and staling no review: `.cage/context.md`, a map of processes linking their contracts ([navigation](https://github.com/vitalik1921/cage/blob/main/docs/reference.md#navigation-cagecontextmd-and-cage-context)), and `.cage/glossary.md`, shared names with aliases and distinctions ([glossary](https://github.com/vitalik1921/cage/blob/main/docs/reference.md#shared-glossary-cageglossarymd)).
 
 ## Configuration
 
@@ -209,7 +209,7 @@ Optional, written by a person, promising nothing and staling no review: `.cage/c
 }
 ```
 
-`testAdapter` is `node:test` or `vitest`. `review`, `coverage` (exported code without `@implements`) and `examples` (unlinked Examples) are `off`, `warn` or `require`; the gate blocks on reviews only under `require`. `lint`, `maxDiagnostics`, `reviewDependencies` (how far a review's fingerprint follows local imports) and `hooks` (groups of checks the gate and the pre-commit check leave to CI; 1.2.0 or later) are in [the reference](docs/reference.md#configuration).
+`testAdapter` is `node:test` or `vitest`. `review`, `coverage` (exported code without `@implements`) and `examples` (unlinked Examples) are `off`, `warn` or `require`; the gate blocks on reviews only under `require`. `lint`, `maxDiagnostics`, `reviewDependencies` (how far a review's fingerprint follows local imports) and `hooks` (groups of checks the gate and the pre-commit check leave to CI; 1.2.0 or later) are in [the reference](https://github.com/vitalik1921/cage/blob/main/docs/reference.md#configuration).
 
 ## In CI
 
@@ -219,6 +219,9 @@ Cage does not run tests, so CI runs both. Set `"review": "require"` and `"covera
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0              # cage check --base needs the base branch
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24            # Cage needs Node 24.11 or later
       - run: npm ci
       - run: npm test                 # your runner: the only step that executes tests
       - run: npx cage check --base origin/${{ github.base_ref || 'main' }}
@@ -228,7 +231,7 @@ Cage does not run tests, so CI runs both. Set `"review": "require"` and `"covera
 
 ## Does it help?
 
-A first evaluation: one module of a production TypeScript service (NestJS, Drizzle, PostgreSQL), Claude Sonnet 5.5 as the agent, two review runs and three implementation runs per variant — preliminary signals, not significant results. Variants: **with Cage** (plugin and spec), **spec only** (the spec in the repository, no Cage), **no spec**. Method and every number: [docs/evaluation.md](docs/evaluation.md).
+A first evaluation: one module of a production TypeScript service (NestJS, Drizzle, PostgreSQL), Claude Sonnet 5.5 as the agent, two review runs and three implementation runs per variant — preliminary signals, not significant results. Variants: **with Cage** (plugin and spec), **spec only** (the spec in the repository, no Cage), **no spec**. Method and every number: [docs/evaluation.md](https://github.com/vitalik1921/cage/blob/main/docs/evaluation.md).
 
 **Review.** Eight planted problems that keep every test green — weakened tests, bugs the tests cannot see, spec and code drifting apart — presented as another agent's last commit:
 
@@ -253,17 +256,17 @@ What the data supports: Cage helped the reviewer notice a specific weakening of 
 
 ## Cage checks itself
 
-This repository has its own spec, [`src/cage.cage.mdx`](src/cage.cage.mdx): the command line, the configuration loader and the legend of codes as contracts, the rules of this README as their invariants, and the harness's own tests linked to them. CI runs `cage check` on it with the published package, and the Stop hook holds the agent that works on Cage to the same loop as any other project.
+This repository has its own spec, [`src/cage.cage.mdx`](https://github.com/vitalik1921/cage/blob/main/src/cage.cage.mdx): the command line, the configuration loader and the legend of codes as contracts, the rules of this README as their invariants, and the harness's own tests linked to them. CI runs `cage check` on it with the published package, and the Stop hook holds the agent that works on Cage to the same loop as any other project.
 
 ## Upgrading
 
-What changed in each release, with upgrade notes (for example: upgrade every install before adding `hooks`), is in [CHANGELOG.md](CHANGELOG.md); from 0.x, see [the reference](docs/reference.md#upgrading-from-0x).
+What changed in each release, with upgrade notes (for example: upgrade every install before adding `hooks`), is in [CHANGELOG.md](https://github.com/vitalik1921/cage/blob/main/CHANGELOG.md); from 0.x, see [the reference](https://github.com/vitalik1921/cage/blob/main/docs/reference.md#upgrading-from-0x).
 
 ## More
 
-- Tags, rules, configuration and every diagnostic: [docs/reference.md](docs/reference.md).
-- How the numbers above were measured: [docs/evaluation.md](docs/evaluation.md).
-- The skills: [`cage-design`](plugin/skills/cage-design/SKILL.md), [`cage-review`](plugin/skills/cage-review/SKILL.md).
+- Tags, rules, configuration and every diagnostic: [docs/reference.md](https://github.com/vitalik1921/cage/blob/main/docs/reference.md).
+- How the numbers above were measured: [docs/evaluation.md](https://github.com/vitalik1921/cage/blob/main/docs/evaluation.md).
+- The skills: [`cage-design`](https://github.com/vitalik1921/cage/blob/main/plugin/skills/cage-design/SKILL.md), [`cage-review`](https://github.com/vitalik1921/cage/blob/main/plugin/skills/cage-review/SKILL.md).
 - Development: `npm test`, `npm run verify`, `npm run smoke`.
 
 MIT.
