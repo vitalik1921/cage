@@ -371,8 +371,8 @@ const namedAs = (test: TestDeclaration, name: string) => {
 };
 
 /** The runner functions whose calls declare a suite, a test or a hook, by the name at the root of the callee (`it.skip`, `describe.each(…)`). */
-const SUITES = new Set(["describe", "suite", "context"]);
-const TESTS = new Set(["it", "test", "specify"]);
+const SUITES = new Set(["describe", "suite", "context", "xdescribe", "fdescribe"]);
+const TESTS = new Set(["it", "test", "specify", "xit", "fit", "xtest"]);
 const HOOKS = new Set(["beforeEach", "beforeAll", "afterEach", "afterAll", "before", "after"]);
 
 /** The name at the root of a callee: `it` of `it.skip.each(table)`. */
@@ -385,30 +385,59 @@ function calleeRoot(ts: TypeScript, callee: ts.Expression): string | null {
   return ts.isIdentifier(expression) ? expression.text : null;
 }
 
+/** The test's function: the last function argument, after a title and options (`test(title, { timeout }, fn)`). */
 const callback = (ts: TypeScript, call: ts.CallExpression) => [...call.arguments].reverse().find((argument) => ts.isArrowFunction(argument) || ts.isFunctionExpression(argument));
 const title = (ts: TypeScript, call: ts.CallExpression) => {
   const first = call.arguments[0];
   return first !== undefined && ts.isStringLiteralLike(first) ? first.text : null;
 };
-/** Line endings are the only thing normalised: a test whose text differs otherwise changed. */
+/** Line endings inside a token (a template literal) are normalised; nothing else is. */
 const normalised = (text: string) => text.replace(/\r\n?|[\u2028\u2029]/g, "\n");
 
-/** A test as its file's text has it: its name parts, the text of its callback, and the hooks in effect for it. */
-interface LocatedTest { parts: string[]; body: string; hooks: string[] }
+/**
+ * The tokens of a node as the parser read them, each its kind and text: comments, whitespace and line endings between
+ * tokens are not tokens, so only a change of a token is a change. `skip`, when given, is left out as one marker.
+ */
+function tokens(ts: TypeScript, sourceFile: ts.SourceFile, node: ts.Node, skip?: ts.Node): string {
+  const out: string[] = [];
+  const walk = (current: ts.Node): void => {
+    if (current === skip) {
+      out.push("<test>");
+      return;
+    }
+    if (current.kind >= ts.SyntaxKind.FirstJSDocNode && current.kind <= ts.SyntaxKind.LastJSDocNode) return;
+    const children = current.getChildren(sourceFile);
+    if (children.length === 0) {
+      if (current.kind !== ts.SyntaxKind.EndOfFileToken) out.push(`${current.kind} ${normalised(current.getText(sourceFile))}`);
+      return;
+    }
+    for (const child of children) walk(child);
+  };
+  walk(node);
+  return out.join("\n");
+}
+
+const scriptKind = (ts: TypeScript, file: string) => (/\.[cm]?jsx?$/.test(file) ? ts.ScriptKind.JSX : file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+const parse = (ts: TypeScript, file: string, source: string) => ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, scriptKind(ts, file));
 
 /**
- * The tests of a test file's source, read with the TypeScript parser without types: a call of `it`, `test` or `specify`
- * with a literal title and a function, inside the calls of `describe`, `suite` or `context` with a literal title (a suite of another title hides its tests), and
- * the hook calls (`beforeEach`, …) at the top level of the file or of a suite on its way. What a test's callback holds
- * is not looked into; a suite or test whose title is not a literal is no test here.
+ * A test as its file has it: its name parts, the tokens of its callback, the tokens of each hook in effect for it, and
+ * the tokens of its file without the test's call (`outside`, worked out when asked).
+ */
+interface LocatedTest { parts: string[]; body: string; hooks: string[]; outside: () => string }
+
+/**
+ * The tests of a test file's source, read with the TypeScript parser without types: a call of `it`, `test`, `specify`,
+ * `xit`, `fit` or `xtest` with a literal title and a function, inside the calls of `describe`, `suite`, `context`,
+ * `xdescribe` or `fdescribe` with a literal title (a suite of another title hides its tests), and the hook calls
+ * (`beforeEach`, …) at the top level of the file or of a suite on its way. A test whose title is not a literal is no test here.
  */
 export function locateTests(ts: TypeScript, file: string, source: string): LocatedTest[] {
-  const kind = /\.[cm]?jsx?$/.test(file) ? ts.ScriptKind.JSX : file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
-  const sourceFile = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, kind);
+  const sourceFile = parse(ts, file, source);
   const found: LocatedTest[] = [];
   const hooksOf = (statements: readonly ts.Statement[]) => statements.flatMap((statement) => {
     const call = ts.isExpressionStatement(statement) ? statement.expression : undefined;
-    return call && ts.isCallExpression(call) && HOOKS.has(calleeRoot(ts, call.expression) ?? "") ? [normalised(call.getText(sourceFile))] : [];
+    return call && ts.isCallExpression(call) && HOOKS.has(calleeRoot(ts, call.expression) ?? "") ? [tokens(ts, sourceFile, call)] : [];
   });
   const visit = (node: ts.Node, suites: string[], hooks: string[]): void => {
     if (ts.isCallExpression(node)) {
@@ -416,7 +445,10 @@ export function locateTests(ts: TypeScript, file: string, source: string): Locat
       const fn = callback(ts, node);
       const text = title(ts, node);
       if (name !== null && TESTS.has(name)) {
-        if (text !== null && fn) found.push({ parts: [...suites, text], body: normalised(fn.getText(sourceFile)), hooks });
+        if (text !== null && fn) {
+          let outside: string | undefined;
+          found.push({ parts: [...suites, text], body: tokens(ts, sourceFile, fn), hooks, outside: () => (outside ??= tokens(ts, sourceFile, sourceFile, node)) });
+        }
         return;
       }
       if (name !== null && SUITES.has(name)) {
@@ -439,12 +471,13 @@ export function locateTests(ts: TypeScript, file: string, source: string): Locat
 
 /** Whether a located test has the name a runner gives it: its suites and title joined by " > " (Vitest) or by spaces (Jest, Mocha). */
 const locatedAs = (test: LocatedTest, name: string) => test.parts.join(" > ") === name || test.parts.join(" ") === name;
-/** What makes a test the same test: its callback and its hooks, as written. */
+/** What makes a test the same test: the tokens of its callback and of its hooks. */
 const identity = (test: LocatedTest) => JSON.stringify([test.body, test.hooks]);
 
 /** The tests of each test file of a report, located once. */
 class TestTexts {
   private readonly files = new Map<string, LocatedTest[] | null>();
+  private readonly wholes = new Map<string, string | null>();
   private readonly ts: () => TypeScript;
   readonly report: ReadReport;
   constructor(ts: () => TypeScript, report: ReadReport) {
@@ -459,6 +492,15 @@ class TestTexts {
     }
     return this.files.get(file)!;
   }
+  /** The tokens of a whole test file; null when the report does not carry its source. */
+  whole(file: string): string | null {
+    if (!this.wholes.has(file)) {
+      const source = this.report.testSources.get(file) ?? null;
+      const sourceFile = source === null ? null : parse(this.ts(), file, source);
+      this.wholes.set(file, sourceFile === null ? null : tokens(this.ts(), sourceFile, sourceFile));
+    }
+    return this.wholes.get(file)!;
+  }
   /** The one test of a file with the name: null when the source is not there, "none" or "several" otherwise. */
   find(file: string, name: string): LocatedTest | null | "none" | "several" {
     const tests = this.tests(file);
@@ -469,12 +511,14 @@ class TestTexts {
 }
 
 const OUTSIDE = "the reports cannot show a change made outside test files — helpers, fixtures, the runner's configuration —, nor code outside \"mutate\", dependencies or the environment";
+const OUTSIDE_TEST = "top-level code, imports, mocks, helpers or other tests";
 
 /**
- * Whether the tests that killed a mutant on one side changed on the other, test by test: a test changed when the other
- * report has a test of its file and name whose callback or hooks differ, or has none and no test anywhere with the same
- * callback and hooks (a test moved or renamed as it was is the same test). A killer that is still there as it was would
- * kill again: then no change is claimed. Null when every killer changed; else why not.
+ * Whether the tests that killed a mutant on one side changed on the other, test by test, by tokens: a test changed when
+ * the other report has a test of its file and name whose callback or hooks differ, or has none and no test anywhere with
+ * the same callback and hooks. A killer that is there as it was, in a file the same outside the test, would kill again:
+ * then no change is claimed. One the same but in a file changed outside it is not shown to kill again. Null when every
+ * killer changed; else why not.
  */
 function killersChanged(killers: readonly string[], side: TestTexts, other: TestTexts, sideName: "before" | "after"): string | null {
   if (killers.length === 0) return `the ${sideName} report names no test that killed it: whether the tests that detected it changed is not shown`;
@@ -486,16 +530,16 @@ function killersChanged(killers: readonly string[], side: TestTexts, other: Test
     const label = JSON.stringify(test.name);
     if (test.name === test.file) {
       // A runner that reports a whole file as one test (tap): the test is the file.
-      const mine = side.report.testSources.get(test.file) ?? null;
+      const mine = side.whole(test.file);
       if (!other.report.testSources.has(test.file)) {
-        // Gone under its path, unless a file of the other report has the same source: moved as it was.
-        const moved = mine === null ? undefined : [...other.report.testSources].find(([, source]) => source !== null && normalised(source) === normalised(mine));
-        if (moved) return `tests unchanged: the test file ${test.file}, which the runner reports as one test, is in the other report as ${moved[0]} with the same source and would kill again; ${OUTSIDE}`;
+        // Gone under its path, unless a file of the other report has the same tokens: moved as it was.
+        const moved = mine === null ? undefined : [...other.report.testSources.keys()].sort(compareText).find((file) => other.whole(file) === mine);
+        if (moved !== undefined) return `tests unchanged: the test file ${test.file}, which the runner reports as one test, is in the other report as ${moved} with the same tokens and would kill again; ${OUTSIDE}`;
         continue;
       }
-      const theirs = other.report.testSources.get(test.file) ?? null;
+      const theirs = other.whole(test.file);
       if (mine === null || theirs === null) notShown ??= `a report does not carry the source of ${test.file}: whether it changed is not shown`;
-      else if (normalised(mine) === normalised(theirs)) return `tests unchanged: the test file ${test.file}, which the runner reports as one test, is the same in both reports and would kill again; ${OUTSIDE}`;
+      else if (mine === theirs) return `tests unchanged: the test file ${test.file}, which the runner reports as one test, has the same tokens in both reports and would kill again; ${OUTSIDE}`;
       continue;
     }
     const mine = side.find(test.file, test.name);
@@ -517,21 +561,28 @@ function killersChanged(killers: readonly string[], side: TestTexts, other: Test
         notShown ??= `${label} cannot be located in the other report's source of ${test.file}: whether it changed is not shown`;
         continue;
       }
-      if (identity(theirs) === identity(mine)) return `tests unchanged: ${label} (${test.file}) has the same callback and hooks in both reports and would kill again; ${OUTSIDE}`;
+      if (identity(theirs) !== identity(mine)) continue;
+      if (theirs.outside() === mine.outside()) return `tests unchanged: ${label} (${test.file}) has the same tokens in its callback, its hooks and the rest of its file in both reports and would kill again; ${OUTSIDE}`;
+      notShown ??= `${label} (${test.file}) has the same callback and hooks in both reports, but its file changed outside the test (${OUTSIDE_TEST}): whether it would kill again is not shown`;
       continue;
     }
     // Not under its file and name on the other side: gone, unless it is there as it was under another file or name.
     let unreadable: string | null = null;
+    let elsewhere: string | null = null;
     for (const file of [...other.report.testSources.keys()].sort(compareText)) {
       const tests = other.tests(file);
       if (tests === null) {
         unreadable ??= file;
         continue;
       }
-      const same = tests.find((candidate) => identity(candidate) === identity(mine));
-      if (same) return `tests unchanged: ${label} (${test.file}) is in the other report as ${JSON.stringify(same.parts.join(" > "))} (${file}) with the same callback and hooks, moved or renamed, and would kill again; ${OUTSIDE}`;
+      for (const same of tests.filter((candidate) => identity(candidate) === identity(mine))) {
+        const where = `${JSON.stringify(same.parts.join(" > "))} (${file})`;
+        if (same.outside() === mine.outside()) return `tests unchanged: ${label} (${test.file}) is in the other report as ${where} with the same tokens in its callback, its hooks and the rest of its file, renamed, and would kill again; ${OUTSIDE}`;
+        elsewhere ??= where;
+      }
     }
-    if (unreadable !== null) notShown ??= `${label} is not in the other report under its name, and the other report does not carry the source of ${unreadable}: whether it is there as it was is not shown`;
+    if (elsewhere !== null) notShown ??= `${label} (${test.file}) is in the other report as ${elsewhere} with the same callback and hooks, moved or renamed, but its file differs outside the test (${OUTSIDE_TEST}): whether it would kill again is not shown`;
+    else if (unreadable !== null) notShown ??= `${label} is not in the other report under its name, and the other report does not carry the source of ${unreadable}: whether it is there as it was is not shown`;
   }
   return notShown;
 }
@@ -564,8 +615,8 @@ function attribute(killer: MutantTest, before: ReadReport, after: ReadReport, ro
   if (tests === null) return none(problem!);
   const named = tests.filter((test) => test.location.file === killer.file && namedAs(test, killer.name!));
   const places = [...new Map(named.map((test) => [`${test.location.line}:${test.location.column}`, test.location])).values()];
-  if (places.length === 0) return none(`no test of a contract in ${killer.file} is named ${JSON.stringify(killer.name)} in the project`);
-  if (places.length > 1) return none(`${places.length} tests in ${killer.file} are named ${JSON.stringify(killer.name)} (lines ${places.map((place) => place.line).join(", ")}): which one killed it is not shown`);
+  // A name two tests of the file share was not located, so no change was claimed: here one place or none is left.
+  if (places.length !== 1) return none(`no test of a contract in ${killer.file} is named ${JSON.stringify(killer.name)} in the project`);
   const rules = [...new Set(named.flatMap((test) => test.covers.map((id) => `${test.contract}.${id}`)))].sort(compareText);
   const declaration = { file: places[0].file, line: places[0].line, column: places[0].column };
   if (rules.length === 0) return { ...none("the test covers no rule"), declaration };
