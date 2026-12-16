@@ -1431,6 +1431,62 @@ Feature: Keeping TypeScript specs, code and tests in sync
       Given configuration with unknown fields, wrong types or malformed JSON
       When configuration is loaded
       Then each problem is reported as E_CONFIG and the complete defaults are returned
+
+  @Cli
+  Rule: change-design-required — Whatever kind a change was started as, a change of the active promise — a Gherkin rule or its Examples, a legacy invariant or a `ts design` declaration — since the session start, or since HEAD without a session snapshot, needs a fresh and complete design analysis recorded in a change: until then the Stop gate blocks with `E_CHANGE_DESIGN_MISSING`, also when the session turned `change.design` off, and the edit hook refuses writes to code of that module while designs and tests stay writable.
+    Example: a session that adds a rule without cage-design cannot stop, and the code waits for the design
+      Given a committed project and a session that adds a rule to its design by hand
+      When the agent edits code, a test and the design, and stops
+      Then the code edit is refused with the code and the skill, the others pass, and the stop is blocked with or without a session snapshot
+
+  @Cli
+  Rule: change-analysis — A design analysis is accepted only in its strict published shape and is complete only when it covers each changed promise with the actual kind of change and its current Examples, every declared consumer, every other rule of the changed documents and the module terms the changed rules use; a rule that depends on a product question or conflict the person has not answered blocks, and only the person's answer, given for the question's current key with a listed choice and their words, settles it.
+    Example: a repair that changes the promise is reclassified, and an open conflict blocks until the person answers
+      Given a change started as a repair that then adds a rule conflicting with an existing one
+      When the status is asked and analyses and answers are recorded
+      Then design is required, gaps are named, invented fields, choices, authors and keys are refused, and a person's answer unblocks the design
+
+  @Cli
+  Rule: change-freshness — An analysis is bound to the rules, the shared glossary, the declared consumers and the evidence it compared; a later change of any of them makes it stale, and repeating a start continues the change without resetting what it recorded.
+    Example: a design edited after its analysis makes it stale, and a repeated start continues the change
+      Given a recorded complete analysis of an added rule
+      When the change is started again, and then the rule or a neighbouring rule is edited
+      Then the analysis is kept by the repeated start and reported stale after each edit, also by the gate
+
+  @Cli
+  Rule: change-rule-review — Under `change.review: "changed"` only rules that were added or changed, whose contract's declaration changed or whose material changed since the change started need a per-rule verdict, bound to the rule's material fingerprint with evidence from that material; a per-rule verdict never records or refreshes a contract's review.
+    Example: under review warn, only the new rule needs a per-rule review, and its verdict does not review the contract
+      Given a project with unreviewed rules under review warn and a change that adds a rule and its test
+      When per-rule verdicts are recorded
+      Then only the new rule is asked for, invalid evidence and stale fingerprints are refused, and the contract's review stays missing
+
+  @Cli
+  Rule: change-short-path — A change that keeps the promise needs no design, plan or recorded JSON: after the code changes, verify runs the check of the change's contracts, completes the change, and goes stale when files change afterwards.
+    Example: a plain repair takes the short path, with no plan and no JSON
+      Given a repair of code only
+      When the change is verified and the code changes again
+      Then nothing is next after the verify and the verify is stale afterwards
+
+  @Cli
+  Rule: change-plan — A migration needs a plan whose every rollout follows a verify step; plans with cycles, unknown references, duplicate ids or unknown actions are refused, and step keys reopen exactly the steps whose answers, sources, prerequisites or design changed.
+    Example: a migration needs QA before removal, even when the promise stays the same
+      Given a migration of an unchanged promise
+      When plans are recorded, the person answers and steps are marked done
+      Then invalid plans are refused, steps become ready in dependency order and a changed answer reopens the dependent steps
+
+  @Cli
+  Rule: change-read-only — A read-only change records no design and reports any write since its start, also at the gate; every record kind has a strict published schema.
+    Example: a read-only change reports writes, and the schema command describes each record
+      Given a read-only change
+      When code is written and the schemas are asked for
+      Then the write is reported and blocks the stop, and each schema refuses unknown fields
+
+  @Cli
+  Rule: change-policy — `change.design` `"warn"` makes the design findings warnings and `"off"` asks for no design; a configured Golden example is named once per session for a matching path; an invalid `change` block is an `E_CONFIG`.
+    Example: the design policy can warn or be off, and a Golden example is named once per session
+      Given a project whose change policy warns and names a Golden example
+      When the agent edits code and the policy is changed
+      Then the stop passes, the Golden example is named once, and an invalid block fails the configuration
 ```
 
 ## Glossary
@@ -1540,6 +1596,11 @@ export interface Config {
   hooks?: {
     gate?: { exclude: ("coverage" | "review" | "examples" | "lint")[] };
     preCommit?: { exclude: ("coverage" | "review" | "examples" | "lint")[] };
+  };
+  change?: {
+    design?: "require" | "warn" | "off";
+    review?: "off" | "changed";
+    golden?: { files: string[]; example: string }[];
   };
 }
 

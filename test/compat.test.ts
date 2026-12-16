@@ -443,12 +443,12 @@ test("the JSON of check, review, graph and codes and every exit code are 1.0.1's
   ];
   const [, , , , graph, , , codesJson] = await Promise.all(commands.map((args) => same(generated, args, tmp)));
   assert.equal(graph.status, 0);
-  // The legend is 1.0.1's with the lines of the navigation document's and the glossary's codes; the width of its column is the same.
+  // The legend is 1.0.1's with the lines of the navigation document's, the glossary's and the change workflow's codes; the width of its column is the same.
   const [oldCodes, newCodes] = await both(generated, ["codes"], tmp);
   assert.deepEqual([newCodes.status, newCodes.stderr], [oldCodes.status, oldCodes.stderr]);
   assert.equal(oldCodes.status, 0);
-  const addedCodes = newCodes.stdout.split("\n").filter((line) => /^(E_CONTEXT_LINK|E_GLOSSARY|E_TERM_LINK) /.test(line));
-  assert.equal(addedCodes.length, 3);
+  const addedCodes = newCodes.stdout.split("\n").filter((line) => /^(E_CONTEXT_LINK|E_GLOSSARY|E_TERM_LINK|[EW]_CHANGE_[A-Z_]+) /.test(line));
+  assert.equal(addedCodes.length, 3 + 16);
   assert.equal(addedCodes.reduce((text, line) => text.replace(`${line}\n`, ""), newCodes.stdout), oldCodes.stdout);
   // `codes` takes no --format: both refuse it alike, a usage error.
   assert.deepEqual([codesJson.status, codesJson.stdout], [2, ""]);
@@ -483,7 +483,7 @@ test("the JSON of check, review, graph and codes and every exit code are 1.0.1's
   assert.equal(newStaged.status, 1);
   assert.equal(newStaged.stdout.replace("Checked the Git index (what the next commit holds), not the working tree.\n", ""), newPlain.stdout);
   // Its help is 1.0.1's with the option's one line, the gate's session start in three lines, the context command in four
-  // and the mutants command in four.
+  // the mutants command in four, and the change command in eleven with its two options.
   const [oldHelp, newHelp] = await both(quota, ["--help"], tmp);
   const added = [
     "  check --staged        Check what the Git index holds (the next commit) instead of the working tree; writes nothing\n",
@@ -491,6 +491,8 @@ test("the JSON of check, review, graph and codes and every exit code are 1.0.1's
     "  --session-start   gate: the SessionStart hook's run (records where the session started; prints nothing, exits 0)\n",
     "  context <name...>     What to read before changing a contract: the overview and the sections of .cage/context.md that link\n                        it, its design text, rules and examples, its dependencies, consumers and linked tests; writes nothing\n  context --files <path...>\n                        The same for the contracts the files implement (@implements) or test (@tests); paths relative to the root\n",
     "  mutants <before.json> <after.json>\n                        Compare two recorded Stryker reports (mutation-testing-report-schema JSON) of the same implementation:\n                        mutants killed before and surviving after (lost detection), and the rule each lost one is linked to\n                        through the test that killed it, where that is proven; runs nothing, writes nothing; exit 1 on a loss\n",
+    "  change start <Name...> [--kind feature|repair|refactor|migration|read-only] [--id <id>]\n                        Start (or continue) the workflow of one change in .cage/changes/<id>.json and print its phases\n  change status|verify [--id <id>]\n                        The phases — discovery, clarify, design, plan, implement, verify, review — with what is next, the skill\n                        it needs and why anything is blocked; verify runs the check for the change's contracts\n  change record <file|-> [--id <id>]\n                        Record a design analysis, an answer of the person, a plan, a finished step or per-rule verdicts\n                        (cage change schema <kind> prints the shape); the command checks structure and freshness\n  change close --id <id>\n                        Remove the change's record\n  change hook           PreToolUse/PostToolUse hook of an agent's file tools; reads the hook's JSON on stdin\n",
+    "  --kind <kind>     change start: feature (default), repair, refactor, migration or read-only\n  --id <id>         change: which change; the only open one by default\n",
   ];
   for (const lines of added) assert.equal(newHelp.stdout.split(lines).length, 2, lines);
   assert.equal(added.reduce((help, lines) => help.replace(lines, ""), newHelp.stdout), oldHelp.stdout);
@@ -514,6 +516,10 @@ test("the JSON of check, review, graph and codes and every exit code are 1.0.1's
   // The review error follows the other error in this build (`reviewErrorsAfterOthersInText`), 1.0.1 keeps the check's order.
   assert.equal(newText.stdout, reviewErrorsAfterOthersInText(oldText.stdout, await errorCodes(quota, ["--base", "main"], tmp)).replace(`${summary}\n`, [...block, `${summary} Against main: 1 guarantee removed.`, ""].join("\n")));
   await onlyBaseAdded(quota, ["check", "--format", "json", "--base", "main"], tmp, true);
+  // The removal committed on a branch of its own (main stays the base): since 1.5.0 an uncommitted change of the active
+  // promise without a design analysis blocks as well (E_CHANGE_DESIGN_MISSING), a line 1.0.1 has not.
+  git(quota, "checkout", "--quiet", "-b", "edits");
+  git(quota, "commit", "--quiet", "-am", "edits");
   await sameButReviewOrder(quota, ["gate", "--base", "main"], tmp, true, stopInput(session()));
 });
 
@@ -551,11 +557,15 @@ function hookCommands(root: string): { claude: string; codex: string } {
   return { claude, codex: JSON.parse(codex[1]) as string };
 }
 
-/** The settings `init` of 1.0.1 wrote, with the SessionStart entry this build adds: the Stop command with `--session-start`. */
+/**
+ * The settings `init` of 1.0.1 wrote, with the entries this build adds: SessionStart, the Stop command with
+ * `--session-start`; PreToolUse and PostToolUse on the file tools, the same cage with `change hook` for the project.
+ */
 function withSessionStart(settings: string): unknown {
   const parsed = JSON.parse(settings) as { hooks: Record<string, unknown> & { Stop: { hooks: { command: string }[] }[] } };
   const [command] = parsed.hooks.Stop.flatMap(({ hooks }) => hooks.map(({ command }) => command));
-  return { ...parsed, hooks: { ...parsed.hooks, SessionStart: [{ hooks: [{ type: "command", command: `${command} --session-start`, timeout: 30 }] }] } };
+  const edit = { matcher: "Edit|Write|MultiEdit|NotebookEdit", hooks: [{ type: "command", command: command!.replace(" gate --root ", " change hook --root "), timeout: 30 }] };
+  return { ...parsed, hooks: { ...parsed.hooks, SessionStart: [{ hooks: [{ type: "command", command: `${command} --session-start`, timeout: 30 }] }], PreToolUse: [edit], PostToolUse: [edit] } };
 }
 
 /** The rules for an agent in CLAUDE.md and AGENTS.md, as 1.0.1 ships them and as this build does: this build's are a work guide, rewritten as a whole. */
@@ -587,18 +597,33 @@ const INIT_LINE_NEW = "init: Stop gate and SessionStart hook for claude; Stop ga
 
 /** @tests Cli
  * @covers compatible-1-0 */
-test("the hooks 1.0.1's init wrote run this build's gate with the same exit code and feedback, and this build's init adds only the SessionStart entry", async (t) => {
+test("the hooks 1.0.1's init wrote run this build's gate with the same exit code and feedback, and this build adds SessionStart, the edit hooks and cage-change", async (t) => {
   const tmp = temporary(t);
   const AGENTS = ["init", "--agent", "claude", "--agent", "codex"];
   const [byOld, byNew] = [uninitialised(t, OLD), uninitialised(t, NEW)];
   const [oldInit, newInit] = await Promise.all([cage(OLD, byOld, AGENTS, tmp), cage(NEW, byNew, AGENTS, tmp)]);
   assert.equal(oldInit.status, 0, oldInit.stdout);
-  // The same report but for the line that names the hooks; the same files but for the SessionStart entry, the rules and the skills.
-  assert.deepEqual([newInit.status, newInit.stdout, newInit.stderr], [oldInit.status, oldInit.stdout.replace(INIT_LINE_OLD, INIT_LINE_NEW), oldInit.stderr]);
+  // Every new skill file must be reported and byte-identical to the packaged source.
+  const additions: Record<string, string> = {};
+  const expectedInit = (stdout: string, action: "created" | "kept") => {
+    let expected = stdout.replace(INIT_LINE_OLD, INIT_LINE_NEW);
+    for (const agent of [".claude", ".agents"]) {
+      const last = `${action.padEnd(10)}${agent}/skills/cage-review/SKILL.md\n`;
+      let lines = last;
+      for (const file of ["SKILL.md"]) {
+        const target = `${agent}/skills/cage-change/${file}`;
+        additions[target] = fs.readFileSync(path.resolve(import.meta.dirname, "../plugin/skills/cage-change", file), "utf8");
+        lines += `created   ${target}\n`;
+      }
+      expected = expected.replace(last, lines);
+    }
+    return expected;
+  };
+  assert.deepEqual([newInit.status, newInit.stdout, newInit.stderr], [oldInit.status, expectedInit(oldInit.stdout, "created"), oldInit.stderr]);
   const written = files(byOld);
   const { [".claude/settings.json"]: newSettings, ...newRest } = files(byNew);
   const { [".claude/settings.json"]: oldSettings, ...oldRest } = written;
-  assert.deepEqual(newRest, withNewRules(oldRest));
+  assert.deepEqual(newRest, { ...withNewRules(oldRest), ...additions });
   assert.deepEqual(JSON.parse(newSettings), withSessionStart(oldSettings));
   assert.deepEqual(Object.keys(written).filter((file) => !file.startsWith("src/")).sort(), [
     ".agents/skills/cage-design/SKILL.md", ".agents/skills/cage-review/SKILL.md", ".cage/config.json", ".claude/settings.json",
@@ -652,16 +677,16 @@ test("the hooks 1.0.1's init wrote run this build's gate with the same exit code
     }
   }
 
-  // This build's init over the project 1.0.1 initialised adds the SessionStart entry and nothing else, then keeps everything.
+  // This build's init over the project 1.0.1 initialised adds SessionStart and the new skill, then keeps everything.
   install(byNew, OLD);
   const before = files(byOld);
   const [again, over] = await Promise.all([cage(OLD, byNew, AGENTS, tmp), cage(NEW, byOld, AGENTS, tmp)]);
   assert.equal(over.status, 0, over.stdout);
-  assert.deepEqual([over.status, over.stdout, over.stderr], [again.status, again.stdout.replace("kept      .claude/settings.json", "updated   .claude/settings.json").replace(INIT_LINE_OLD, INIT_LINE_NEW), again.stderr]);
+  assert.deepEqual([over.status, over.stdout, over.stderr], [again.status, expectedInit(again.stdout, "kept").replace("kept      .claude/settings.json", "updated   .claude/settings.json"), again.stderr]);
   // The rules already in CLAUDE.md and AGENTS.md are kept as 1.0.1 wrote them.
   const { [".claude/settings.json"]: updated, ...rest } = files(byOld);
   const { [".claude/settings.json"]: original, ...restBefore } = before;
-  assert.deepEqual(rest, restBefore);
+  assert.deepEqual(rest, { ...restBefore, ...additions });
   assert.deepEqual(JSON.parse(updated), withSessionStart(original));
   for (const agents of [AGENTS, ["init", "--agent", "none"]]) {
     const kept = files(byOld);

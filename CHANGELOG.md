@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.5.0 (2026-12-16)
+
+### Added
+
+- `cage change`: the workflow of one change in `.cage/changes/<id>.json`, deterministic and without a model. `start <Contract> --kind feature|repair|refactor|migration|read-only`, `status`, `record <file|->`, `verify`, `close`, `schema <kind>`, text or JSON: the phases Discovery, Clarify, Design, Plan, Implement, Verify, Review, each with its status, skill and reasons, and what is next. Records — a design analysis, an answer of the person, a plan, a finished step, per-rule verdicts — are checked strictly for shape and freshness; decisions and evidence are kept apart from the proposal; keys reopen exactly the work whose answers, questions, sources, prerequisites or design changed. A plain repair takes a short path without a plan or JSON; a migration needs a plan with QA before any rollout.
+- Design is required by the actual change of the active promise — Gherkin rules, Examples, legacy invariants, `ts design` declarations — measured against HEAD and the session start, not by the kind the agent chose (`W_CHANGE_RECLASSIFIED`, `W_CHANGE_DIRTY_START`). The analysis must cover each changed rule with its Examples, every declared consumer, every neighbouring rule (a conflict names a question for the person), the terms used, and stays bound to them (`E_CHANGE_DESIGN_MISSING`, `_INCOMPLETE`, `_STALE`, `E_CHANGE_QUESTION_OPEN`). Cage checks structure and freshness; the meaning is the model's to judge.
+- The gate: `cage gate --session-start` also keeps the session's designs; every Stop compares the active promise with them (HEAD without a snapshot: Codex, resumed sessions) and blocks on changes without a fresh analysis, whatever edited the files. `init` adds Claude Code `PreToolUse` / `PostToolUse` hooks on the file tools (`cage change hook`): code of a module whose promise changed waits for the design, designs and tests stay writable, a configured Golden example is named once, and a design write reports what it made stale. The plugin runs the same for every project.
+- `"change"` in `.cage/config.json`, opt-in: `design` (`require` by default, `warn`, `off`), `review: "changed"` — per-rule semantic reviews of new, changed and touched rules with per-rule fingerprints and evidence checked against the rule's material, never marking a contract reviewed and leaving `"review"` as it is —, and `golden` examples by path.
+
+### Changed
+
+- The `cage-change` skill drives `cage change`; the unreleased planner script it carried is gone. The rules for the agent point ordinary changes at `cage change start`.
+
+### Upgrade
+
+- Upgrade every install together with the configuration: 1.4.x and earlier refuse a configuration with `"change"` (`E_CONFIG`). Run `cage init` again to add the edit hooks and the `cage-change` skill; existing files are kept. A session that changes a rule now needs a recorded design analysis to stop.
+
 ## 1.4.1 (2026-12-16)
 
 ### Fixed

@@ -235,7 +235,8 @@ describe("gate: the configuration of the session's start", () => {
    * @covers gate-config-minimum */
   test("designs narrowed to nothing: the start's errors block without a line of no design, and a pass says the start's configuration was checked", (t) => {
     const tmp = temporary(t);
-    const config = { version: 1, review: "off" };
+    // The change workflow is off: this test is about the configuration, not about an analysis of the new design.
+    const config = { version: 1, review: "off", change: { design: "off" } };
     const nothing = { ...config, designs: ["nowhere/**/*.cage.mdx"] };
     const root = reviewed(t, config);
     assert.equal(start(root, tmp, "s1").code, 0);
@@ -278,7 +279,7 @@ describe("gate: the configuration of the session's start", () => {
    * @covers gate-config-minimum */
   test("an error only the start's configuration reports is listed beside one of the same code the current run reports", (t) => {
     const tmp = temporary(t);
-    const config = { version: 1, review: "off" };
+    const config = { version: 1, review: "off", change: { design: "off" } };
     const root = reviewed(t, config);
     assert.equal(start(root, tmp, "s1").code, 0);
     // Two designs the session adds, each a contract nothing implements; the narrowed pattern keeps only the first.

@@ -36,12 +36,17 @@ try {
   for (const file of ["CLAUDE.md", ".claude/settings.json", ".claude/skills/cage-design/SKILL.md", ".claude/skills/cage-review/SKILL.md"]) {
     if (!fs.existsSync(path.join(project, file))) throw new Error(`init did not write ${file}`);
   }
-  for (const name of ["cage-design", "cage-review"]) {
-    const canonical = fs.readFileSync(path.join(repository, "plugin", "skills", name, "SKILL.md"), "utf8");
+  for (const file of ["cage-change/SKILL.md", "cage-design/SKILL.md", "cage-review/SKILL.md"]) {
+    const canonical = fs.readFileSync(path.join(repository, "plugin", "skills", file), "utf8");
     for (const agent of [".claude", ".agents"]) {
-      if (fs.readFileSync(path.join(project, agent, "skills", name, "SKILL.md"), "utf8") !== canonical) throw new Error(`Installed ${agent} skill ${name} differs from the package source`);
+      if (fs.readFileSync(path.join(project, agent, "skills", file), "utf8") !== canonical) throw new Error(`Installed ${agent} skill file ${file} differs from the package source`);
     }
   }
+  // The change workflow of the installed package: a repair that keeps the promise takes the short path.
+  const change = JSON.parse(run("change", "start", "Quota", "--kind", "repair", "--format", "json"));
+  if (change.command !== "change" || change.next?.phase !== "implement" || change.phases.find((phase) => phase.phase === "design")?.status !== "not-required") throw new Error(`Installed cage change failed: ${JSON.stringify(change)}`);
+  if (JSON.parse(run("change", "schema", "design")).properties?.kind?.const !== "design") throw new Error("Installed cage change schema failed");
+  run("change", "close", "--id", "quota");
   const gherkinProject = path.join(project, "gherkin");
   fs.cpSync(path.join(repository, "test/fixtures/gherkin"), gherkinProject, { recursive: true });
   fs.mkdirSync(path.join(gherkinProject, ".cage"));

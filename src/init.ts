@@ -30,9 +30,17 @@ export interface InitReport {
 
 /** What a project's CLAUDE.md or AGENTS.md gets: the rules for an agent, shipped with the package. */
 const INSTRUCTIONS_FILE = new URL("../plugin/rules.md", import.meta.url);
-/** The skills shipped with the package: how to design a module and how to review one. */
+/** Only these packaged files are installed, preserving project-owned copies. */
 const SKILLS_DIRECTORY = new URL("../plugin/skills/", import.meta.url);
-const SKILLS = ["cage-design", "cage-review"] as const;
+const SKILL_FILES = [
+  "cage-design/SKILL.md",
+  "cage-review/SKILL.md",
+  "cage-change/SKILL.md",
+] as const;
+/** The agent's file tools the change hooks watch: before a write, readiness and the Golden example; after it, what went stale. */
+const EDIT_TOOLS = "Edit|Write|MultiEdit|NotebookEdit";
+/** Seconds for an edit hook: it parses the designs, never runs the check. */
+const CHANGE_HOOK_TIMEOUT = 30;
 /** Seconds: long enough for the compiler on a large project, short enough not to hold a session. */
 const GATE_TIMEOUT = 180;
 /** Seconds for the session-start record: a look at the checked states and a background start, never the check itself. */
@@ -131,15 +139,15 @@ export function runInit(options: InitOptions): InitReport {
   }
   /** Copies each shipped skill into the environment's skills directory; a skill that is already there is the project's and is kept. */
   const addSkills = (directory: string) => {
-    for (const skill of SKILLS) {
+    for (const file of SKILL_FILES) {
       let text: string;
       try {
-        text = fs.readFileSync(new URL(`${skill}/SKILL.md`, SKILLS_DIRECTORY), "utf8");
+        text = fs.readFileSync(new URL(file, SKILLS_DIRECTORY), "utf8");
       } catch (cause) {
-        problem("E_ENVIRONMENT", "error", undefined, `Cannot read the skill shipped with cage (${new URL(`${skill}/SKILL.md`, SKILLS_DIRECTORY).pathname}): ${(cause as Error).message}`);
+        problem("E_ENVIRONMENT", "error", undefined, `Cannot read the skill shipped with cage (${new URL(file, SKILLS_DIRECTORY).pathname}): ${(cause as Error).message}`);
         return;
       }
-      put(path.join(directory, skill, "SKILL.md"), text, () => undefined, false);
+      put(path.join(directory, file), text, () => undefined, false);
     }
   };
   // The rules go in once, behind a marker that says whose they are; a file an earlier init wrote has their heading.
@@ -158,14 +166,18 @@ export function runInit(options: InitOptions): InitReport {
     // The same command at the session start records where the session began: then only errors the session brings in block.
     // `--session-start` makes 1.0.x refuse it at once (a usage error) instead of running a whole check there.
     const startEntry = { hooks: [{ type: "command", command: `${claudeCommand} --session-start`, timeout: SESSION_START_TIMEOUT }] };
+    // The change workflow's edit hooks: the same installed cage, `change hook` for this project, on the file tools only.
+    const changeCommand = `"$CLAUDE_PROJECT_DIR"/${shellWord(binPath)} change hook --root "$CLAUDE_PROJECT_DIR"/${shellWord(projectPath)}`;
+    const editEntry = { matcher: EDIT_TOOLS, hooks: [{ type: "command", command: changeCommand, timeout: CHANGE_HOOK_TIMEOUT }] };
+    const hooksChange = (command: unknown) => typeof command === "string" && /\bchange hook\b/.test(command) && command.includes(shellWord(projectPath));
     const settingsFile = path.join(repository, ".claude", "settings.json");
-    put(settingsFile, `${JSON.stringify({ hooks: { SessionStart: [startEntry], Stop: [entry] } }, null, 2)}\n`, (current) => {
+    put(settingsFile, `${JSON.stringify({ hooks: { SessionStart: [startEntry], Stop: [entry], PreToolUse: [editEntry], PostToolUse: [editEntry] } }, null, 2)}\n`, (current) => {
       try {
         const settings = asObject(JSON.parse(stripBom(current)), "the file");
         const hooks = settings.hooks === undefined ? (settings.hooks = {}) : settings.hooks;
         if (!isObject(hooks)) throw new Error('"hooks" is not an object');
         /** The commands of one event's entries, the event's list made when there is none. */
-        const commandsOf = (event: "Stop" | "SessionStart") => {
+        const commandsOf = (event: "Stop" | "SessionStart" | "PreToolUse" | "PostToolUse") => {
           const groups = hooks[event] === undefined ? (hooks[event] = []) : hooks[event];
           if (!Array.isArray(groups)) throw new Error(`"hooks.${event}" is not an array`);
           return {
@@ -184,7 +196,9 @@ export function runInit(options: InitOptions): InitReport {
         const gated = (commands: unknown[], sessionStart = false) => commands.some((command) => typeof command === "string" && gatesProject(command, "$CLAUDE_PROJECT_DIR", sessionStart));
         const needStop = !gated(stop.commands);
         const needStart = !gated(start.commands, true);
-        if (!needStop && !needStart) return undefined;
+        const edits = (["PreToolUse", "PostToolUse"] as const).map((event) => ({ event, ...commandsOf(event) })).filter(({ commands }) => !commands.some(hooksChange));
+        for (const { groups } of edits) groups.push(editEntry);
+        if (!needStop && !needStart && edits.length === 0) return undefined;
         if (needStop) {
           for (const command of stop.commands) if (typeof command === "string") nearMiss(settingsFile, command, "$CLAUDE_PROJECT_DIR");
           stop.groups.push(entry);

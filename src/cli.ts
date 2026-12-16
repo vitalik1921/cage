@@ -80,7 +80,8 @@ function startWorker(args: readonly string[], env: Readonly<Record<string, strin
 startProfile(process.env.CAGE_PROFILE);
 process.exitCode = span("cli", () => runCli(process.argv.slice(2), {
   cwd: process.cwd(),
-  stdin: process.argv[2] === "gate" ? readStdin() : undefined,
+  // The hooks' JSON, and a record piped to `change record -`.
+  stdin: process.argv[2] === "gate" || (process.argv[2] === "change" && (process.argv[3] === "hook" || process.argv.includes("-"))) ? readStdin() : undefined,
   stdout: (text) => process.stdout.write(text),
   stderr: (text) => process.stderr.write(text),
   ask: process.argv[2] === "init" ? terminalQuestions() : undefined,

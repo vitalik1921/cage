@@ -35,6 +35,18 @@ export interface Config {
    * command ignores it. An excluded group is not run, exactly as its own setting turned off. Absent unless the file has it.
    */
   hooks?: Hooks;
+  /**
+   * The change workflow (`cage change`, the gate and the edit hooks): whether a change of the active promise needs a
+   * design analysis (`design`, "require" by default), whether its new or changed rules need a semantic review of their
+   * own (`review`: "changed"; "off" by default), and the project's Golden examples by path. Absent unless the file has it.
+   */
+  change?: ChangeSettings;
+}
+
+export interface ChangeSettings {
+  design?: "require" | "warn" | "off";
+  review?: "off" | "changed";
+  golden?: { files: string[]; example: string }[];
 }
 
 /** The groups of checks an entry point may leave out: the configuration keys that already turn each off. */
@@ -193,6 +205,15 @@ const fields: Record<keyof Config, { expected: string; valid: (value: unknown) =
   maxDiagnostics: { expected: `a whole number from 0 to ${MAX_DIAGNOSTICS_LIMIT}, or "all"`, valid: isMaxDiagnostics },
   // Checked by `validateHooks`, which names the field inside it.
   hooks: { expected: "", valid: () => true },
+  change: {
+    expected: 'an object with "design" ("require", "warn" or "off"), "review" ("off" or "changed") and "golden" (an array of { "files": [patterns], "example": path }), each optional',
+    valid: (value) => {
+      if (!isObject(value)) return false;
+      const { design, review, golden, ...rest } = value;
+      const goldenValid = golden === undefined || (Array.isArray(golden) && golden.every((entry) => isObject(entry) && Object.keys(entry).sort().join() === "example,files" && isTextList(entry.files) && (entry.files as unknown[]).length > 0 && isText(entry.example)));
+      return Object.keys(rest).length === 0 && (design === undefined || design === "require" || design === "warn" || design === "off") && (review === undefined || review === "off" || review === "changed") && goldenValid;
+    },
+  },
 };
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);

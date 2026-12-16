@@ -28,6 +28,8 @@ function init(root: string, ...args: string[]): { code: number; report: InitRepo
 const statuses = (report: InitReport) => Object.fromEntries(report.files.map((file) => [file.path, file.status]));
 const settings = (root: string) => JSON.parse(readFile(root, ".claude/settings.json"));
 const GATE = `"$CLAUDE_PROJECT_DIR"/'node_modules/.bin/cage' gate --root "$CLAUDE_PROJECT_DIR"/'.'`;
+/** The change workflow's edit hook of the same project, on the file tools. */
+const EDIT = { matcher: "Edit|Write|MultiEdit|NotebookEdit", hooks: [{ type: "command", command: `"$CLAUDE_PROJECT_DIR"/'node_modules/.bin/cage' change hook --root "$CLAUDE_PROJECT_DIR"/'.'`, timeout: 30 }] };
 const CODEX_BLOCK = [
   "# cage: the agent may not finish while `cage check` fails (see AGENTS.md).",
   "[[hooks.Stop]]",
@@ -53,6 +55,7 @@ test("init writes the configuration with the detected runner and the Claude Code
     "CLAUDE.md": "created",
     ".claude/skills/cage-design/SKILL.md": "created",
     ".claude/skills/cage-review/SKILL.md": "created",
+    ".claude/skills/cage-change/SKILL.md": "created",
   });
   assert.ok(readFile(root, ".claude/skills/cage-design/SKILL.md").startsWith("---\nname: cage-design\n"));
   assert.ok(readFile(root, "CLAUDE.md").includes("`cage-design`"));
@@ -65,7 +68,7 @@ test("init writes the configuration with the detected runner and the Claude Code
     maxDiagnostics: 50,
   });
   // The same command at the session start records where the session began.
-  assert.deepEqual(settings(root), { hooks: { SessionStart: [{ hooks: [{ type: "command", command: `${GATE} --session-start`, timeout: 30 }] }], Stop: [{ hooks: [{ type: "command", command: GATE, timeout: 180 }] }] } });
+  assert.deepEqual(settings(root), { hooks: { SessionStart: [{ hooks: [{ type: "command", command: `${GATE} --session-start`, timeout: 30 }] }], Stop: [{ hooks: [{ type: "command", command: GATE, timeout: 180 }] }], PreToolUse: [EDIT], PostToolUse: [EDIT] } });
   assert.ok(readFile(root, "CLAUDE.md").startsWith("<!-- cage:rules -->\n# Contract harness\n"));
   assert.ok(readFile(root, "CLAUDE.md").includes("cage review --record"));
 
@@ -82,6 +85,7 @@ test("init writes the configuration with the detected runner and the Claude Code
     "CLAUDE.md": "kept",
     ".claude/skills/cage-design/SKILL.md": "kept",
     ".claude/skills/cage-review/SKILL.md": "kept",
+    ".claude/skills/cage-change/SKILL.md": "kept",
   });
   assert.equal(readFile(root, ".claude/skills/cage-review/SKILL.md"), "---\nname: cage-review\ndescription: ours\n---\n");
   assert.ok(cli(root, "init", "--agent", "claude").stdout.split("\n").includes("init: Stop gate and SessionStart hook for claude."));
@@ -102,14 +106,16 @@ test("existing settings and instructions are extended, not replaced, and a gate 
     "CLAUDE.md": "updated",
     ".claude/skills/cage-design/SKILL.md": "created",
     ".claude/skills/cage-review/SKILL.md": "created",
+    ".claude/skills/cage-change/SKILL.md": "created",
     ".codex/config.toml": "created",
     "AGENTS.md": "created",
     ".agents/skills/cage-design/SKILL.md": "created",
     ".agents/skills/cage-review/SKILL.md": "created",
+    ".agents/skills/cage-change/SKILL.md": "created",
   });
   assert.deepEqual(settings(root), {
     permissions: { allow: ["Bash(ls)"] },
-    hooks: { Stop: [{ hooks: [{ type: "command", command: "./other.sh" }] }, { hooks: [{ type: "command", command: GATE, timeout: 180 }] }], PostToolUse: [], SessionStart: [{ hooks: [{ type: "command", command: `${GATE} --session-start`, timeout: 30 }] }] },
+    hooks: { Stop: [{ hooks: [{ type: "command", command: "./other.sh" }] }, { hooks: [{ type: "command", command: GATE, timeout: 180 }] }], PostToolUse: [EDIT], PreToolUse: [EDIT], SessionStart: [{ hooks: [{ type: "command", command: `${GATE} --session-start`, timeout: 30 }] }] },
   });
   assert.equal(JSON.parse(readFile(root, ".cage/config.json")).testAdapter, "node:test");
   // The section follows the file's own line endings.
@@ -117,7 +123,7 @@ test("existing settings and instructions are extended, not replaced, and a gate 
   assert.ok(instructions.startsWith("# My project\r\n\r\nHow things are done here.\r\n\r\n<!-- cage:rules -->\r\n## Contract harness\r\n"));
   assert.ok(!instructions.includes("\r\n\n"));
   assert.equal(readFile(root, ".codex/config.toml"), CODEX_BLOCK);
-  for (const name of ["cage-design", "cage-review"]) {
+  for (const name of ["cage-change", "cage-design", "cage-review"]) {
     const canonical = fs.readFileSync(path.join(import.meta.dirname, "..", "plugin", "skills", name, "SKILL.md"), "utf8");
     assert.equal(readFile(root, `.claude/skills/${name}/SKILL.md`), canonical);
     assert.equal(readFile(root, `.agents/skills/${name}/SKILL.md`), canonical);
@@ -138,6 +144,8 @@ test("existing settings and instructions are extended, not replaced, and a gate 
     hooks: {
       Stop: [{ hooks: [{ type: "command", command: handWritten }] }],
       SessionStart: [{ matcher: "startup", hooks: [{ type: "command", command: "./banner.sh" }] }, { hooks: [{ type: "command", command: `${handWritten} --session-start`, timeout: 30 }] }],
+      PreToolUse: [EDIT],
+      PostToolUse: [EDIT],
     },
   });
   const both = readFile(root, ".claude/settings.json");
@@ -170,10 +178,12 @@ test("a project inside a repository gets the gate at the repository, naming the 
     "../../CLAUDE.md": "created",
     "../../.claude/skills/cage-design/SKILL.md": "created",
     "../../.claude/skills/cage-review/SKILL.md": "created",
+    "../../.claude/skills/cage-change/SKILL.md": "created",
     "../../.codex/config.toml": "created",
     "../../AGENTS.md": "created",
     "../../.agents/skills/cage-design/SKILL.md": "created",
     "../../.agents/skills/cage-review/SKILL.md": "created",
+    "../../.agents/skills/cage-change/SKILL.md": "created",
   });
   assert.equal(JSON.parse(readFile(root, ".cage/config.json")).testAdapter, "node:test");
   assert.equal(settings(repo).hooks.Stop[0].hooks[0].command, `"$CLAUDE_PROJECT_DIR"/'apps/my api/node_modules/.bin/cage' gate --root "$CLAUDE_PROJECT_DIR"/'apps/my api'`);

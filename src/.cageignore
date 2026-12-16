@@ -75,6 +75,9 @@ gate-report.ts
 # The gate's session-start record, its baseline and state cache, and the snapshot of a project's state; behind Cli.
 gate-session.ts
 gate-snapshot.ts
+# The change workflow (cage change, its records, the gate's promise comparison and the edit hook); behind Cli (change-*).
+change.ts
+change-promise.ts
 init.ts
 # Drafts: the header and path rules, and create/check/activate behind `cage draft`.
 draft.ts
