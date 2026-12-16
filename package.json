@@ -60,6 +60,7 @@
   "devDependencies": {
     "@types/mdast": "4.0.4",
     "@types/node": "24.19.0",
+    "cage-1-2": "npm:cage-ts@1.2.0",
     "cage-baseline": "npm:cage-ts@1.0.1",
     "cage-legacy": "npm:cage-ts@0.11.0",
     "cage-stable": "npm:cage-ts@1.2.0",

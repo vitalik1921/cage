@@ -200,28 +200,28 @@ test("a review file recorded or accepted by either version is the same bytes, an
   assert.deepEqual((JSON.parse(stale.stdout) as { diagnostics: { code: string }[] }).diagnostics.map(({ code }) => code), ["E_REVIEW_STALE"]);
 });
 
-/** The published release `cage-stable` pins (1.1.0 at this writing), beside 1.0.1: neither knows the navigation document. */
-const STABLE = path.join(import.meta.dirname, "..", "node_modules/cage-stable/dist/cli.js");
+/** The fixed 1.2.0 release (`cage-1-2`), beside 1.0.1: neither knows the navigation document or the glossary. Unlike `cage-stable` it never follows releases: 1.3.0 reads both. */
+const RELEASE_1_2 = path.join(import.meta.dirname, "..", "node_modules/cage-1-2/dist/cli.js");
 
 /** @tests Cli
  * @covers compatible-1-0 context-not-material */
-test("a navigation document .cage/context.md changes nothing for 1.0.1 and 1.1.0, and a review either records stays fresh in this build", async (t) => {
+test("a navigation document .cage/context.md changes nothing for 1.0.1 and 1.2.0, and a review either records stays fresh in this build", async (t) => {
   const tmp = temporary(t);
   const root = copyFixture(t, "quota-gherkin");
   const verdict = await verdictFile(OLD, root, tmp);
   assert.equal((await cage(OLD, root, ["review", "--record", verdict], tmp)).status, 0);
   const readers = (cli: string) => Promise.all(REVIEW_READERS.map((args) => cage(cli, root, args, tmp, args[0] === "gate" ? stopInput(session()) : "")));
-  const [oldBefore, stableBefore] = await Promise.all([readers(OLD), readers(STABLE)]);
+  const [oldBefore, release12Before] = await Promise.all([readers(OLD), readers(RELEASE_1_2)]);
   assert.equal(oldBefore[0].status, 0, oldBefore[0].stdout);
 
   // A sound document: this build reads it without a finding and prints what 1.0.1 prints, every reader of the review file alike.
   writeFile(root, ".cage/context.md", "# Platform\n\nTeams take quota.\n\n## Sending\n\n- [Quota](cage:Quota)\n");
   await Promise.all(REVIEW_READERS.map((args) => same(root, args, tmp, args[0] === "gate" ? stopInput(session()) : "")));
-  // A broken link: 1.0.1 and 1.1.0 still print what they printed without the file; this build reports the link and nothing else.
+  // A broken link: 1.0.1 and 1.2.0 still print what they printed without the file; this build reports the link and nothing else.
   writeFile(root, ".cage/context.md", "# Platform\n\n## Sending\n\n- [Quota](cage:Quota)\n- [Gone](cage:Gone)\n");
-  const [oldAfter, stableAfter] = await Promise.all([readers(OLD), readers(STABLE)]);
+  const [oldAfter, release12After] = await Promise.all([readers(OLD), readers(RELEASE_1_2)]);
   assert.deepEqual(oldAfter, oldBefore);
-  assert.deepEqual(stableAfter, stableBefore);
+  assert.deepEqual(release12After, release12Before);
   const now = await cage(NEW, root, ["check", "--format", "json"], tmp);
   assert.equal(now.status, 1);
   const report = JSON.parse(now.stdout) as { diagnostics: { code: string; file?: string; line?: number; column?: number }[]; invariants: { review: string | null }[] };
@@ -245,7 +245,7 @@ test("a navigation document .cage/context.md changes nothing for 1.0.1 and 1.1.0
 
 /** @tests Cli
  * @covers compatible-1-0 glossary-not-material */
-test("a glossary .cage/glossary.md changes nothing for 1.0.1 and 1.1.0, and a review either records stays fresh in this build", async (t) => {
+test("a glossary .cage/glossary.md changes nothing for 1.0.1 and 1.2.0, and a review either records stays fresh in this build", async (t) => {
   const tmp = temporary(t);
   const root = copyFixture(t, "quota-gherkin");
   // A design that links a shared term: prose 1.0.1 reads as an ordinary link.
@@ -253,17 +253,17 @@ test("a glossary .cage/glossary.md changes nothing for 1.0.1 and 1.1.0, and a re
   const verdict = await verdictFile(OLD, root, tmp);
   assert.equal((await cage(OLD, root, ["review", "--record", verdict], tmp)).status, 0);
   const readers = (cli: string) => Promise.all(REVIEW_READERS.map((args) => cage(cli, root, args, tmp, args[0] === "gate" ? stopInput(session()) : "")));
-  const [oldBefore, stableBefore] = await Promise.all([readers(OLD), readers(STABLE)]);
+  const [oldBefore, release12Before] = await Promise.all([readers(OLD), readers(RELEASE_1_2)]);
   assert.equal(oldBefore[0].status, 0, oldBefore[0].stdout);
 
   // A sound glossary: this build reads it without a finding and prints what 1.0.1 prints, every reader of the review file alike.
   writeFile(root, ".cage/glossary.md", "# Glossary\n\n## Billing.Account\n\nWho pays for the sends.\n\n- Aliases: Payer\n");
   await Promise.all(REVIEW_READERS.map((args) => same(root, args, tmp, args[0] === "gate" ? stopInput(session()) : "")));
-  // A broken glossary: 1.0.1 and 1.1.0 still print what they printed without it; this build reports the glossary and nothing else.
+  // A broken glossary: 1.0.1 and 1.2.0 still print what they printed without it; this build reports the glossary and nothing else.
   writeFile(root, ".cage/glossary.md", "# Glossary\n\n## Billing.Account\n\nWho pays.\n\n- Aliases: Payer\n\n## Workspace\n\nWhat is paid for.\n\n## Workspace\n\nAgain.\n");
-  const [oldAfter, stableAfter] = await Promise.all([readers(OLD), readers(STABLE)]);
+  const [oldAfter, release12After] = await Promise.all([readers(OLD), readers(RELEASE_1_2)]);
   assert.deepEqual(oldAfter, oldBefore);
-  assert.deepEqual(stableAfter, stableBefore);
+  assert.deepEqual(release12After, release12Before);
   const now = await cage(NEW, root, ["check", "--format", "json"], tmp);
   assert.equal(now.status, 1);
   const report = JSON.parse(now.stdout) as { diagnostics: { code: string; file?: string; line?: number; column?: number }[]; invariants: { review: string | null }[] };

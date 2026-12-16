@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Lays out the cases of eval/semantic (rubric.md says what they are) and, with --run, asks `claude -p` each one.
 // node scripts/semantic-eval.mjs --out <dir> [--run] [--control] [--blind] [--model m] [--max-turns n] [case…]
-// --control lays a case out without the skills, with the rules 1.2.0 shipped (`cage-stable`) in CLAUDE.md and the task's
+// --control lays a case out without the skills, with the rules 1.2.0 shipped (`cage-1-2`) in CLAUDE.md and the task's
 // references to the skill removed, into <dir>/<case>.control: does the skills' text cause what the answers show?
 // --blind names each run's folder <case>.run-<random>, hiding whether it is a control, and records its mode and task in <dir>/mapping/, for the grader not to open.
 // The answers are graded by a person against eval/semantic/rubric.md; this script grades nothing.
@@ -48,7 +48,7 @@ for (const name of cases) {
   fs.rmSync(target, { recursive: true, force: true });
   fs.cpSync(path.join(evalRoot, "base"), project, { recursive: true });
   if (fs.existsSync(path.join(source, "project"))) fs.cpSync(path.join(source, "project"), project, { recursive: true });
-  const rules = control ? path.join(repository, "node_modules", "cage-stable", "plugin", "rules.md") : path.join(repository, "plugin", "rules.md");
+  const rules = control ? path.join(repository, "node_modules", "cage-1-2", "plugin", "rules.md") : path.join(repository, "plugin", "rules.md");
   fs.writeFileSync(path.join(project, "CLAUDE.md"), fs.readFileSync(rules, "utf8"));
   for (const skill of control ? [] : ["cage-design", "cage-review"]) {
     fs.mkdirSync(path.join(project, ".claude", "skills", skill), { recursive: true });
